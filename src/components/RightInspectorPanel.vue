@@ -96,7 +96,12 @@ function jumpToEquivalent(eqId?: string): void {
 </script>
 
 <template>
-  <aside v-if="appStore.rightPanelOpen && !appStore.isFullscreen3D" class="cu-right-panel" data-testid="right-panel">
+  <aside
+    v-if="appStore.rightPanelOpen && !appStore.isFullscreen3D"
+    class="cu-right-panel"
+    :style="{ width: `${appStore.rightPanelWidth}px` }"
+    data-testid="right-panel"
+  >
     <!-- Connection Line Inspector (when user clicks a 3D dynamic link) -->
     <template v-if="appStore.selectedConnection">
       <div class="cu-rp-header">
@@ -461,8 +466,8 @@ function jumpToEquivalent(eqId?: string): void {
 
 <style scoped>
 .cu-right-panel {
-  width: 356px;
-  min-width: 310px;
+  min-width: 260px;
+  max-width: 65vw;
   background: var(--bg-panel);
   border-left: 1px solid var(--border-subtle);
   display: flex;

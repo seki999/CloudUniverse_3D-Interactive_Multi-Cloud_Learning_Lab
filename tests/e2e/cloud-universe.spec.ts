@@ -44,6 +44,33 @@ test.describe('CloudUniverse 3D — Core Interactive Learning Lab E2E', () => {
     await page.getByTestId('view-side-btn').click();
     await page.getByTestId('view-iso-btn').click();
 
+    // Drag left and right panel splitters to verify resizable panels
+    const leftPanelBefore = await page.getByTestId('left-panel').boundingBox();
+    const leftResizer = await page.getByTestId('left-panel-resizer').boundingBox();
+    expect(leftPanelBefore).not.toBeNull();
+    expect(leftResizer).not.toBeNull();
+    if (leftPanelBefore && leftResizer) {
+      await page.mouse.move(leftResizer.x + leftResizer.width / 2, leftResizer.y + 120);
+      await page.mouse.down();
+      await page.mouse.move(leftResizer.x + 80, leftResizer.y + 120, { steps: 5 });
+      await page.mouse.up();
+      const leftPanelAfter = await page.getByTestId('left-panel').boundingBox();
+      expect(leftPanelAfter!.width).toBeGreaterThan(leftPanelBefore.width + 40);
+    }
+
+    const rightPanelBefore = await page.getByTestId('right-panel').boundingBox();
+    const rightResizer = await page.getByTestId('right-panel-resizer').boundingBox();
+    expect(rightPanelBefore).not.toBeNull();
+    expect(rightResizer).not.toBeNull();
+    if (rightPanelBefore && rightResizer) {
+      await page.mouse.move(rightResizer.x + rightResizer.width / 2, rightResizer.y + 120);
+      await page.mouse.down();
+      await page.mouse.move(rightResizer.x - 80, rightResizer.y + 120, { steps: 5 });
+      await page.mouse.up();
+      const rightPanelAfter = await page.getByTestId('right-panel').boundingBox();
+      expect(rightPanelAfter!.width).toBeGreaterThan(rightPanelBefore.width + 40);
+    }
+
     expect(pageErrors).toEqual([]);
   });
 

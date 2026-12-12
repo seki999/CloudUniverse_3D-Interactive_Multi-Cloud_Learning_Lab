@@ -34,10 +34,12 @@ export const useAppStore = defineStore('app', () => {
   const learningMode = ref<LearningMode>('explore');
   const globalSearchQuery = ref('');
 
-  // Panel visibility
+  // Panel visibility & resizable widths
   const leftPanelOpen = ref(true);
   const rightPanelOpen = ref(true);
   const bottomPanelOpen = ref(true);
+  const leftPanelWidth = ref(296);
+  const rightPanelWidth = ref(380);
   const isFullscreen3D = ref(false);
   const showProgressModal = ref(false);
   const showSettingsModal = ref(false);
@@ -261,6 +263,8 @@ export const useAppStore = defineStore('app', () => {
     leftPanelOpen,
     rightPanelOpen,
     bottomPanelOpen,
+    leftPanelWidth,
+    rightPanelWidth,
     isFullscreen3D,
     showProgressModal,
     showSettingsModal,

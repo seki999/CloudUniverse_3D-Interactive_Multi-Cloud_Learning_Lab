@@ -117,7 +117,12 @@ function clearAllFilters(): void {
 </script>
 
 <template>
-  <aside v-if="appStore.leftPanelOpen && !appStore.isFullscreen3D" class="cu-left-panel" data-testid="left-panel">
+  <aside
+    v-if="appStore.leftPanelOpen && !appStore.isFullscreen3D"
+    class="cu-left-panel"
+    :style="{ width: `${appStore.leftPanelWidth}px` }"
+    data-testid="left-panel"
+  >
     <div class="cu-left-tabs">
       <button class="cu-tab" :class="{ active: activeTab === 'services' }" data-testid="left-tab-services" @click="activeTab = 'services'">
         {{ isEn ? 'Services' : '服务树' }}
@@ -381,8 +386,8 @@ function clearAllFilters(): void {
 
 <style scoped>
 .cu-left-panel {
-  width: 288px;
-  min-width: 250px;
+  min-width: 200px;
+  max-width: 65vw;
   background: var(--bg-panel);
   border-right: 1px solid var(--border-subtle);
   display: flex;
@@ -492,10 +497,15 @@ function clearAllFilters(): void {
   padding: 6px 8px;
   margin-bottom: 8px;
   border-radius: 7px;
-  background: rgba(2, 132, 199, 0.1);
+  background: #e0f2fe;
   border: 1px solid var(--accent);
   font-size: 11.5px;
   cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+:global([data-theme='dark']) .cu-now-speaking-bar {
+  background: #0c2944;
 }
 
 .cu-speak-dot {

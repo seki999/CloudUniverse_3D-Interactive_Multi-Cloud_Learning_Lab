@@ -226,8 +226,10 @@ defineExpose({ focusService, sceneEngine });
   <section class="cu-viewport-wrap" data-testid="viewport-3d">
     <div ref="canvasHost" class="cu-canvas-host" data-testid="three-canvas-container" />
 
-    <!-- Top-Left Floating 3D Controls -->
-    <div class="cu-vp-toolbar cu-vp-top-left">
+    <!-- Top Floating 3D Controls (Non-Overlapping Flex Wrap) -->
+    <div class="cu-vp-top-bar">
+      <!-- Top-Left Floating 3D Controls -->
+      <div class="cu-vp-toolbar cu-vp-top-left">
       <button class="cu-btn cu-btn-sm" data-testid="toggle-left-panel" @click="appStore.leftPanelOpen = !appStore.leftPanelOpen">
         {{ appStore.leftPanelOpen ? '◧' : '☰' }}
       </button>
@@ -314,6 +316,7 @@ defineExpose({ focusService, sceneEngine });
       <button class="cu-btn cu-btn-sm" data-testid="toggle-right-panel" @click="appStore.rightPanelOpen = !appStore.rightPanelOpen">
         {{ appStore.rightPanelOpen ? '◨' : 'ⓘ' }}
       </button>
+    </div>
     </div>
 
     <!-- Saved Camera Presets Popover -->
@@ -419,24 +422,35 @@ defineExpose({ focusService, sceneEngine });
   height: 100%;
 }
 
-.cu-vp-toolbar {
+.cu-vp-top-bar {
   position: absolute;
   top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.cu-vp-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  z-index: 15;
-  max-width: 52%;
+  pointer-events: auto;
 }
 
 .cu-vp-top-left {
-  left: 10px;
+  justify-content: flex-start;
 }
 
 .cu-vp-top-right {
-  right: 10px;
   justify-content: flex-end;
+  margin-left: auto;
 }
 
 .cu-vp-select {

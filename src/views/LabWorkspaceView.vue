@@ -28,6 +28,58 @@ const simStore = useSimulationStore();
 const viewportRef = ref<InstanceType<typeof Viewport3D> | null>(null);
 const sceneEngineRef = ref<CloudSceneEngine | null>(null);
 const availableVoices = ref<SpeechSynthesisVoice[]>([]);
+const resizingSide = ref<'left' | 'right' | null>(null);
+
+function startPanelResize(side: 'left' | 'right', ev: PointerEvent): void {
+  ev.preventDefault();
+  resizingSide.value = side;
+  const startX = ev.clientX;
+  const startWidth = side === 'left' ? appStore.leftPanelWidth : appStore.rightPanelWidth;
+  const minWidth = side === 'left' ? 200 : 260;
+
+  const prevSelect = document.body.style.userSelect;
+  const prevCursor = document.body.style.cursor;
+  document.body.style.userSelect = 'none';
+  document.body.style.cursor = 'col-resize';
+
+  const onMove = (moveEv: PointerEvent) => {
+    const otherWidth =
+      side === 'left'
+        ? appStore.rightPanelOpen
+          ? appStore.rightPanelWidth
+          : 0
+        : appStore.leftPanelOpen
+          ? appStore.leftPanelWidth
+          : 0;
+    const maxWidth = Math.max(minWidth + 100, window.innerWidth - otherWidth - 260);
+    const delta = moveEv.clientX - startX;
+    const nextWidth = side === 'left' ? startWidth + delta : startWidth - delta;
+    const clamped = Math.round(Math.max(minWidth, Math.min(maxWidth, nextWidth)));
+    if (side === 'left') {
+      appStore.leftPanelWidth = clamped;
+    } else {
+      appStore.rightPanelWidth = clamped;
+    }
+  };
+
+  const onUp = () => {
+    resizingSide.value = null;
+    document.body.style.userSelect = prevSelect;
+    document.body.style.cursor = prevCursor;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+function resetPanelWidth(side: 'left' | 'right'): void {
+  if (side === 'left') appStore.leftPanelWidth = 296;
+  else appStore.rightPanelWidth = 380;
+}
 
 const narrator = new SpeechNarrator({
   onStateChange: (st) => {
@@ -294,7 +346,31 @@ onUnmounted(() => {
         @speak-layer="handleSpeakLayer"
       />
 
+      <div
+        v-if="appStore.leftPanelOpen && !appStore.isFullscreen3D"
+        class="cu-resizer"
+        :class="{ active: resizingSide === 'left' }"
+        data-testid="left-panel-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        :title="appStore.language === 'en' ? 'Drag to resize · Double-click to reset' : '左右拖动调整宽度 · 双击重置默认宽度'"
+        @pointerdown="startPanelResize('left', $event)"
+        @dblclick="resetPanelWidth('left')"
+      />
+
       <Viewport3D ref="viewportRef" @engine-ready="handleEngineReady" />
+
+      <div
+        v-if="appStore.rightPanelOpen && !appStore.isFullscreen3D"
+        class="cu-resizer"
+        :class="{ active: resizingSide === 'right' }"
+        data-testid="right-panel-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        :title="appStore.language === 'en' ? 'Drag to resize · Double-click to reset' : '左右拖动调整宽度 · 双击重置默认宽度'"
+        @pointerdown="startPanelResize('right', $event)"
+        @dblclick="resetPanelWidth('right')"
+      />
 
       <RightInspectorPanel
         :available-voices="availableVoices"
@@ -337,5 +413,34 @@ onUnmounted(() => {
   min-height: 0;
   display: flex;
   overflow: hidden;
+}
+
+.cu-resizer {
+  width: 6px;
+  margin: 0 -2px;
+  cursor: col-resize;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 25;
+  touch-action: none;
+  background: transparent;
+}
+
+.cu-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background 0.15s, width 0.15s;
+}
+
+.cu-resizer:hover::after,
+.cu-resizer.active::after {
+  width: 3px;
+  background: var(--accent);
 }
 </style>
