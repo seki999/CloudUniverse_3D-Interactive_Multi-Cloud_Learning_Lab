@@ -1,0 +1,150 @@
+{
+  "id": "aws-bedrock",
+  "platform": "aws",
+  "nameEn": "Amazon Bedrock & Knowledge Bases",
+  "nameZh": "生成式 AI 平台 (Amazon Bedrock)",
+  "nameJa": "Amazon Bedrock",
+  "category": "AI & Machine Learning",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "data-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS全托管无服务器生成式AI平台，通过统一Converse/Invoke API按需调用多家领先基础大模型(Claude、Nova、Llama、Titan Embeddings等)，内置Knowledge Bases(RAG)、Agents与Guardrails。",
+    "en": "AWS’s fully managed serverless generative AI platform offering unified API access to leading foundation models alongside managed Knowledge Bases (RAG), Agents, and Guardrails."
+  },
+  "workingPrinciple": {
+    "zh": "应用通过PrivateLink或IAM SigV4调用Bedrock。在RAG场景下，Knowledge Bases自动从S3读取企业文档分块并调用Embedding模型写入向量数据库(如OpenSearch Serverless/Aurora pgvector)；推理时先检索Top-K相关文档切片注入Prompt，再经Guardrails安全审核后流式返回，且客户数据绝不用于训练基础模型。",
+    "en": "Applications invoke Bedrock over IAM-signed HTTPS or PrivateLink. Knowledge Bases chunk S3 documents, embed them into a Vector DB, retrieve Top-K context at query time, orchestrate Agent tool calls via Lambda, and enforce Guardrails without using customer data to train base models."
+  },
+  "internalStructure": {
+    "zh": "Foundation Models统一API、Bedrock Knowledge Bases(S3->Chunking->Vector DB)、Bedrock Agents(ReAct推理+Lambda Action Groups)、Bedrock Guardrails(防越狱/PII脱敏)与Provisioned Throughput。",
+    "en": "Foundation Model API, Knowledge Bases (RAG), Agents (Lambda tool calling), Guardrails (PII & prompt-injection filters), and Provisioned Throughput."
+  },
+  "keyFeatures": {
+    "zh": [
+      "零GPU运维，统一API自由切换不同厂商大模型与向量模型",
+      "原生托管企业RAG知识库与多步工具调用AI Agent编排",
+      "内置Guardrails实时拦截Prompt注入、幻觉与敏感PII泄露"
+    ],
+    "en": [
+      "Serverless multi-model API with zero GPU infrastructure to manage",
+      "Turnkey RAG Knowledge Bases and Lambda-backed AI Agents",
+      "Built-in Guardrails for prompt-injection defense and PII redaction"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业私有文档RAG智能问答与运维故障知识库助手",
+      "基于Bedrock Agents + Lambda自动化调用工单/监控API的AIOps智能体",
+      "结合PrivateLink构建金融/医疗严格私网隔离生成式AI应用"
+    ],
+    "en": [
+      "Enterprise RAG Q&A over private S3 knowledge repositories",
+      "AIOps Agents invoking monitoring and ticketing tools via Lambda",
+      "PrivateLink-isolated generative AI for regulated industries"
+    ]
+  },
+  "dependencies": [
+    "aws-iam",
+    "aws-s3"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-api-gateway",
+    "mc-rag-pipeline",
+    "mc-vector-db",
+    "mc-ai-agent-orchestrator"
+  ],
+  "networkProtocols": [
+    "HTTPS Bedrock Runtime API (TCP/443)",
+    "EventStream Streaming"
+  ],
+  "securityPermissions": {
+    "zh": "通过VPC Interface Endpoint(PrivateLink)确保Prompt与企业文档全程不经公网；开启Bedrock Guardrails和Model Invocation Logging；KMS加密向量索引。",
+    "en": "Route prompts privately via Bedrock PrivateLink VPC Endpoints, enforce Guardrails, encrypt vector stores with KMS, and log invocations."
+  },
+  "configParameters": [
+    {
+      "name": "model_id",
+      "example": "amazon.nova-pro-v1:0",
+      "descZh": "调用的基础大模型ID",
+      "descEn": "Foundation model identifier"
+    },
+    {
+      "name": "guardrail_id",
+      "example": "demo-guardrail-01",
+      "descZh": "内容安全与PII防护策略ID",
+      "descEn": "Guardrails policy ID"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨区域推理配置文件(Cross-Region Inference Profiles)自动在同大区多Region间负载均衡与容灾防限流。",
+    "en": "Cross-Region Inference Profiles automatically route across multiple Regions for higher throughput and resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "模型访问权限未启用或IAM缺少bedrock:InvokeModel权限返回403",
+      "Prompt Token激增触发ThrottlingException限流或RAG检索切片噪声大引发幻觉"
+    ],
+    "en": [
+      "Missing model access or IAM bedrock:InvokeModel returns 403",
+      "Token spikes hit ThrottlingException or noisy RAG chunks induce hallucinations"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "RAG问答产生严重幻觉或调用Bedrock报ThrottlingException",
+      "symptomEn": "RAG answers hallucinate or Bedrock returns ThrottlingException",
+      "causeZh": "文档分块过大/Top-K检索相关性低导致上下文污染，或单Region按需TPM配额触顶",
+      "causeEn": "Poor chunking/retrieval relevance pollutes context, or on-demand TPM quota is exceeded",
+      "fixZh": "优化语义分块+Hybrid混合检索(向量+BM25)+Rerank重排，并切换至Cross-Region Inference Profile加指数退避重试",
+      "fixEn": "Use semantic chunking + hybrid retrieval + reranking, and adopt Cross-Region Inference Profiles with backoff"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_bedrock_guardrail\" \"lab_guardrail\" {\n  name                      = \"demo-rag-safety-guardrail\"\n  blocked_input_messaging   = \"Request blocked by enterprise AI policy.\"\n  blocked_outputs_messaging = \"Response filtered for safety compliance.\"\n  description               = \"Guardrail for simulated RAG agent lab\"\n}",
+    "preconditionsZh": "需具备bedrock:*权限并在目标Region开通对应Foundation Model访问。",
+    "preconditionsEn": "Requires bedrock permissions and model access enabled in the target Region.",
+    "costNoteZh": "按输入/输出Token数计费，不同模型价格差异较大；Guardrails按处理文本单元计费。",
+    "costNoteEn": "Billed per 1,000 input/output tokens (varies by model) plus Guardrails text units."
+  },
+  "cliExample": {
+    "code": "aws bedrock list-foundation-models --region us-east-1 --query \"modelSummaries[0:5].{Id:modelId,Provider:providerName}\" --output table",
+    "preconditionsZh": "需具备bedrock:ListFoundationModels权限。",
+    "preconditionsEn": "Requires bedrock:ListFoundationModels permission.",
+    "costNoteZh": "列出模型目录免费。",
+    "costNoteEn": "Listing models is free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-functions",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "生产级RAG架构中，向量检索精度不足如何系统性优化？",
+      "questionEn": "How do you systematically improve retrieval accuracy in a production RAG architecture?",
+      "answerZh": "从四阶段优化：文档清洗与语义分块(带元数据)、混合检索(Dense向量+BM25关键词)、Cross-Encoder Rerank重排、以及Guardrails上下文忠实度校验。",
+      "answerEn": "Optimize across 4 stages: clean semantic chunking with metadata, hybrid dense+BM25 search, cross-encoder reranking, and groundedness guardrails."
+    }
+  ],
+  "speechZh": "Amazon Bedrock是无服务器生成式AI平台，让工程师免去GPU集群运维，通过统一API调用基础大模型，并无缝串联S3知识库、向量检索RAG、Lambda智能体工具调用以及安全护栏。",
+  "speechEn": "Amazon Bedrock provides serverless API access to foundation models, integrating S3 Knowledge Bases for RAG, Lambda-backed AI Agents, and enterprise Guardrails without managing GPUs.",
+  "speechJa": "Amazon BedrockはGPU運用不要で基盤モデル、RAGナレッジベース、AIエージェントを構築できる生成AI基盤です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/bedrock/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,142 @@
+{
+  "id": "aws-acm",
+  "platform": "aws",
+  "nameEn": "AWS Certificate Manager (ACM)",
+  "nameZh": "TLS 证书管理 (AWS ACM)",
+  "nameJa": "AWS Certificate Manager",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "data-security",
+    "network-security"
+  ],
+  "osiLayers": [
+    6
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "免费签发、部署并自动续期公有TLS/SSL X.509数字证书的托管PKI服务，与ALB、NLB、CloudFront与API Gateway无缝集成，彻底消除证书过期宕机事故。",
+    "en": "A managed PKI service provisioning, deploying, and auto-renewing free public TLS/SSL X.509 certificates integrated with ALB, NLB, CloudFront, and API Gateway."
+  },
+  "workingPrinciple": {
+    "zh": "通过Route 53 DNS CNAME自动验证域名所有权后签发X.509证书。私钥由ACM安全托管永不导出(公有证书)，并在到期前60天自动完成后台无感续期并推送至关联负载均衡器。",
+    "en": "Validates domain ownership via DNS CNAME records, stores private keys securely without export, deploys certificates directly to ALBs/CloudFront, and auto-renews 60 days prior to expiration."
+  },
+  "internalStructure": {
+    "zh": "Public X.509 Certificates(免费)、ACM Private CA(企业内网mTLS私有根CA)、DNS/Email验证记录与TLS 1.3 Cipher Suite策略。",
+    "en": "Free Public Certificates, ACM Private CA for internal mTLS, DNS validation CNAMEs, and TLS security policies."
+  },
+  "keyFeatures": {
+    "zh": [
+      "公有TLS证书完全免费且支持通配符(*.demo-cloudlab.example)",
+      "DNS验证模式下永久全自动续期，根除人工忘续证书导致全站中断",
+      "搭配ACM Private CA签发企业内部微服务mTLS私有证书"
+    ],
+    "en": [
+      "Free public and wildcard TLS certificates",
+      "Hands-free automatic renewal via DNS validation eliminates expiry outages",
+      "Optional Private CA for internal mTLS service meshes"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为公网ALB、CloudFront与API Gateway自定义域名提供HTTPS TLS 1.3加密",
+      "微服务内部双向TLS(mTLS)零信任身份验证",
+      "自动化IaC流水线中全自动签发与验证证书"
+    ],
+    "en": [
+      "HTTPS TLS 1.3 termination on ALB, CloudFront, and API Gateway",
+      "Internal microservice mutual TLS (mTLS)",
+      "Automated Terraform certificate issuance and DNS validation"
+    ]
+  },
+  "dependencies": [
+    "aws-route53"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-cloudfront",
+    "aws-api-gateway",
+    "mc-tls-pki"
+  ],
+  "networkProtocols": [
+    "TLS 1.3 / TLS 1.2",
+    "X.509 PKI",
+    "SNI"
+  ],
+  "securityPermissions": {
+    "zh": "优先选择DNS验证(切勿用人工Email验证以免续期失败)，并在ALB/CloudFront禁用TLS 1.0/1.1弱加密套件。",
+    "en": "Use DNS validation for reliable auto-renewal and enforce TLS 1.2+/1.3 cipher policies on listeners."
+  },
+  "configParameters": [
+    {
+      "name": "validation_method",
+      "example": "DNS",
+      "descZh": "域名所有权校验方式(强烈推荐DNS)",
+      "descEn": "Domain ownership validation mode (DNS recommended)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域级托管证书服务(CloudFront专用证书须建在us-east-1)。",
+    "en": "Regional managed service (CloudFront certificates must reside in us-east-1)."
+  },
+  "commonErrors": {
+    "zh": [
+      "删除DNS校验用的CNAME记录导致次年自动续期失败触发证书过期事故",
+      "尝试导出ACM公有证书私钥放到EC2 Nginx(公有证书不支持导出)"
+    ],
+    "en": [
+      "Deleting DNS validation CNAME breaks automatic renewal next year",
+      "Attempting to export public ACM private keys to EC2 (not supported)"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "HTTPS客户端报ERR_CERT_COMMON_NAME_INVALID或证书停在Pending validation",
+      "symptomEn": "Clients see ERR_CERT_COMMON_NAME_INVALID or cert stays Pending validation",
+      "causeZh": "请求的域名不在证书SAN列表中，或验证CNAME未在权威DNS生效",
+      "causeEn": "Requested hostname missing from certificate SANs, or validation CNAME missing in authoritative DNS",
+      "fixZh": "核对Subject Alternative Names包含根域与子域，并用dig验证校验CNAME解析成功",
+      "fixEn": "Include exact domains/wildcards in SANs and verify DNS validation CNAME via dig"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_acm_certificate\" \"lab_tls\" {\n  domain_name       = \"api.demo-cloudlab.example\"\n  validation_method = \"DNS\"\n  lifecycle {\n    create_before_destroy = true\n  }\n}",
+    "preconditionsZh": "需配合aws_route53_record与aws_acm_certificate_validation完成自动验证。",
+    "preconditionsEn": "Pair with Route 53 CNAME record and aws_acm_certificate_validation.",
+    "costNoteZh": "ACM公有TLS证书完全免费；ACM Private CA按月收费(约$400/月·CA)。",
+    "costNoteEn": "Public ACM certificates are free; ACM Private CA costs ~$400/month per CA."
+  },
+  "cliExample": {
+    "code": "aws acm list-certificates --certificate-statuses ISSUED",
+    "preconditionsZh": "需具备acm:ListCertificates权限。",
+    "preconditionsEn": "Requires acm:ListCertificates permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-key-vault",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-vault"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么不能从ACM导出公有TLS证书的私钥直接配到EC2上的Nginx？",
+      "questionEn": "Why can you not export public ACM certificate private keys onto EC2 Nginx?",
+      "answerZh": "出于安全与自动托管轮转设计，ACM公有证书私钥仅由ALB/CloudFront/API GW内部安全使用；若需在EC2终结TLS，应放在ALB后或使用Let’s Encrypt/ACM Nitro Enclaves。",
+      "answerEn": "AWS restricts public ACM private keys to managed edge/LB services; terminate TLS at ALB/CloudFront or use Nitro Enclaves / ACME on EC2."
+    }
+  ],
+  "speechZh": "AWS Certificate Manager免费提供公有TLS证书，只要保留DNS验证CNAME记录就能永久全自动续期，彻底终结因证书过期引发的生产中断。",
+  "speechEn": "AWS Certificate Manager provisions and automatically renews free public TLS certificates for ALBs, CloudFront, and API Gateway when DNS validation records remain intact.",
+  "speechJa": "AWS Certificate ManagerはパブリックTLS証明書を無料で発行・自動更新し、期限切れ障害を防ぎます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/acm/",
+  "verifiedDate": "2026-12-01"
+}

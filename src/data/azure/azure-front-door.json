@@ -1,0 +1,141 @@
+{
+  "id": "azure-front-door",
+  "platform": "azure",
+  "nameEn": "Azure Front Door",
+  "nameZh": "全球边缘加速与安全 (Front Door)",
+  "nameJa": "Azure Front Door",
+  "category": "Networking & Edge",
+  "modelType": "gateway",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "融合全球Anycast L7负载均衡、CDN内容缓存、WAF安全防护与跨Region秒级故障转移于一体的微软云全球边缘网络入口。",
+    "en": "Microsoft’s global Anycast Layer 7 entry point uniting CDN caching, global multi-Region load balancing, TLS 1.3 split-TCP acceleration, WAF, and Private Link origins."
+  },
+  "workingPrinciple": {
+    "zh": "通过Anycast BGP将全球用户就近接入微软190+边缘节点完成Split-TCP与TLS 1.3握手上云；静态内容边缘直出，动态API经微软全球私有骨干网回源至延迟最低且健康的后端Region，Premium版支持通过Private Link直连完全无公网IP的后端源站。",
+    "en": "Anycast BGP terminates TCP/TLS 1.3 at the nearest Microsoft edge PoP, serving cached assets locally and accelerating dynamic APIs over Microsoft’s backbone to the fastest healthy Region—even completely private origins via Private Link (Premium)."
+  },
+  "internalStructure": {
+    "zh": "Front Door Profile(Standard/Premium)、Endpoints、Origin Groups(健康探测+延迟权重)、Routes、Rule Sets、Integrated WAF与Private Link Origins。",
+    "en": "Standard/Premium Profile, Endpoints, Origin Groups, Routes, Rule Sets, WAF, and Private Link Origins."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单服务统一CDN缓存、动态路由加速、WAF与跨Region容灾",
+      "Split-TCP在用户最近边缘完成握手显著降低跨洲动态API延迟",
+      "Premium版支持Private Link直连无公网暴露的Internal LB/App Service/Storage"
+    ],
+    "en": [
+      "Unifies CDN, global L7 routing, WAF, and multi-Region failover",
+      "Split-TCP edge termination accelerates dynamic cross-continent APIs",
+      "Premium Private Link connects to completely private origins"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "全球多Region双活Web/API入口与秒级自动容灾",
+      "结合Private Link将后端全私有化仅从Front Door统一对外提供HTTPS",
+      "全球静态SPA前端加速与边缘安全WAF防护"
+    ],
+    "en": [
+      "Global active-active multi-Region web/API entry point",
+      "Zero-public-origin architecture using Front Door Premium Private Link",
+      "Global SPA caching with edge WAF"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-app-gateway",
+    "azure-blob-storage",
+    "azure-dns"
+  ],
+  "networkProtocols": [
+    "HTTPS / HTTP/2 / HTTP/3",
+    "Anycast BGP",
+    "TLS 1.3"
+  ],
+  "securityPermissions": {
+    "zh": "Premium版优先用Private Link屏蔽源站公网IP；否则必须在源站校验X-Azure-FDID头并启用边缘WAF Bot保护。",
+    "en": "Use Private Link origins in Premium SKU or validate the X-Azure-FDID header at origin plus edge WAF Bot Manager."
+  },
+  "configParameters": [
+    {
+      "name": "sku_name",
+      "example": "Premium_AzureFrontDoor",
+      "descZh": "支持Private Link与高级WAF的Premium版",
+      "descEn": "Premium SKU with Private Link and full WAF"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球Anycast多边缘节点原生99.99% SLA，自动剔除故障Region源站。",
+    "en": "Global Anycast edge with 99.99% SLA and automated regional origin failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "回源HTTP Host Header未匹配源站导致App Service/ALB报404或证书错",
+      "未在后端校验X-Azure-FDID导致攻击者绕过Front Door直打源站公网IP"
+    ],
+    "en": [
+      "Origin Host Header mismatch causes 404/TLS errors",
+      "Missing X-Azure-FDID check allows attackers to bypass Front Door"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "通过Front Door访问自定义源站返回503或400 Bad Request",
+      "symptomEn": "Front Door returns 503 or 400 forwarding to origin",
+      "causeZh": "Origin Host Header与后端TLS证书CN/SAN不匹配，或Private Link审批仍处Pending",
+      "causeEn": "Origin Host Header mismatches backend TLS cert, or Private Link connection is still Pending approval",
+      "fixZh": "核对Origin Host Header并在目标资源Networking页面Approve Front Door的Private Endpoint连接",
+      "fixEn": "Align Origin Host Header and approve the pending Private Endpoint connection on the origin"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_cdn_frontdoor_profile\" \"lab_fd\" {\n  name                = \"demo-global-frontdoor\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  sku_name            = \"Standard_AzureFrontDoor\"\n}",
+    "preconditionsZh": "需随后定义Endpoint、Origin Group、Origin与Route。",
+    "preconditionsEn": "Follow up with Endpoint, Origin Group, Origin, and Route.",
+    "costNoteZh": "Standard基础月费约$35/月，Premium约$330/月，另加出站流量与请求费。",
+    "costNoteEn": "Standard base ~$35/mo, Premium ~$330/mo plus egress and requests."
+  },
+  "cliExample": {
+    "code": "az afd profile list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudfront",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Front Door如何做到连后端源站都不需要公网IP？",
+      "questionEn": "How does Azure Front Door Premium reach origins with zero public IPs?",
+      "answerZh": "Front Door Premium在微软边缘直接向源站发起Private Link连接，经客户审批后全流量走微软私有骨干直达内部负载均衡器或私有存储。",
+      "answerEn": "Front Door Premium initiates an Azure Private Link connection to internal origins; once approved, traffic stays strictly on Microsoft’s private backbone."
+    }
+  ],
+  "speechZh": "Azure Front Door把全球CDN、Anycast七层负载均衡和WAF合二为一，借助Split-TCP在最近边缘加速动态API，Premium版还能通过Private Link安全回源无公网IP的私有后端。",
+  "speechEn": "Azure Front Door combines global Anycast L7 load balancing, CDN caching, and edge WAF, even reaching zero-public-IP private origins via Private Link.",
+  "speechJa": "Azure Front DoorはグローバルAnycast L7負荷分散・CDN・WAFを統合し、Private Linkオリジンにも対応します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/frontdoor/front-door-overview",
+  "verifiedDate": "2026-12-01"
+}

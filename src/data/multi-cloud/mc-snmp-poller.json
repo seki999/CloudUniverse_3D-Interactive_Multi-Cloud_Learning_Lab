@@ -1,0 +1,140 @@
+{
+  "id": "mc-snmp-poller",
+  "platform": "multi-cloud",
+  "nameEn": "SNMP v3 Network Telemetry Poller",
+  "nameZh": "SNMP v3 网络设备监控轮询器",
+  "nameJa": "SNMP v3 ネットワーク監視ポーラー",
+  "category": "Multi-Cloud Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "SaaS",
+  "definition": {
+    "zh": "通过简单网络管理协议SNMP v3(authPriv认证加密模式)跨越混合云与AWS/OCI专线主动轮询网络路由器、防火墙、负载均衡器与服务器OID指标(接口带宽、错包率、BGP邻居状态、CPU/内存)的经典网络监控组件。",
+    "en": "A network monitoring poller using encrypted SNMP v3 (authPriv) across hybrid/multi-cloud links to query OID telemetry (interface octets, packet errors, BGP peer state, CPU) and receive Traps."
+  },
+  "workingPrinciple": {
+    "zh": "监控服务器(如Prometheus snmp_exporter / Zabbix)按周期向目标设备UDP 161端口发送SNMP GET/GETBULK请求查询标准MIB OID(如ifHCInOctets、bgpPeerState)；设备突发接口中断或BGP震荡时主动向监控端UDP 162发送SNMP Trap实时告警。",
+    "en": "Polls target UDP/161 via SNMP GET/GETBULK for standard MIB OIDs (interface counters, BGP peer state), while devices push urgent alerts immediately as SNMP Traps to UDP/162."
+  },
+  "internalStructure": {
+    "zh": "SNMP Poller/Manager(UDP 161出站)、SNMP Trap Receiver(UDP 162入站)、MIB/OID树定义、SNMPv3 USM(SHA-256认证 + AES-128/256加密)与Prometheus/Grafana指标汇入。",
+    "en": "SNMP Manager (UDP/161), Trap Receiver (UDP/162), MIB/OID definitions, SNMPv3 authPriv security, and Prometheus export."
+  },
+  "keyFeatures": {
+    "zh": [
+      "跨云与混合云传统网络设备(防火墙、专线路由器、交换机)最通用的无侵入标准监控协议",
+      "SNMP v3 authPriv彻底弥补v1/v2c明文Community String密码泄露缺陷",
+      "主动Poll(周期趋势)与被动Trap(秒级故障事件)双管齐下"
+    ],
+    "en": [
+      "Universal standard for hybrid firewalls, switches, and routers",
+      "SNMP v3 authPriv replaces insecure plaintext v2c community strings",
+      "Combines scheduled polling with instant asynchronous Traps"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS监控服务器经Direct Connect + FastConnect定时轮询OCI侧路由器/代理节点接口与BGP状态",
+      "混合云运营商专线端口错包率(ifInErrors)与带宽利用率实时可视化"
+    ],
+    "en": [
+      "AWS-to-OCI cross-cloud SNMP telemetry polling over Direct Connect/FastConnect",
+      "Monitoring carrier interface error counters and BGP peer transitions"
+    ]
+  },
+  "dependencies": [
+    "mc-carrier-backbone"
+  ],
+  "relatedServices": [
+    "mc-syslog-collector",
+    "mc-tcp-ping-probe",
+    "aws-cloudwatch",
+    "oci-monitoring"
+  ],
+  "networkProtocols": [
+    "SNMPv3 Poll (UDP/161)",
+    "SNMPv3 Trap (UDP/162)"
+  ],
+  "securityPermissions": {
+    "zh": "严禁使用明文SNMPv1/v2c(尤其禁止默认public/private)；必须强制SNMPv3 authPriv(SHA-256+AES)并在云安全组与OCI NSG严格限定仅允许监控器IP访问UDP 161。",
+    "en": "Ban plaintext SNMPv1/v2c; enforce SNMPv3 authPriv (SHA-256 + AES) and lock UDP/161 strictly to the poller IP in SGs/NSGs."
+  },
+  "configParameters": [
+    {
+      "name": "security_level",
+      "example": "authPriv",
+      "descZh": "SNMPv3同时开启认证与AES载荷加密",
+      "descEn": "SNMPv3 authentication + AES payload encryption"
+    }
+  ],
+  "highAvailability": {
+    "zh": "双AZ部署主备轮询器并把告警统一写入高可用Prometheus/Alertmanager。",
+    "en": "Deploy active-standby pollers across AZs feeding HA Alertmanager."
+  },
+  "commonErrors": {
+    "zh": [
+      "安全组/NSG漏放行UDP 161(仅放了TCP)导致轮询全部Timeout",
+      "SNMPv3 authPriv密码或EngineID不匹配导致返回usmStatsWrongDigests拒绝"
+    ],
+    "en": [
+      "Opening TCP instead of UDP 161 causes silent timeouts",
+      "Wrong SNMPv3 authPriv credentials trigger usmStatsWrongDigests"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨云SNMP轮询OCI节点全部报Timeout: No Response",
+      "symptomEn": "Cross-cloud SNMP polling fails with Timeout: No Response",
+      "causeZh": "UDP为无连接协议，AWS安全组/OCI NSG/目标Linux firewalld阻断了UDP 161，或路由表缺少回程路由",
+      "causeEn": "AWS SG, OCI NSG, or guest firewalld blocks UDP/161, or missing symmetric return route",
+      "fixZh": "核实AWS->OCI双向BGP路由、放行UDP 161入站与临时回程端口，并用snmpwalk -v3测试端到端响应",
+      "fixEn": "Verify bidirectional BGP routes, permit UDP/161 across SG/NSG/firewalld, and validate with snmpwalk -v3"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Security rule allowing cross-cloud SNMPv3 polling from AWS Monitor SG to OCI\nresource \"oci_core_network_security_group_security_rule\" \"lab_allow_snmp\" {\n  network_security_group_id = oci_core_network_security_group.lab_oke_nsg.id\n  direction                 = \"INGRESS\"\n  protocol                  = \"17\" # UDP\n  source                    = \"10.20.20.0/24\"\n  udp_options { destination_port_range { min = 161, max = 161 } }\n}",
+    "preconditionsZh": "protocol=\"17\"在OCI中代表UDP协议；源CIDR应严格收窄至AWS监控节点所在子网。",
+    "preconditionsEn": "Protocol 17 specifies UDP in OCI; restrict source strictly to the AWS monitoring subnet.",
+    "costNoteZh": "开源snmp_exporter与安全规则本身完全免费。",
+    "costNoteEn": "Open-source snmp_exporter and NSG rules are free."
+  },
+  "cliExample": {
+    "code": "snmpwalk -v3 -l authPriv -u demoMonUser -a SHA-256 -A \"FictionalAuthPass!\" -x AES -X \"FictionalPrivPass!\" 10.50.20.15 1.3.6.1.2.1.1.3.0",
+    "preconditionsZh": "示例凭据与IP均为虚构脱敏数据；用于查询设备sysUpTime OID。",
+    "preconditionsEn": "Uses fictional credentials and IP to query sysUpTime OID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么排查UDP 161 SNMP超时比排查TCP服务更棘手，应如何高效定位？",
+      "questionEn": "Why is UDP/161 SNMP timeout harder to debug than TCP, and how do you isolate it?",
+      "answerZh": "UDP没有SYN/ACK握手与RST拒绝回包，被防火墙丢弃还是凭证错表现都可能像超时；应按顺序查：1.双向路由 -> 2.云SG/NSG与OS防火墙放行UDP 161 -> 3.目标节点tcpdump -i any udp port 161确认包是否到达及有无回包。",
+      "answerEn": "UDP gives no SYN-ACK or RST; isolate systematically via bidirectional routes -> SG/NSG/firewalld UDP 161 -> tcpdump on the target interface."
+    }
+  ],
+  "speechZh": "SNMP v3是混合云与跨云网络监控的经典标准，通过UDP 161主动轮询接口流量和BGP状态，并通过UDP 162接收紧急Trap告警。生产环境必须禁用明文v2c，强制使用加密的v3 authPriv模式。",
+  "speechEn": "SNMP v3 polls network devices over UDP/161 for interface and BGP OIDs while receiving urgent Traps on UDP/162. Always enforce encrypted authPriv mode over plaintext v2c.",
+  "speechJa": "SNMP v3は暗号化されたauthPrivモードでマルチクラウドのルーターやBGP状態を監視する標準プロトコルです。",
+  "officialDocsUrl": "https://datatracker.ietf.org/doc/html/rfc3414",
+  "verifiedDate": "2026-12-01"
+}

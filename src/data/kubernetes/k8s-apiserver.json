@@ -1,0 +1,141 @@
+{
+  "id": "k8s-apiserver",
+  "platform": "kubernetes",
+  "nameEn": "kube-apiserver",
+  "nameZh": "API 服务器 (kube-apiserver)",
+  "nameJa": "kube-apiserver",
+  "category": "Cluster & Control Plane",
+  "modelType": "api-gateway",
+  "layer": 9,
+  "crossCutting": [
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "management"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "Kubernetes控制平面的唯一入口与中枢神经(唯一直接读写etcd的组件)，以无状态REST/Watch/Protobuf HTTPS服务统一处理认证、RBAC授权、准入控制(Admission)与状态持久化。",
+    "en": "The sole gateway to the Kubernetes Control Plane and the only component communicating directly with etcd, handling Authentication, RBAC Authorization, Admission Control, and Watch streams."
+  },
+  "workingPrinciple": {
+    "zh": "每个kubectl、kubelet或Controller请求依次经过：TLS认证(X.509/OIDC/ServiceAccount JWT) -> RBAC授权校验 -> Mutating Admission Webhook(注入Sidecar/默认值) -> Schema校验 -> Validating Admission(OPA/Kyverno/PSA安全拦截) -> 写入etcd并向Watch订阅者广播事件。",
+    "en": "Processes every request sequentially through Authentication -> RBAC Authorization -> Mutating Admission -> Schema Validation -> Validating Admission -> etcd persistence -> Watch event fan-out."
+  },
+  "internalStructure": {
+    "zh": "无状态水平扩展HTTPS服务(6443)、AuthN插件链、RBAC/Webhook AuthZ、Mutating & Validating Admission Controllers、API Priority & Fairness(APF限流)与Audit Logs。",
+    "en": "Stateless HTTPS front end (6443), AuthN/AuthZ pipeline, Mutating/Validating Admission Webhooks, APF flow control, and Audit Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "无状态设计可跨多AZ水平扩展置于LB后端承接海量Watch长连接",
+      "Admission Webhook与CEL ValidatingAdmissionPolicy实现零代码安全合规拦截",
+      "内置APF(API Priority & Fairness)防单个失控Controller打爆控制平面"
+    ],
+    "en": [
+      "Stateless horizontal scaling across AZs for massive Watch traffic",
+      "Admission Webhooks and CEL policies enforce compliance pre-persistence",
+      "API Priority & Fairness protects control plane from runaway clients"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Pod创建全流程首站：接收YAML、鉴权、准入校验并落盘etcd",
+      "通过Audit Log追踪集群内每一次RBAC提权与Secret读取",
+      "集成Kyverno/OPA Gatekeeper在准入期拦截特权容器"
+    ],
+    "en": [
+      "First hop of Pod creation lifecycle and reconciliation",
+      "Auditing all cluster mutations and Secret reads",
+      "Enforcing security policies via Admission Webhooks / CEL"
+    ]
+  },
+  "dependencies": [
+    "k8s-etcd"
+  ],
+  "relatedServices": [
+    "k8s-scheduler",
+    "k8s-controller-manager",
+    "k8s-rbac"
+  ],
+  "networkProtocols": [
+    "HTTPS REST / Watch / HTTP/2 (TCP/6443)"
+  ],
+  "securityPermissions": {
+    "zh": "强制禁用匿名访问(--anonymous-auth=false)、开启Audit Policy审计日志、将端点限制在私网并使用短期OIDC令牌。",
+    "en": "Disable anonymous auth, enable structured Audit Logging, restrict API endpoints privately, and use short-lived OIDC tokens."
+  },
+  "configParameters": [
+    {
+      "name": "bind-port",
+      "example": "6443",
+      "descZh": "Kubernetes API HTTPS监听端口",
+      "descEn": "HTTPS API Server listening port"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多实例无状态跨AZ运行于内部负载均衡器后方。",
+    "en": "Multiple stateless replicas across AZs behind an internal LB."
+  },
+  "commonErrors": {
+    "zh": [
+      "Validating Webhook服务故障且failurePolicy=Fail导致全集群无法创建任何Pod",
+      "恶意或缺陷客户端高频LIST全集群大对象导致API Server OOM与429限流"
+    ],
+    "en": [
+      "Broken Admission Webhook with failurePolicy=Fail blocks all cluster Pod creation",
+      "Unpaginated LIST storms exhaust API Server memory and trigger 429"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "kubectl apply创建Pod报错Internal error occurred: failed calling webhook",
+      "symptomEn": "kubectl apply fails calling Admission Webhook",
+      "causeZh": "第三方Validating/Mutating Webhook后端Pod崩溃、证书过期或网络策略阻断了控制面访问Webhook端口",
+      "causeEn": "Webhook backend Pod down, expired TLS cert, or firewall blocking control-plane-to-webhook port",
+      "fixZh": "排查Webhook对应Deployment与Service，并在关键系统命名空间(kube-system)配置namespaceSelector豁免防集群锁死",
+      "fixEn": "Inspect Webhook Pods/certs and configure namespaceSelector exemptions for kube-system to avoid deadlocks"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Kubernetes Admission policy example using native CEL (K8s 1.30+)\n# Enforced directly inside kube-apiserver with zero external webhook latency\nresource \"kubernetes_manifest\" \"lab_cel_policy\" {\n  manifest = {\n    apiVersion = \"admissionregistration.k8s.io/v1\"\n    kind       = \"ValidatingAdmissionPolicy\"\n    metadata   = { name = \"demo-deny-latest-tag\" }\n    spec = {\n      matchConstraints = { resourceRules = [{ apiGroups = [\"\"], apiVersions = [\"v1\"], operations = [\"CREATE\"], resources = [\"pods\"] }] }\n      validations      = [{ expression = \"object.spec.containers.all(c, !c.image.endsWith(':latest'))\", message = \"Disallowed :latest image tag\" }]\n    }\n  }\n}",
+    "preconditionsZh": "需Kubernetes >= 1.30集群并具ClusterAdmin权限。",
+    "preconditionsEn": "Requires K8s >= 1.30 cluster with ClusterAdmin role.",
+    "costNoteZh": "Kubernetes内置API特性完全免费。",
+    "costNoteEn": "Built-in Kubernetes feature (free)."
+  },
+  "cliExample": {
+    "code": "kubectl get --raw='/readyz?verbose'",
+    "preconditionsZh": "需配置有效kubeconfig。",
+    "preconditionsEn": "Requires valid kubeconfig.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "一个kubectl create pod请求在进入etcd之前必须依次通过API Server哪四大关卡？",
+      "questionEn": "What four stages does a Pod creation request pass inside kube-apiserver before reaching etcd?",
+      "answerZh": "1.Authentication(身份认证) -> 2.Authorization(RBAC授权) -> 3.Mutating Admission(变更注入) -> 4.Validating Admission(合规校验)。任一失败即直接拒回。",
+      "answerEn": "1) Authentication, 2) RBAC Authorization, 3) Mutating Admission, and 4) Validating Admission."
+    }
+  ],
+  "speechZh": "kube-apiserver是Kubernetes控制平面的唯一大门和中枢神经，也是唯一直接操作etcd的组件。每一次创建Pod都必须依次通过认证、RBAC授权和准入控制四大关卡。",
+  "speechEn": "kube-apiserver is the single entry point to Kubernetes and the sole client of etcd, enforcing Authentication, RBAC Authorization, and Mutating/Validating Admission on every request.",
+  "speechJa": "kube-apiserverは認証・RBAC認可・アドミッション制御を一手に担うコントロールプレーンの中核です。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/overview/components/#kube-apiserver",
+  "verifiedDate": "2026-12-01"
+}

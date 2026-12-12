@@ -1,0 +1,150 @@
+{
+  "id": "aws-elasticache",
+  "platform": "aws",
+  "nameEn": "Amazon ElastiCache",
+  "nameZh": "托管内存缓存 (ElastiCache / Valkey)",
+  "nameJa": "Amazon ElastiCache",
+  "category": "Database & Caching",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的亚毫秒级内存缓存与数据存储服务，兼容Valkey、Redis OSS与Memcached，提供Serverless无服务器与节点集群两种模式，大幅缓解后端数据库读压力。",
+    "en": "A managed sub-millisecond in-memory caching service compatible with Valkey, Redis OSS, and Memcached in both Serverless and node-based cluster modes."
+  },
+  "workingPrinciple": {
+    "zh": "应用优先向ElastiCache执行Cache-Aside查询；命中则以亚毫秒直接返回，未命中再回源查询RDS/DynamoDB并写回缓存设置TTL。支持Cluster Mode Enabled分片扩展与跨AZ自动主从故障转移。",
+    "en": "Applications query ElastiCache first (Cache-Aside) for sub-millisecond hits, falling back to RDS/DynamoDB on misses and populating TTL entries. Supports sharded clustering and Multi-AZ automatic failover."
+  },
+  "internalStructure": {
+    "zh": "Cache Subnet Group、Replication Group(Primary + Multi-AZ Replicas)、分片槽(16384 Hash Slots)、In-Transit TLS、AUTH/RBAC访问控制与RDB快照。",
+    "en": "Cache Subnet Group, Replication Group (Primary + Replicas), 16,384 hash slots, TLS in transit, RBAC ACLs, and RDB snapshots."
+  },
+  "keyFeatures": {
+    "zh": [
+      "亚毫秒级读写显著降低RDS/Aurora延迟与计算成本",
+      "支持Valkey Serverless自动按内存和ECPU弹性扩缩",
+      "支持分布式锁、限流计数器、实时排行榜与Pub/Sub"
+    ],
+    "en": [
+      "Sub-millisecond latency dramatically reduces relational DB load",
+      "Valkey Serverless scales memory and ECPUs automatically",
+      "Supports distributed locks, rate limiters, leaderboards, and Pub/Sub"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "高频热点商品/配置数据Cache-Aside加速",
+      "API网关与微服务分布式限流与JWT黑名单",
+      "LLM语义缓存降低大模型推理成本与首字延迟"
+    ],
+    "en": [
+      "Cache-Aside acceleration for hot read workloads",
+      "Distributed rate limiting and session storage",
+      "Semantic caching for RAG and LLM pipelines"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-security-group"
+  ],
+  "relatedServices": [
+    "aws-rds",
+    "aws-aurora",
+    "aws-ec2",
+    "aws-eks"
+  ],
+  "networkProtocols": [
+    "RESP / Valkey / Redis (TCP/6379)",
+    "TLS 1.2/1.3"
+  ],
+  "securityPermissions": {
+    "zh": "仅部署在私有子网；强制开启in-transit TLS与at-rest KMS加密，配合Redis RBAC User Groups实施最小权限。",
+    "en": "Deploy solely in private subnets with TLS in transit, KMS at rest, and RBAC user groups."
+  },
+  "configParameters": [
+    {
+      "name": "engine",
+      "example": "valkey",
+      "descZh": "缓存引擎(valkey/redis/memcached)",
+      "descEn": "In-memory engine (valkey, redis, memcached)"
+    },
+    {
+      "name": "automatic_failover_enabled",
+      "example": "true",
+      "descZh": "多AZ自动故障转移开关",
+      "descEn": "Enable Multi-AZ automatic failover"
+    }
+  ],
+  "highAvailability": {
+    "zh": "开启Multi-AZ与Automatic Failover，确保主节点故障时跨AZ副本自动升主。",
+    "en": "Enable Multi-AZ with Automatic Failover across distinct AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "缓存雪崩(大量Key同时过期)瞬间击穿后端RDS",
+      "BigKey或执行KEYS *阻塞单线程事件循环导致全集群超时"
+    ],
+    "en": [
+      "Cache stampede when keys expire simultaneously overwhelms RDS",
+      "BigKeys or KEYS * stall the single-threaded event loop"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "缓存延迟突增且CPU利用率接近100%",
+      "symptomEn": "Cache latency spikes with CPU near 100%",
+      "causeZh": "应用在生产执行了O(N)阻塞命令(如KEYS *、大集合全量读取)或发生内存淘汰抖动(Evictions)",
+      "causeEn": "Blocking O(N) commands like KEYS * or heavy memory evictions",
+      "fixZh": "改用SCAN分批遍历、拆分BigKey、设置带随机抖动的TTL并监控Evictions与EngineCPUUtilization",
+      "fixEn": "Replace KEYS with SCAN, split BigKeys, add jittered TTLs, and monitor Evictions/EngineCPUUtilization"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_elasticache_serverless_cache\" \"lab_valkey\" {\n  engine = \"valkey\"\n  name   = \"demo-lab-cache\"\n  subnet_ids = [aws_subnet.lab_private_a.id, aws_subnet.lab_private_b.id]\n  security_group_ids = [aws_security_group.lab_cache_sg.id]\n}",
+    "preconditionsZh": "需先创建私有子网及放行TCP 6379的安全组。",
+    "preconditionsEn": "Requires private subnets and Security Group allowing TCP/6379.",
+    "costNoteZh": "Valkey Serverless按存储GB-小时与ECPU计费(约$0.084/GB·h起)。",
+    "costNoteEn": "Valkey Serverless bills per GB-hour stored and ECPU consumed."
+  },
+  "cliExample": {
+    "code": "aws elasticache describe-serverless-caches --serverless-cache-name demo-lab-cache",
+    "preconditionsZh": "需具备elasticache:DescribeServerlessCaches权限。",
+    "preconditionsEn": "Requires elasticache:DescribeServerlessCaches permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-cosmos-db",
+    "gcp": "gcp-cloud-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何防止缓存穿透、击穿和雪崩？",
+      "questionEn": "How do you mitigate cache penetration, breakdown, and avalanche?",
+      "answerZh": "穿透用布隆过滤器或短TTL空值缓存；击穿用互斥锁或逻辑过期；雪崩用基础TTL加随机抖动并开启多AZ高可用。",
+      "answerEn": "Use Bloom filters/null caching for penetration, mutex locks for hot-key breakdown, and jittered TTLs + Multi-AZ for avalanche."
+    }
+  ],
+  "speechZh": "Amazon ElastiCache托管Valkey与Redis内存缓存，提供亚毫秒级读取响应，常作为关系型数据库前的高速缓冲层，同时承担分布式限流、会话管理与AI语义缓存。",
+  "speechEn": "Amazon ElastiCache manages Valkey and Redis for sub-millisecond in-memory caching, shielding relational databases while powering rate limiters, sessions, and LLM semantic caches.",
+  "speechJa": "Amazon ElastiCacheはValkeyやRedis互換のサブミリ秒インメモリキャッシュを提供します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/elasticache/",
+  "verifiedDate": "2026-12-01"
+}

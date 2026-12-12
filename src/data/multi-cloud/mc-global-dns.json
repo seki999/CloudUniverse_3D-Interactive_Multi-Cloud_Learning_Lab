@@ -1,0 +1,140 @@
+{
+  "id": "mc-global-dns",
+  "platform": "multi-cloud",
+  "nameEn": "Multi-Cloud Global DNS & Geo-Routing",
+  "nameZh": "跨云全局 DNS 解析与容灾",
+  "nameJa": "マルチクラウド DNS / ジオルーティング",
+  "category": "Multi-Cloud Traffic",
+  "modelType": "dns",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "贯穿终端递归解析器、根域名服务器(Root)、顶级域(TLD)与云权威DNS(Route 53 / Azure DNS / Cloud DNS / Cloudflare)的完整层次化解析与跨云全局流量调度(GSLB)体系。",
+    "en": "End-to-end hierarchical DNS resolution (Stub -> Recursive -> Root -> TLD -> Authoritative) powering Global Server Load Balancing (GSLB) and active-active failover across AWS, Azure, GCP, and OCI."
+  },
+  "workingPrinciple": {
+    "zh": "用户输入域名后，Stub解析器查本地缓存未命中 -> 请求ISP/企业递归解析器 -> 依次迭代查询Root(.)、TLD(.com/.example)与权威NS -> 权威GSLB依据健康探针与地理延迟策略返回当前健康云(如AWS ALB或OCI LB)的A/AAAA记录并按TTL缓存。",
+    "en": "Stub resolver queries recursive resolver, which traverses Root -> TLD -> Authoritative GSLB nameservers returning the healthiest lowest-latency cloud endpoint IP cached per TTL."
+  },
+  "internalStructure": {
+    "zh": "Client Stub Cache、Recursive Resolver、Root/TLD Hierarchy、Authoritative GSLB(Route 53/Cloudflare/OCI Traffic Management)、Health Probes与DNSSEC信任链。",
+    "en": "Stub Cache, Recursive Resolver, Root/TLD, Authoritative GSLB, Health Checks, and DNSSEC chain of trust."
+  },
+  "keyFeatures": {
+    "zh": [
+      "天然不绑定单一云厂商，轻松实现AWS主用+OCI/GCP容灾的跨云双活入口",
+      "利用短TTL(30-60秒)配合分布式健康探测实现分钟级跨云自动故障转移",
+      "支持Split-Horizon将同一域名对外解析公网LB、对内解析跨云专线私有IP"
+    ],
+    "en": [
+      "Cloud-agnostic entry point for AWS + OCI/GCP active-active or failover",
+      "Short TTLs (30–60s) + distributed probes automate cross-cloud failover",
+      "Split-Horizon resolves public IPs externally and private IPs internally"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "端到端DNS解析流程深度可视化学习(含NXDOMAIN、SERVFAIL与TTL缓存排障)",
+      "双云高可用架构的顶层全局流量调度(GSLB)"
+    ],
+    "en": [
+      "Deep interactive walkthrough of DNS recursive resolution and troubleshooting",
+      "Multi-cloud Global Server Load Balancing (GSLB)"
+    ]
+  },
+  "dependencies": [
+    "aws-route53"
+  ],
+  "relatedServices": [
+    "azure-dns",
+    "gcp-cloud-dns",
+    "mc-tls-pki"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)",
+    "DNSSEC",
+    "DoH / DoT"
+  ],
+  "securityPermissions": {
+    "zh": "全链路启用DNSSEC签名防中间人缓存投毒，配置CAA记录严格限定允许签发TLS证书的CA机构。",
+    "en": "Enable DNSSEC signing against cache poisoning and publish CAA records restricting authorized certificate issuers."
+  },
+  "configParameters": [
+    {
+      "name": "ttl",
+      "example": "60",
+      "descZh": "跨云容灾建议采用短TTL(30-60秒)",
+      "descEn": "Short TTL (30–60s) recommended for rapid DR failover"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨云权威DNS甚至可采用双DNS厂商(Secondary DNS)抵御单一DNS厂商故障。",
+    "en": "Dual-provider Primary/Secondary DNS survives single DNS vendor outages."
+  },
+  "commonErrors": {
+    "zh": [
+      "DNSSEC DS记录更新错位导致全球客户端大面积报SERVFAIL解析崩溃",
+      "误设24小时长TTL导致主云故障切换后用户一整天还在连宕机IP"
+    ],
+    "en": [
+      "Broken DNSSEC DS delegation triggers global SERVFAIL outages",
+      "24-hour TTL traps clients on dead IPs during failover"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "用户访问业务域名报错NXDOMAIN或SERVFAIL",
+      "symptomEn": "Clients hit NXDOMAIN or SERVFAIL resolving app domain",
+      "causeZh": "NXDOMAIN说明记录名拼错或A记录缺失；SERVFAIL常因权威NS宕机、DNSSEC签名校验失败或混合云转发超时",
+      "causeEn": "NXDOMAIN = missing record; SERVFAIL = broken NS delegation, bad DNSSEC DS, or forwarding timeout",
+      "fixZh": "使用dig +trace +dnssec定位断链层，修正缺失A/Alias记录或修复NS/DS委派",
+      "fixEn": "Run dig +trace +dnssec to pinpoint the failing tier and repair missing records or NS/DS delegation"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Multi-cloud CAA security record restricting TLS issuance\nresource \"aws_route53_record\" \"lab_caa\" {\n  zone_id = \"Z0DEMO123456789\"\n  name    = \"demo-cloudlab.example\"\n  type    = \"CAA\"\n  ttl     = 300\n  records = [\"0 issue \\\"amazon.com\\\"\", \"0 issue \\\"letsencrypt.org\\\"\"]\n}",
+    "preconditionsZh": "CAA记录属于DNS标准安全基线，防止未授权CA为你的域名签发钓鱼证书。",
+    "preconditionsEn": "CAA records restrict which CAs may issue certificates for your domain.",
+    "costNoteZh": "标准DNS记录无额外费用。",
+    "costNoteEn": "No extra fee per record."
+  },
+  "cliExample": {
+    "code": "dig +trace api.demo-cloudlab.example A",
+    "preconditionsZh": "从根域逐层追踪完整DNS解析链的经典诊断命令。",
+    "preconditionsEn": "Traces full Root -> TLD -> Authoritative resolution chain.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-route53",
+    "azure": "azure-dns",
+    "gcp": "gcp-cloud-dns",
+    "kubernetes": "k8s-coredns"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "NXDOMAIN与SERVFAIL两个DNS错误码在排障中分别指向什么本质问题？",
+      "questionEn": "What different root causes do NXDOMAIN and SERVFAIL indicate in DNS troubleshooting?",
+      "answerZh": "NXDOMAIN表示权威DNS明确回复“查无此域名/记录”；SERVFAIL表示解析器自身故障(如上游超时、NS不可达或DNSSEC签名验证失败)。",
+      "answerEn": "NXDOMAIN means the authoritative server explicitly confirmed the domain does not exist; SERVFAIL means the resolver failed to get a valid answer (timeout, broken NS, or DNSSEC failure)."
+    }
+  ],
+  "speechZh": "跨云全局DNS解析不仅负责把人类可读域名翻译为IP地址，更承担着多云顶层流量调度和健康容灾的重任。排查DNS故障时，看清NXDOMAIN和SERVFAIL的区别就能迅速锁定根因。",
+  "speechEn": "Multi-cloud Global DNS resolves domain hierarchies from Root to Authoritative nameservers while steering global traffic across healthy clouds via health-checked GSLB.",
+  "speechJa": "マルチクラウドDNSは階層的な名前解決とヘルスチェック連動のグローバルフェイルオーバーを実現します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,152 @@
+{
+  "id": "aws-api-gateway",
+  "platform": "aws",
+  "nameEn": "Amazon API Gateway",
+  "nameZh": "API 网关 (Amazon API Gateway)",
+  "nameJa": "Amazon API Gateway",
+  "category": "Application Integration",
+  "modelType": "api-gateway",
+  "layer": 10,
+  "crossCutting": [
+    "network-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管、按请求自动扩展的API管理与路由入口服务，支持REST API、低成本HTTP API与WebSocket API，统一提供认证鉴权、流控限流、缓存、WAF防护与后端集成。",
+    "en": "A fully managed API front door supporting REST, HTTP, and WebSocket APIs with centralized authentication, throttling, caching, WAF protection, and backend integration."
+  },
+  "workingPrinciple": {
+    "zh": "接收客户端HTTPS请求后依次执行自定义域名TLS终结、WAF检查、Resource Policy、授权器验证(IAM SigV4 / Cognito JWT / Lambda Authorizer)、Usage Plan令牌桶限流，随后转发至Lambda、HTTP后端或经VPC Link发往私有ALB/NLB。",
+    "en": "Terminates client TLS, evaluates WAF, Resource Policies, Authorizers (IAM/JWT/Lambda), and token-bucket throttling before invoking Lambda, AWS services, or private VPC backends via VPC Link."
+  },
+  "internalStructure": {
+    "zh": "API端点类型(Edge/Regional/Private)、Resources & Methods、Authorizers、Stages(dev/prod)、Throttling与Usage Plans、VPC Link及CloudWatch访问日志。",
+    "en": "Endpoint types (Edge/Regional/Private), Routes/Methods, Authorizers, Stages, Throttling/Usage Plans, VPC Link, and Execution/Access Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "零运维支撑每秒数万级并发API请求",
+      "支持Lambda Authorizer、JWT与IAM SigV4统一鉴权",
+      "支持直接无代码集成DynamoDB/SQS/Step Functions"
+    ],
+    "en": [
+      "Serverless scaling to tens of thousands of concurrent API requests",
+      "Unified JWT, IAM SigV4, and Lambda Authorizer security",
+      "Direct service integrations to SQS, DynamoDB, and Lambda"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "API Gateway + Lambda + DynamoDB标准无服务器REST微服务入口",
+      "对外开放合作伙伴API并按API Key实施配额计费限流",
+      "通过Private API + Interface Endpoint仅向VPC内部暴露企业接口"
+    ],
+    "en": [
+      "Serverless REST/HTTP APIs backed by Lambda and DynamoDB",
+      "Partner API monetization with API Keys and Usage Plans",
+      "Private internal APIs accessible solely via VPC Endpoints"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-dynamodb",
+    "aws-waf",
+    "aws-iam",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTPS / REST / HTTP/2 (TCP/443)",
+    "WebSocket (WSS)"
+  ],
+  "securityPermissions": {
+    "zh": "始终启用鉴权器(JWT/IAM/Lambda Authorizer)、合理配置CORS白名单、关联AWS WAF并配置每Stage限流阈值防止DDoS拉爆后端费用。",
+    "en": "Enforce Authorizers on every protected route, restrict CORS origins, attach AWS WAF, and configure stage throttling."
+  },
+  "configParameters": [
+    {
+      "name": "protocol_type",
+      "example": "HTTP",
+      "descZh": "HTTP API(低延迟省70%)或REST API(全功能)",
+      "descEn": "HTTP API (fast/lower cost) or REST API (full features)"
+    },
+    {
+      "name": "integration_timeout",
+      "example": "29000",
+      "descZh": "默认后端集成超时上限29秒",
+      "descEn": "Default backend integration timeout cap (29s)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "原生多AZ高可用托管服务，无需用户管理冗余实例。",
+    "en": "Natively Multi-AZ and fully managed by AWS."
+  },
+  "commonErrors": {
+    "zh": [
+      "缺少鉴权令牌或路径拼错导致403 Missing Authentication Token",
+      "Lambda执行超过29秒上限导致504 Integration Timeout",
+      "并发突发触发429 Too Many Requests"
+    ],
+    "en": [
+      "403 Missing Authentication Token from bad path/method or denied auth",
+      "504 Integration Timeout when backend exceeds 29s",
+      "429 Too Many Requests under burst throttle"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "客户端调用API Gateway返回403 Forbidden或504 Gateway Timeout",
+      "symptomEn": "Client receives HTTP 403 or 504 from API Gateway",
+      "causeZh": "403多因路径未部署到Stage、API Key缺失或Authorizer拒绝；504因下游Lambda/VPC后端响应超29秒",
+      "causeEn": "403 stems from undeployed route, missing API key, or Authorizer deny; 504 means backend exceeded 29s timeout",
+      "fixZh": "查看Execution Logs核实Stage部署与Authorizer策略，对长耗时任务改为异步写入SQS立即返回202",
+      "fixEn": "Inspect Execution Logs for authorizer/route issues; offload >29s tasks asynchronously to SQS returning HTTP 202"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_apigatewayv2_api\" \"lab_http_api\" {\n  name          = \"demo-serverless-api\"\n  protocol_type = \"HTTP\"\n}\n\nresource \"aws_apigatewayv2_stage\" \"lab_prod\" {\n  api_id      = aws_apigatewayv2_api.lab_http_api.id\n  name        = \"prod\"\n  auto_deploy = true\n}",
+    "preconditionsZh": "随后添加aws_apigatewayv2_integration与route绑定Lambda函数。",
+    "preconditionsEn": "Follow up with integration and route resources pointing to Lambda.",
+    "costNoteZh": "HTTP API约$1.00/百万次请求，REST API约$3.50/百万次请求。",
+    "costNoteEn": "HTTP API ~$1.00/million calls; REST API ~$3.50/million calls."
+  },
+  "cliExample": {
+    "code": "aws apigatewayv2 get-apis --query \"Items[].{Name:Name,Endpoint:ApiEndpoint,Protocol:ProtocolType}\"",
+    "preconditionsZh": "需具备apigateway:GET权限。",
+    "preconditionsEn": "Requires apigateway:GET permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-api-management",
+    "gcp": "gcp-apigee",
+    "oci": "oci-api-gateway",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "API Gateway返回403 Missing Authentication Token最常见的原因是什么？",
+      "questionEn": "What causes API Gateway 403 Missing Authentication Token?",
+      "answerZh": "除了真的缺少SigV4签名外，最常见其实是请求了不存在的URL路径/HTTP方法，或修改配置后忘记执行Deploy到目标Stage。",
+      "answerEn": "Besides missing SigV4 auth, it most frequently indicates an undefined route/HTTP method or forgetting to deploy changes to the stage."
+    }
+  ],
+  "speechZh": "Amazon API Gateway是无服务器与微服务架构的统一大门，集中负责认证授权、流量限速、WAF安全与后端转发。排查403与504错误时，重点核查Stage部署状态、鉴权器策略以及29秒后端超时上限。",
+  "speechEn": "Amazon API Gateway provides a managed front door for REST, HTTP, and WebSocket APIs with built-in auth, throttling, and WAF integration. Watch for 403 route/auth errors and the 29-second timeout limit.",
+  "speechJa": "Amazon API Gatewayは認証・スロットリング・ルーティングを統合管理するフルマネージドAPIフロントエンドです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/apigateway/",
+  "verifiedDate": "2026-12-01"
+}

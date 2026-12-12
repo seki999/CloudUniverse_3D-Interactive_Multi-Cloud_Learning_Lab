@@ -1,0 +1,148 @@
+{
+  "id": "aws-sqs",
+  "platform": "aws",
+  "nameEn": "Amazon SQS",
+  "nameZh": "简单消息队列 (Amazon SQS)",
+  "nameJa": "Amazon SQS",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管分布式消息队列服务，用于在微服务之间实现异步解耦、削峰填谷与可靠重试，提供高吞吐Standard队列与严格保序去重FIFO队列。",
+    "en": "A fully managed distributed message queuing service decoupling microservices for load leveling and resilient retries, offering Standard (at-least-once) and FIFO (exactly-once ordered) queues."
+  },
+  "workingPrinciple": {
+    "zh": "生产者调用SendMessage将消息持久化跨多AZ存储；消费者通过Long Polling拉取消息后，消息进入Visibility Timeout不可见期防止重复处理，成功处理后必须显式DeleteMessage；超过最大重试次数的毒丸消息自动转入死信队列(DLQ)。",
+    "en": "Producers SendMessage across Multi-AZ durable servers; consumers long-poll batches, hiding messages during Visibility Timeout until explicitly deleted. Failed poison pills move to a Dead-Letter Queue (DLQ) after maxReceiveCount."
+  },
+  "internalStructure": {
+    "zh": "Standard/FIFO Queue、Visibility Timeout机制、Long Polling(最多20秒)、Dead-Letter Queue(DLQ)、Redrive Policy与KMS加密。",
+    "en": "Standard/FIFO Queue, Visibility Timeout, Long Polling, Dead-Letter Queue (DLQ), Redrive Policy, and KMS encryption."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底解耦上下游服务，吸收突发流量洪峰保护数据库",
+      "FIFO队列基于MessageGroupId保障严格顺序与5分钟内幂等去重",
+      "配合DLQ与Redrive安全隔离并事后重放异常消息"
+    ],
+    "en": [
+      "Decouples producers and consumers to smooth traffic spikes",
+      "FIFO queues ensure strict per-group ordering and deduplication",
+      "DLQ and Redrive isolate and replay poison-pill messages safely"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "异步订单履约、邮件发送、账单生成与AI文档向量化切片任务",
+      "SNS + 多SQS扇出(Fan-out)广播同一业务事件给多个独立下游",
+      "API Gateway直写SQS实现高可靠异步受理"
+    ],
+    "en": [
+      "Asynchronous order processing and RAG document ingestion pipelines",
+      "SNS-to-SQS fan-out broadcasting to independent microservices",
+      "Direct API Gateway to SQS buffering"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-sns",
+    "aws-lambda",
+    "aws-eventbridge",
+    "aws-s3"
+  ],
+  "networkProtocols": [
+    "HTTPS REST API (TCP/443)",
+    "Long Polling"
+  ],
+  "securityPermissions": {
+    "zh": "启用SQS-managed或KMS服务端加密；通过Queue Policy限制仅允许特定SNS Topic、S3桶或IAM角色收发消息。",
+    "en": "Enable KMS encryption and restrict Queue Policies to specific producer ARNs and consumer IAM roles."
+  },
+  "configParameters": [
+    {
+      "name": "visibility_timeout_seconds",
+      "example": "90",
+      "descZh": "须设为Lambda超时时间的6倍以上",
+      "descEn": "Set >= 6x Lambda timeout to avoid duplicate processing"
+    },
+    {
+      "name": "receive_wait_time_seconds",
+      "example": "20",
+      "descZh": "开启Long Polling减少空轮询费用",
+      "descEn": "Long polling wait seconds to minimize empty polls"
+    }
+  ],
+  "highAvailability": {
+    "zh": "每条消息在区域内跨多个AZ冗余存储，天然高可用。",
+    "en": "Messages are stored redundantly across multiple AZs natively."
+  },
+  "commonErrors": {
+    "zh": [
+      "Visibility Timeout短于消费者处理时间导致同一消息被反复重复消费",
+      "未配置DLQ导致错误消息无限循环阻塞队列与消耗Lambda费用"
+    ],
+    "en": [
+      "Visibility Timeout shorter than processing time causes duplicate execution",
+      "Missing DLQ causes infinite retry loops and runaway Lambda costs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "SQS队列堆积(ApproximateNumberOfMessagesVisible持续上升)且重复消费",
+      "symptomEn": "SQS backlog grows while messages execute repeatedly",
+      "causeZh": "消费者处理超时触发Visibility Timeout过期重投，或消费函数报错未配置DLQ",
+      "causeEn": "Visibility Timeout expires mid-processing or consumer throws errors without DLQ",
+      "fixZh": "调大Visibility Timeout至消费超时的6倍，配置maxReceiveCount=3的DLQ，并确保消费逻辑幂等",
+      "fixEn": "Set Visibility Timeout >= 6x processing time, attach a DLQ (maxReceiveCount=3), and enforce idempotent handlers"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_sqs_queue\" \"lab_dlq\" {\n  name = \"demo-orders-dlq\"\n}\n\nresource \"aws_sqs_queue\" \"lab_orders_q\" {\n  name                       = \"demo-orders-queue\"\n  visibility_timeout_seconds = 90\n  receive_wait_time_seconds  = 20\n  redrive_policy = jsonencode({\n    deadLetterTargetArn = aws_sqs_queue.lab_dlq.arn\n    maxReceiveCount     = 3\n  })\n}",
+    "preconditionsZh": "需具备sqs:CreateQueue权限。",
+    "preconditionsEn": "Requires sqs:CreateQueue permission.",
+    "costNoteZh": "永久免费套餐含每月100万次请求；超出Standard约$0.40/百万次。",
+    "costNoteEn": "Free tier covers 1M requests/month; Standard ~$0.40/million thereafter."
+  },
+  "cliExample": {
+    "code": "aws sqs send-message --queue-url https://sqs.ap-northeast-1.amazonaws.com/111122223333/demo-orders-queue --message-body '{\"orderId\":\"SIM-2001\"}'",
+    "preconditionsZh": "将111122223333占位账户替换为实际队列URL。",
+    "preconditionsEn": "Replace fictional account 111122223333 with your lab queue URL.",
+    "costNoteZh": "测试请求免费套餐覆盖。",
+    "costNoteEn": "Covered by free tier."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-service-bus",
+    "gcp": "gcp-pubsub",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "使用Standard SQS时为什么业务消费者必须设计为幂等(Idempotent)？",
+      "questionEn": "Why must SQS Standard consumers be idempotent?",
+      "answerZh": "Standard队列保证At-Least-Once至少一次投递，网络抖动或可见性超时可能产生重复消息，业务需用唯一业务ID去重。",
+      "answerEn": "Standard queues guarantee at-least-once delivery, meaning duplicates can occur and handlers must deduplicate by business ID."
+    }
+  ],
+  "speechZh": "Amazon SQS是分布式消息队列，用于在微服务之间削峰填谷和异步解耦。生产实践务必开启Long Polling省费、将可见性超时设为处理时间的六倍，并配置死信队列隔离异常消息。",
+  "speechEn": "Amazon SQS decouples microservices and buffers traffic spikes. Always enable Long Polling, size Visibility Timeout properly, and attach a Dead-Letter Queue for failed messages.",
+  "speechJa": "Amazon SQSはマイクロサービス間を非同期疎結合化し、DLQで障害メッセージを安全に隔離します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,157 @@
+{
+  "id": "azure-aks",
+  "platform": "azure",
+  "nameEn": "Azure Kubernetes Service (AKS)",
+  "nameZh": "托管 Kubernetes (Azure AKS)",
+  "nameJa": "Azure Kubernetes Service",
+  "category": "Containers & Orchestration",
+  "modelType": "k8s-cluster",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "Azure全托管CNCF认证Kubernetes服务，Free层控制平面免费、Standard层提供99.95%可用区冗余SLA，深度集成Microsoft Entra ID RBAC、Workload Identity与Azure CNI Powered by Cilium(eBPF)。",
+    "en": "Microsoft’s managed CNCF Kubernetes service featuring free dev control planes, 99.95% SLA Standard clusters, Entra ID RBAC, Workload Identity, and eBPF-powered Azure CNI Cilium."
+  },
+  "workingPrinciple": {
+    "zh": "控制平面由Azure完全托管，工作节点分为System Node Pool与User Node Pool(底层由VMSS支撑)。采用Azure CNI Overlay + Cilium eBPF实现超高密度Pod网络与零iptables瓶颈的NetworkPolicy。",
+    "en": "Managed control plane orchestrates System and User VMSS Node Pools. Azure CNI Overlay with Cilium eBPF eliminates VNet IP exhaustion while delivering high-speed eBPF NetworkPolicy."
+  },
+  "internalStructure": {
+    "zh": "Managed Control Plane、System/User Node Pools(VMSS)、Azure CNI Overlay + Cilium eBPF、Entra ID Workload Identity(OIDC)与CSI Secret Store Driver。",
+    "en": "Managed Control Plane, System/User Node Pools, Azure CNI Overlay + Cilium, Workload Identity, and Key Vault CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Azure CNI Overlay + Cilium eBPF既省VNet IP又具极速转发与可观测性",
+      "Workload Identity通过OIDC让单Pod免密钥获取Entra ID访问Key Vault与SQL",
+      "开发测试可使用完全免费的Free控制平面，生产切Standard享SLA"
+    ],
+    "en": [
+      "Azure CNI Overlay + Cilium eBPF saves VNet IPs and boosts throughput",
+      "OIDC Workload Identity grants per-Pod Entra ID permissions",
+      "Free control plane tier for dev/test; 99.95% SLA Standard tier for prod"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业级Azure云原生微服务与AI推理容器平台",
+      "跨云Kubernetes统一部署(与EKS/GKE/OKE共享Helm与ArgoCD)",
+      "结合KEDA按Service Bus队列深度自动扩缩Pod至零"
+    ],
+    "en": [
+      "Enterprise microservice and AI inference platform on Azure",
+      "Portable multi-cloud Kubernetes via Helm/GitOps",
+      "Event-driven Pod autoscaling with KEDA"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet",
+    "azure-subnet",
+    "azure-entra-id"
+  ],
+  "relatedServices": [
+    "azure-vmss",
+    "azure-app-gateway",
+    "azure-key-vault",
+    "k8s-cluster"
+  ],
+  "networkProtocols": [
+    "Kubernetes API (HTTPS/443)",
+    "Cilium eBPF CNI",
+    "gRPC"
+  ],
+  "securityPermissions": {
+    "zh": "生产集群启用Private Cluster隐藏API Server、集成Entra ID RBAC禁用本地kubeadmin账户，并强制Workload Identity最小权限。",
+    "en": "Enable Private Cluster, Entra ID RBAC with local accounts disabled, and per-Pod Workload Identity."
+  },
+  "configParameters": [
+    {
+      "name": "network_plugin_mode",
+      "example": "overlay",
+      "descZh": "CNI Overlay模式避免耗尽VNet IP",
+      "descEn": "Overlay mode avoids VNet IP exhaustion"
+    },
+    {
+      "name": "network_dataplane",
+      "example": "cilium",
+      "descZh": "基于eBPF的Cilium高性能数据面",
+      "descEn": "eBPF Cilium dataplane"
+    }
+  ],
+  "highAvailability": {
+    "zh": "选用Standard SLA控制平面，节点池跨zones=[\"1\",\"2\",\"3\"]并启用Cluster Autoscaler与PDB。",
+    "en": "Use Standard SKU with 3-AZ node pools, Cluster Autoscaler, and PodDisruptionBudgets."
+  },
+  "commonErrors": {
+    "zh": [
+      "旧式传统Azure CNI为每台节点预留大量IP迅速耗尽小型VNet子网",
+      "未隔离System与User节点池导致业务OOM拖垮CoreDNS"
+    ],
+    "en": [
+      "Legacy Azure CNI pre-allocates IPs exhausting small subnets",
+      "Running noisy apps on System node pool starves CoreDNS"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AKS节点升级或扩容报错SubnetIsFull",
+      "symptomEn": "AKS node scale-out fails with SubnetIsFull",
+      "causeZh": "使用非Overlay传统Azure CNI时每节点预占maxPods+1个VNet IP，且升级时需额外Buffer节点IP",
+      "causeEn": "Classic Azure CNI reserves maxPods+1 VNet IPs per node plus surge upgrade buffer",
+      "fixZh": "新建节点池或迁移至Azure CNI Overlay(Pod走独立大CIDR仅节点占VNet IP)",
+      "fixEn": "Adopt Azure CNI Overlay so Pods use a separate private CIDR while only nodes consume VNet IPs"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_kubernetes_cluster\" \"lab_aks\" {\n  name                = \"demo-aks-cluster\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  dns_prefix          = \"demoaks\"\n  sku_tier            = \"Free\"\n  default_node_pool {\n    name       = \"system\"\n    node_count = 2\n    vm_size    = \"Standard_D2s_v5\"\n  }\n  identity { type = \"SystemAssigned\" }\n  network_profile {\n    network_plugin      = \"azure\"\n    network_plugin_mode = \"overlay\"\n    network_data_plane  = \"cilium\"\n  }\n}",
+    "preconditionsZh": "需先创建Resource Group与VNet子网。",
+    "preconditionsEn": "Requires Resource Group and VNet subnet.",
+    "costNoteZh": "Free控制平面免费(Standard约$0.10/h)，费用主要来自节点VM与Managed Disks。",
+    "costNoteEn": "Free control plane ($0.10/hr for Standard) plus worker VM and disk costs."
+  },
+  "cliExample": {
+    "code": "az aks get-credentials -g demo-cloudlab-rg -n demo-aks-cluster",
+    "preconditionsZh": "需具备Azure Kubernetes Service Cluster User Role。",
+    "preconditionsEn": "Requires AKS Cluster User role.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-cluster"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么现代AKS强烈推荐Azure CNI Overlay + Cilium？",
+      "questionEn": "Why is Azure CNI Overlay with Cilium the modern AKS networking recommendation?",
+      "answerZh": "Overlay解耦了Pod IP与VNet子网容量限制，同时Cilium借助Linux eBPF取代慢速iptables实现线速Service路由与L3-L7 NetworkPolicy。",
+      "answerEn": "Overlay prevents VNet IP exhaustion while Cilium eBPF replaces slow iptables chains for fast routing and NetworkPolicy."
+    }
+  ],
+  "speechZh": "Azure AKS是微软云的托管Kubernetes服务，采用Azure CNI Overlay加Cilium eBPF技术，既不会耗尽VNet地址，又能带来极速容器网络与零密钥Workload Identity授权。",
+  "speechEn": "Azure Kubernetes Service runs managed K8s clusters featuring Azure CNI Overlay with Cilium eBPF for scalable networking and OIDC Workload Identity for pod-level Azure RBAC.",
+  "speechJa": "Azure AKSはCilium eBPFとWorkload Identityを統合したマネージドKubernetesサービスです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/aks/what-is-aks",
+  "verifiedDate": "2026-12-01"
+}

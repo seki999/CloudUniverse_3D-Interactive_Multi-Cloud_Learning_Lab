@@ -1,0 +1,142 @@
+{
+  "id": "azure-api-management",
+  "platform": "azure",
+  "nameEn": "Azure API Management (APIM)",
+  "nameZh": "API 管理网关 (APIM)",
+  "nameJa": "Azure API Management",
+  "category": "Application Integration",
+  "modelType": "api-gateway",
+  "layer": 10,
+  "crossCutting": [
+    "network-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "企业级全生命周期API网关、开发者门户与安全治理平台，统一管控REST/GraphQL/WebSocket与GenAI LLM Token限流、JWT校验、转换策略及多云Self-Hosted Gateway代理。",
+    "en": "An enterprise API gateway and developer portal unifying REST, GraphQL, WebSocket, and GenAI LLM token rate-limiting, JWT validation, request transformation, and hybrid Self-Hosted Gateways."
+  },
+  "workingPrinciple": {
+    "zh": "请求进入Gateway后依次执行Inbound Policy(JWT验证、限流、IP过滤、缓存查找) -> Backend路由(AKS/Functions/OpenAI) -> Outbound Policy(响应脱敏/CORS) -> On-Error统一错误格式。",
+    "en": "Processes requests through a declarative XML policy pipeline—Inbound (JWT, rate-limit, cache), Backend routing (AKS/Functions/AI), Outbound transformations, and On-Error handlers."
+  },
+  "internalStructure": {
+    "zh": "API Gateway数据平面、Control Plane管理平面、Developer Portal、Products & Subscriptions、XML Policies(含LLM Token Limit策略)与Self-Hosted Gateway容器。",
+    "en": "Gateway data plane, Management plane, Developer Portal, Products, XML Policies (including LLM token limits), and Self-Hosted Gateways."
+  },
+  "keyFeatures": {
+    "zh": [
+      "强大声明式Policy引擎支持JWT验证、响应缓存、熔断与LLM Token配额限流",
+      "支持Self-Hosted Gateway容器部署至AWS/OCI或本地Kubernetes统一治理跨云API",
+      "支持VNet Internal模式+Front Door/App Gateway构建纵深防线"
+    ],
+    "en": [
+      "Declarative Policy engine with JWT auth, circuit breakers, and LLM token throttling",
+      "Self-Hosted Gateways extend governance to AWS, OCI, and on-prem K8s",
+      "Internal VNet mode pairs cleanly with App Gateway or Front Door"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业统一API中台与合作伙伴开放平台",
+      "作为AI Gateway统筹多个大模型后端故障转移与Token计费限流",
+      "跨云微服务统一认证与安全观测入口"
+    ],
+    "en": [
+      "Enterprise API hub and external partner developer portal",
+      "AI Gateway enforcing LLM token budgets and backend failover",
+      "Multi-cloud API governance via Self-Hosted Gateways"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-functions",
+    "azure-aks",
+    "azure-app-gateway",
+    "azure-entra-id"
+  ],
+  "networkProtocols": [
+    "HTTPS / REST / GraphQL / gRPC / WebSocket (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "在All APIs全局策略强制validate-jwt校验Entra ID令牌，后端用Managed Identity或mTLS双向认证防绕过。",
+    "en": "Enforce validate-jwt globally for Entra ID tokens and authenticate to backends via Managed Identity or mTLS."
+  },
+  "configParameters": [
+    {
+      "name": "sku_name",
+      "example": "StandardV2_1 / Consumption_0",
+      "descZh": "支持快速部署与VNet的v2规格或按量Consumption",
+      "descEn": "Fast-provisioning v2 or serverless Consumption SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Premium/v2支持多AZ部署与跨Region多网关就近接入。",
+    "en": "Premium and v2 tiers support multi-AZ and multi-Region gateways."
+  },
+  "commonErrors": {
+    "zh": [
+      "旧版Developer/Premium接入VNet部署耗时高达45分钟且NSG漏放行Management TCP 3443端口",
+      "后端响应超时未调forward-request timeout触发500"
+    ],
+    "en": [
+      "Classic VNet deployment fails when NSG blocks management port 3443",
+      "Backend slowness triggers default forward-request timeout"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "APIM转发请求返回401 Access Denied或500 Backend Timeout",
+      "symptomEn": "APIM returns 401 or 500 timeout",
+      "causeZh": "缺少Ocp-Apim-Subscription-Key或JWT校验Audience不符；500常因后端未响应或证书验证失败",
+      "causeEn": "Missing subscription key/invalid JWT audience, or backend timeout/TLS error",
+      "fixZh": "启用APIM Inspector Trace单步跟踪Inbound/Backend/Outbound每条策略耗时与报错细节",
+      "fixEn": "Enable APIM Request Tracing to inspect exact Inbound, Backend, and Outbound policy execution"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_api_management\" \"lab_apim\" {\n  name                = \"demo-cloudlab-apim-001\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  publisher_name      = \"CloudLab Team\"\n  publisher_email     = \"ops@demo-cloudlab.example\"\n  sku_name            = \"Consumption_0\"\n}",
+    "preconditionsZh": "APIM名称全球唯一；实验推荐使用Consumption_0按量付费省时省钱。",
+    "preconditionsEn": "Globally unique name; Consumption_0 is fastest and cheapest for labs.",
+    "costNoteZh": "Consumption每百万次约$3.50(首百万免费)；StandardV2约$700/月起。",
+    "costNoteEn": "Consumption ~$3.50/million (1M free); StandardV2 starts ~$700/mo."
+  },
+  "cliExample": {
+    "code": "az apim list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-api-gateway",
+    "gcp": "gcp-apigee",
+    "oci": "oci-api-gateway",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure APIM如何作为AI Gateway保护企业大模型后端？",
+      "questionEn": "How does Azure APIM function as an AI Gateway for LLM workloads?",
+      "answerZh": "通过内置azure-openai-token-limit策略按租户统计并限流TPM/Token消耗、自动跨多区域负载均衡防429限流，并结合语义缓存降低推理成本。",
+      "answerEn": "It enforces per-tenant LLM token rate limits, load-balances across regional AI endpoints to avoid 429s, and supports semantic caching."
+    }
+  ],
+  "speechZh": "Azure API Management是企业级API管理与安全网关，不仅统一管控JWT鉴权、限流和开发者门户，还能作为AI网关精细控制大模型Token配额。",
+  "speechEn": "Azure API Management provides full-lifecycle API governance, declarative JWT and rate-limit policies, hybrid Self-Hosted Gateways, and built-in LLM token throttling.",
+  "speechJa": "Azure API ManagementはJWT検証・スロットリング・LLMトークン制御まで統合する企業向けAPIゲートウェイです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/api-management/api-management-key-concepts",
+  "verifiedDate": "2026-12-01"
+}

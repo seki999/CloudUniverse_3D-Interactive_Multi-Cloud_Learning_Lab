@@ -1,0 +1,145 @@
+{
+  "id": "gcp-cloud-vpn",
+  "platform": "gcp",
+  "nameEn": "HA Cloud VPN",
+  "nameZh": "高可用 VPN (HA Cloud VPN)",
+  "nameJa": "HA Cloud VPN",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "GCP提供的99.99% SLA高可用IPSec/IKEv2加密隧道网关，原生配备双外部接口自动对接AWS/Azure/OCI或本地双活防火墙，并可叠加在Cloud Interconnect之上提供端到端加密。",
+    "en": "Google Cloud’s 99.99% SLA IPSec/IKEv2 gateway automatically provisioned with two redundant interfaces for active-active eBGP tunnels to AWS, Azure, OCI, or on-premises."
+  },
+  "workingPrinciple": {
+    "zh": "HA VPN网关自动分配两个跨Zone物理隔离的公网接口(Interface 0与Interface 1)，与对端External VPN Gateway(如AWS双隧道VGW)建立2条或4条活跃IPSec隧道，通过Cloud Router运行eBGP与ECMP实现自动负载均衡与秒级切换。",
+    "en": "Provisions two physically redundant interfaces (0 & 1) terminating 2 or 4 IPSec/IKEv2 tunnels with Cloud Router eBGP + ECMP for active-active throughput and 99.99% SLA failover."
+  },
+  "internalStructure": {
+    "zh": "HA VPN Gateway(双接口0/1)、External VPN Gateway(支持4接口对AWS双VPN)、VPN Tunnels(IKEv2 + PSK)与Cloud Router BGP Peers。",
+    "en": "Dual-interface HA VPN Gateway, External VPN Gateway, IKEv2 Tunnels, and Cloud Router BGP Peers."
+  },
+  "keyFeatures": {
+    "zh": [
+      "行业领先的99.99% SLA高可用双接口设计(强制动态BGP)",
+      "每条隧道支持高达3 Gbps吞吐，多隧道ECMP线性叠加带宽",
+      "支持HA VPN over Cloud Interconnect为私有专线增加IPSec端到端加密"
+    ],
+    "en": [
+      "Industry-leading 99.99% SLA with mandatory dynamic BGP",
+      "Up to 3 Gbps per tunnel with ECMP aggregation",
+      "Overlays end-to-end IPSec encryption over Cloud Interconnect"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "快速建立GCP与AWS/Azure/OCI的99.99%高可用加密跨云互联",
+      "作为Cloud Interconnect物理专线的低成本加密备份",
+      "对合规要求极高的专线流量叠加端到端IPSec加密"
+    ],
+    "en": [
+      "99.99% SLA encrypted multi-cloud links to AWS, Azure, and OCI",
+      "Cost-effective encrypted backup for Cloud Interconnect",
+      "IPSec encryption overlay on private fiber"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-cloud-router"
+  ],
+  "relatedServices": [
+    "gcp-cloud-interconnect",
+    "aws-site-to-site-vpn",
+    "mc-ipsec-tunnel"
+  ],
+  "networkProtocols": [
+    "IKEv2 (UDP/500, 4500)",
+    "IPSec ESP",
+    "eBGP (TCP/179)"
+  ],
+  "securityPermissions": {
+    "zh": "仅使用HA VPN(弃用Classic VPN)，采用强随机32字节以上PSK与IKEv2 AES-256-GCM套件。",
+    "en": "Always use HA VPN (never Classic VPN) with IKEv2, AES-256-GCM, and high-entropy shared secrets."
+  },
+  "configParameters": [
+    {
+      "name": "ike_version",
+      "example": "2",
+      "descZh": "强制IKEv2协商协议",
+      "descEn": "IKEv2 protocol version"
+    }
+  ],
+  "highAvailability": {
+    "zh": "配置两个接口分别建立冗余隧道即可正式享有99.99% SLA。",
+    "en": "Redundant tunnels across interfaces 0 and 1 achieve 99.99% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "误建已弃用的Classic VPN丢失99.99% SLA",
+      "对端AWS VPN仅接1条隧道忘记接第2条导致AWS单端点维护时断网"
+    ],
+    "en": [
+      "Deploying deprecated Classic VPN forfeits 99.99% SLA",
+      "Connecting only 1 tunnel causes outage during peer maintenance"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "HA VPN隧道显示FIRST_HANDSHAKE或NEGOTIATION_FAILURE",
+      "symptomEn": "Tunnel stuck in FIRST_HANDSHAKE or NEGOTIATION_FAILURE",
+      "causeZh": "预共享密钥不一致、对端公网IP填错或对端防火墙未放行UDP 500/4500及ESP",
+      "causeEn": "PSK mismatch, wrong peer IP, or firewall blocking UDP 500/4500/ESP",
+      "fixZh": "查看Cloud Logging中resource.type=\"vpn_gateway\"日志精确比对IKEv2失败字段",
+      "fixEn": "Inspect Cloud Logging vpn_gateway logs to pinpoint IKEv2 proposal or PSK mismatch"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_ha_vpn_gateway\" \"lab_ha_vpn\" {\n  name    = \"demo-tokyo-ha-vpn\"\n  region  = \"asia-northeast1\"\n  network = google_compute_network.lab_vpc.id\n}",
+    "preconditionsZh": "随后创建external_vpn_gateway、双vpn_tunnel及Cloud Router BGP接口。",
+    "preconditionsEn": "Follow up with external_vpn_gateway, tunnels, and Cloud Router BGP peers.",
+    "costNoteZh": "每条VPN隧道约$0.05-$0.075/小时加标准出站流量费。",
+    "costNoteEn": "~$0.05–$0.075 per tunnel-hour plus egress traffic."
+  },
+  "cliExample": {
+    "code": "gcloud compute vpn-tunnels list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-site-to-site-vpn",
+    "azure": "azure-vpn-gateway",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何实现AWS与GCP之间99.99% SLA的跨云HA VPN冗余？",
+      "questionEn": "How do you achieve 99.99% SLA HA VPN between AWS and GCP?",
+      "answerZh": "在AWS创建2条Site-to-Site VPN(共4个公网隧道端点)对接GCP HA VPN的2个接口建立4条全活跃IPSec+eBGP隧道，通过ECMP分担流量并容忍任一端点维护。",
+      "answerEn": "Provision 2 AWS VPN connections (4 endpoints) to GCP HA VPN’s 2 interfaces for 4 active eBGP + ECMP tunnels."
+    }
+  ],
+  "speechZh": "GCP高可用VPN原生自带双冗余接口并强制动态BGP路由，配置好双隧道后可享四个九的可用性SLA，单隧道带宽高达3Gbps，非常适合多云快速加密互联。",
+  "speechEn": "Google HA Cloud VPN provides dual redundant interfaces with mandatory eBGP and ECMP, achieving 99.99% SLA and 3 Gbps per tunnel for multi-cloud IPSec links.",
+  "speechJa": "HA Cloud VPNは2つの冗長インターフェースとBGPで99.99% SLAの暗号化接続を実現します。",
+  "officialDocsUrl": "https://cloud.google.com/network-connectivity/docs/vpn/concepts/overview",
+  "verifiedDate": "2026-12-01"
+}

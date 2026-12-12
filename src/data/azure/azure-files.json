@@ -1,0 +1,143 @@
+{
+  "id": "azure-files",
+  "platform": "azure",
+  "nameEn": "Azure Files",
+  "nameZh": "托管文件共享 (Azure Files)",
+  "nameJa": "Azure Files",
+  "category": "Storage",
+  "modelType": "file-storage",
+  "layer": 7,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的无服务器云文件共享服务，同时原生支持Windows SMB 3.1.1与Linux NFSv4.1协议，可被Windows/Linux VM、AKS多Pod(RWX)及本地办公网并发挂载。",
+    "en": "Fully managed serverless cloud file shares supporting both industry-standard SMB 3.1.1 and NFSv4.1 protocols for concurrent mounting across VMs, AKS Pods (RWX), and on-premises."
+  },
+  "workingPrinciple": {
+    "zh": "基于Storage Account提供Standard(HDD)与Premium(SSD，低延迟支持NFSv4.1与SMB)两种文件共享。借助Azure File Sync还可把云端文件共享无缝缓存同步至本地Windows文件服务器。",
+    "en": "Provides Standard and Premium SSD file shares over SMB 3.1.1 (TCP/445 with encryption) or NFSv4.1 (TCP/2049 via Private Endpoint), plus Azure File Sync for hybrid caching."
+  },
+  "internalStructure": {
+    "zh": "File Share(SMB/NFS)、ZRS跨AZ冗余、Private Endpoint、Entra ID Kerberos/AD DS身份集成与Azure File CSI Driver。",
+    "en": "SMB/NFS File Shares, ZRS redundancy, Private Endpoints, AD/Entra Kerberos auth, and Azure File CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "少有的同时原生支持SMB 3.1.1与NFSv4.1双协议的云托管文件服务",
+      "为AKS提供跨节点并发读写ReadWriteMany(RWX)持久化存储",
+      "支持本地Active Directory与Entra ID Kerberos精细Windows ACL权限"
+    ],
+    "en": [
+      "Native dual protocol support for both SMB 3.1.1 and NFSv4.1",
+      "Powers AKS ReadWriteMany (RWX) shared volumes",
+      "Integrates with AD DS and Entra ID Kerberos NTFS ACLs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "替代企业传统Windows文件服务器并配合Azure File Sync混合缓存",
+      "AKS多Pod共享CMS上传资产与AI模型目录",
+      "跨平台Windows+Linux共享业务配置与日志归档"
+    ],
+    "en": [
+      "Replacing legacy Windows file servers with Azure File Sync",
+      "AKS ReadWriteMany shared assets and ML weights",
+      "Cross-platform shared configuration stores"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-blob-storage",
+    "azure-aks",
+    "azure-vm"
+  ],
+  "networkProtocols": [
+    "SMB 3.1.1 (TCP/445)",
+    "NFSv4.1 (TCP/2049)"
+  ],
+  "securityPermissions": {
+    "zh": "NFSv4.1无内建认证必须强制通过Private Endpoint或VNet隔离；SMB开启SMB 3.1.1 AES-256-GCM强制传输加密。",
+    "en": "Always isolate NFSv4.1 behind Private Endpoints and enforce SMB 3.1.1 AES-256-GCM encryption."
+  },
+  "configParameters": [
+    {
+      "name": "enabled_protocol",
+      "example": "NFS / SMB",
+      "descZh": "挂载协议(NFS需Premium FileStorage)",
+      "descEn": "Protocol (NFS requires Premium FileStorage)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "选用ZRS实现3 AZ同步冗余，开启Share Snapshots与Azure Backup防误删。",
+    "en": "Choose ZRS with scheduled Share Snapshots and Azure Backup."
+  },
+  "commonErrors": {
+    "zh": [
+      "许多企业ISP公网默认封锁TCP 445导致从本地直接SMB挂载失败",
+      "试图在Standard Storage Account创建NFSv4.1共享报错(须Premium FileStorage)"
+    ],
+    "en": [
+      "ISPs commonly block TCP/445 breaking direct public SMB mounts",
+      "NFSv4.1 requires Premium FileStorage SKU"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "本地或跨云客户端执行SMB挂载TCP 445连接超时",
+      "symptomEn": "On-prem client SMB mount times out on TCP/445",
+      "causeZh": "运营商公网封禁了TCP 445端口，或Storage Firewall未放行来源网段",
+      "causeEn": "ISP blocks port 445 over public Internet or Storage Firewall blocks client",
+      "fixZh": "通过Azure Private Endpoint + ExpressRoute/VPN走私网通道挂载SMB",
+      "fixEn": "Mount SMB over Private Endpoint via ExpressRoute or Site-to-Site VPN"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_storage_share\" \"lab_share\" {\n  name                 = \"demo-shared-files\"\n  storage_account_name = azurerm_storage_account.lab_sa.name\n  quota                = 50\n}",
+    "preconditionsZh": "需先存在Storage Account；若需NFSv4.1请使用FileStorage Premium账户。",
+    "preconditionsEn": "Requires Storage Account (FileStorage Premium for NFSv4.1).",
+    "costNoteZh": "Standard按实际写入量计费(约$0.06/GB·月)；Premium按预置配额计费(约$0.16/GB·月)。",
+    "costNoteEn": "Standard bills used GB; Premium bills provisioned quota."
+  },
+  "cliExample": {
+    "code": "az storage share-rm list -g demo-cloudlab-rg --storage-account democloudlabst001 -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-efs",
+    "gcp": "gcp-filestore",
+    "oci": "oci-file-storage",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "使用Azure Files NFSv4.1时为什么必须关闭公网访问并使用Private Endpoint？",
+      "questionEn": "Why must Azure Files NFSv4.1 always use Private Endpoints or VNet Service Endpoints?",
+      "answerZh": "NFSv4.1协议设计上依赖网络层信任而不强制账户密钥认证，因此Azure强制要求走VNet私有网络隔离以保障数据安全。",
+      "answerEn": "NFSv4.1 relies on network-level trust rather than storage keys, so Azure mandates VNet/Private Endpoint isolation."
+    }
+  ],
+  "speechZh": "Azure Files是同时支持Windows SMB和Linux NFSv4.1的托管云文件共享，既能为AKS提供多Pod并发读写共享卷，也能无缝替代传统企业文件服务器。",
+  "speechEn": "Azure Files delivers serverless SMB 3.1.1 and NFSv4.1 file shares for AKS ReadWriteMany workloads and hybrid Windows file server modernization.",
+  "speechJa": "Azure FilesはSMBとNFSv4.1の両方に対応するフルマネージド共有ファイルサービスです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-introduction",
+  "verifiedDate": "2026-12-01"
+}

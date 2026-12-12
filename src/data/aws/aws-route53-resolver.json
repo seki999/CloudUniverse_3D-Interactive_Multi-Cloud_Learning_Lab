@@ -1,0 +1,143 @@
+{
+  "id": "aws-route53-resolver",
+  "platform": "aws",
+  "nameEn": "Route 53 Resolver (Hybrid DNS)",
+  "nameZh": "混合云 DNS 解析器 (Route 53 Resolver)",
+  "nameJa": "Route 53 Resolver",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "dns",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "实现AWS VPC与本地数据中心或其他云(OCI/Azure/GCP)之间双向私有DNS域名解析转发的托管递归解析器，包含Inbound与Outbound Endpoints。",
+    "en": "A managed hybrid recursive DNS service bridging private domain resolution bidirectionally between AWS VPCs and on-premises or other cloud networks via Inbound and Outbound Endpoints."
+  },
+  "workingPrinciple": {
+    "zh": "VPC内部.2解析器命中Resolver Forwarding Rule时，经Outbound Endpoint ENI通过Direct Connect或VPN向远端DNS服务器发起转发查询；反之远端网络查询AWS Private Hosted Zone时发往Inbound Endpoint ENI。",
+    "en": "Forwarding rules send matching domain queries out through Outbound Endpoint ENIs over Direct Connect/VPN to remote DNS servers, while remote clients query AWS Private Hosted Zones via Inbound Endpoint ENIs."
+  },
+  "internalStructure": {
+    "zh": "VPC .2递归解析器、Inbound Endpoint(多AZ ENI)、Outbound Endpoint(多AZ ENI)、Resolver Forwarding Rules与DNS Firewall规则组。",
+    "en": "VPC .2 resolver, multi-AZ Inbound/Outbound Endpoint ENIs, Forwarding Rules, and DNS Firewall rule groups."
+  },
+  "keyFeatures": {
+    "zh": [
+      "打通AWS与OCI/本地AD之间的私有内网域名互解析",
+      "通过AWS RAM在全组织共享一套集中Resolver Endpoints大幅降本",
+      "内置Route 53 Resolver DNS Firewall拦截DNS隧道数据外泄"
+    ],
+    "en": [
+      "Bidirectional private DNS resolution across AWS, OCI, and on-prem",
+      "Centralize and share Resolver Rules across accounts via AWS RAM",
+      "Built-in DNS Firewall blocks C2 and DNS tunneling"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS与OCI跨云应用通过私有域名(如db.oci.internal)直接寻址",
+      "混合云中EC2加入本地Windows Active Directory域",
+      "集中阻断恶意域名DNS外联"
+    ],
+    "en": [
+      "Cross-cloud private service naming between AWS and OCI",
+      "Joining AWS EC2 instances to on-premises Active Directory",
+      "Centralized DNS egress filtering"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet",
+    "aws-route53"
+  ],
+  "relatedServices": [
+    "aws-direct-connect",
+    "aws-transit-gateway",
+    "mc-global-dns"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)",
+    "DoH"
+  ],
+  "securityPermissions": {
+    "zh": "Inbound/Outbound Endpoint安全组严格仅放行对端私有DNS服务器IP的UDP/TCP 53端口；启用DNS Query Logging审计。",
+    "en": "Restrict Endpoint SGs to UDP/TCP 53 from trusted peer DNS servers and enable DNS Query Logging."
+  },
+  "configParameters": [
+    {
+      "name": "domain_name",
+      "example": "oci.internal.example",
+      "descZh": "触发转发的远端私有域名后缀",
+      "descEn": "Remote private domain suffix to forward"
+    }
+  ],
+  "highAvailability": {
+    "zh": "每个Inbound或Outbound Endpoint强制要求至少部署在2个不同AZ的子网ENI上。",
+    "en": "Mandatory minimum of two ENIs across distinct AZs per endpoint."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置Outbound Endpoint安全组出站或对端防火墙未放行UDP/TCP 53导致解析超时",
+      "环路转发规则引发DNS查询风暴"
+    ],
+    "en": [
+      "Blocked UDP/TCP 53 on Endpoint SG or peer firewall causes resolution timeouts",
+      "Mutual forwarding loops trigger DNS storms"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AWS EC2无法解析对端OCI私有域名报SERVFAIL或Timeout",
+      "symptomEn": "EC2 DNS lookup for peer OCI domain returns SERVFAIL",
+      "causeZh": "Forwarding Rule未关联到当前VPC，或经Direct Connect发往OCI DNS的UDP/TCP 53被阻断",
+      "causeEn": "Forwarding rule not associated with VPC or UDP/TCP 53 blocked across DX/OCI firewall",
+      "fixZh": "确认Resolver Rule已关联目标VPC且双边安全组与OCI Security List均放行53端口",
+      "fixEn": "Associate Forwarding Rule with the VPC and permit UDP/TCP 53 across both AWS SG and OCI Security Lists"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_route53_resolver_endpoint\" \"lab_outbound\" {\n  name      = \"demo-hybrid-dns-out\"\n  direction = \"OUTBOUND\"\n  security_group_ids = [aws_security_group.lab_app_sg.id]\n  ip_address { subnet_id = aws_subnet.lab_private_a.id }\n  ip_address { subnet_id = aws_subnet.lab_private_b.id }\n}",
+    "preconditionsZh": "需提供至少两个不同AZ的子网与放行53端口的安全组。",
+    "preconditionsEn": "Requires at least two AZ subnets and a Security Group permitting port 53.",
+    "costNoteZh": "注意费用：每个Resolver ENI约$0.125/小时(双AZ约$180/月)，因此生产强烈建议集中部署并RAM共享。",
+    "costNoteEn": "Cost warning: ~$0.125/hr per ENI (~$180/mo for 2 ENIs); centralize in a shared network VPC via RAM."
+  },
+  "cliExample": {
+    "code": "aws route53resolver list-resolver-rules --query \"ResolverRules[].{Name:Name,Domain:DomainName,Type:RuleType}\"",
+    "preconditionsZh": "需具备route53resolver:ListResolverRules权限。",
+    "preconditionsEn": "Requires route53resolver:ListResolverRules permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-dns",
+    "gcp": "gcp-cloud-dns",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "多VPC企业架构中为何不应在每个VPC都创建Route 53 Resolver Endpoints？",
+      "questionEn": "Why avoid placing Route 53 Resolver Endpoints in every spoke VPC?",
+      "answerZh": "每个ENI约$90/月，几十个VPC分散部署成本惊人；最佳实践是在Shared Services VPC集中部署一套并通过AWS RAM共享Forwarding Rules给全部Spoke VPC。",
+      "answerEn": "Per-ENI fees multiply rapidly; best practice is centralizing endpoints in one Shared Services VPC and sharing rules via AWS RAM."
+    }
+  ],
+  "speechZh": "Route 53 Resolver通过入站与出站终端节点打通AWS与本地数据中心或其他云之间的双向私有DNS解析，多VPC架构中应集中部署并通过RAM共享以节约成本。",
+  "speechEn": "Route 53 Resolver bridges private DNS resolution bidirectionally across AWS, on-premises, and peer clouds via Inbound and Outbound Endpoints.",
+  "speechJa": "Route 53 Resolverはハイブリッド・マルチクラウド間でプライベートDNS名前解決を双方向連携します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver.html",
+  "verifiedDate": "2026-12-01"
+}

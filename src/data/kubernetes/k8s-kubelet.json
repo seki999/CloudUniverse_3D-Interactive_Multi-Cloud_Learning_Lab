@@ -1,0 +1,142 @@
+{
+  "id": "k8s-kubelet",
+  "platform": "kubernetes",
+  "nameEn": "kubelet Node Agent",
+  "nameZh": "节点代理 (kubelet)",
+  "nameJa": "kubelet",
+  "category": "Nodes & Runtime",
+  "modelType": "k8s-node",
+  "layer": 9,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "运行在每一台Kubernetes Worker Node上的核心守护进程代理，负责Watch绑定到本节点的PodSpec，依次协调CRI容器运行时、CNI网络与CSI存储卷启动容器并持续执行健康探针检查。",
+    "en": "The primary node agent running on every Worker Node watching assigned PodSpecs, orchestrating CRI runtimes, CNI networking, and CSI volume mounts while executing Pod health probes."
+  },
+  "workingPrinciple": {
+    "zh": "一旦Scheduler将Pod绑定到本节点，kubelet立即接管：1.挂载ConfigMap/Secret与CSI持久化卷；2.经CRI调用containerd拉取镜像启动Pause沙箱容器并调用CNI分配Pod IP；3.启动Init容器与业务容器；4.按周期执行Startup/Liveness/Readiness探针并上报Pod状态与cAdvisor资源指标。",
+    "en": "Upon Pod binding: mounts ConfigMaps/Secrets/CSI volumes, invokes containerd via CRI to pull images and start the sandbox + CNI IP allocation, launches containers, and runs Startup/Liveness/Readiness probes."
+  },
+  "internalStructure": {
+    "zh": "Pod Lifecycle Event Generator(PLEG)、CRI gRPC客户端、CSI Volume Manager、Probe Manager(Startup/Liveness/Readiness)、cAdvisor指标采集与Node Lease心跳。",
+    "en": "PLEG, CRI gRPC client, CSI Volume Manager, Probe Manager, cAdvisor telemetry, and Node Lease heartbeats."
+  },
+  "keyFeatures": {
+    "zh": [
+      "通过Startup/Readiness/Liveness三类探针精准区分慢启动、摘流量与重启自愈",
+      "每10秒通过轻量Lease续租心跳向控制面证明节点存活",
+      "自动执行镜像垃圾回收(Image GC)与容器日志轮转防止节点爆盘"
+    ],
+    "en": [
+      "Startup, Readiness, and Liveness probes cleanly separate boot, traffic routing, and restarts",
+      "Lightweight 10-second Lease heartbeats report node liveness",
+      "Built-in Image GC and eviction thresholds protect node stability"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Pod创建、容器重启、挂载PVC与滚动更新优雅停机(SIGTERM -> PreStop -> SIGKILL)的实际执行者",
+      "为HPA和Prometheus提供底层cAdvisor容器CPU/内存指标"
+    ],
+    "en": [
+      "Executing Pod creation, PVC mounts, and graceful SIGTERM shutdowns",
+      "Exposing cAdvisor container metrics for HPA and Prometheus"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver",
+    "k8s-container-runtime"
+  ],
+  "relatedServices": [
+    "k8s-node",
+    "k8s-pod",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "HTTPS to API Server",
+    "CRI/CSI Unix Domain Socket gRPC",
+    "kubelet HTTPS (TCP/10250)"
+  ],
+  "securityPermissions": {
+    "zh": "关闭kubelet匿名访问与只读10255端口，启用Webhook鉴权并限制NodeRestriction准入插件防止失陷节点越权篡改其他节点Pod。",
+    "en": "Disable anonymous auth and read-only port 10255, enforce Webhook authz, and rely on NodeRestriction admission."
+  },
+  "configParameters": [
+    {
+      "name": "maxPods",
+      "example": "110",
+      "descZh": "单台节点允许调度的最大Pod数量",
+      "descEn": "Maximum Pods permitted per node"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由宿主机systemd托管并配置Restart=always自动拉起。",
+    "en": "Supervised by host systemd with automatic restart."
+  },
+  "commonErrors": {
+    "zh": [
+      "Liveness探针误指向依赖下游数据库的接口导致DB一抖动kubelet疯狂重启全部Pod引发雪崩",
+      "TLS Bootstrap证书轮转失败导致节点失联变为NotReady"
+    ],
+    "en": [
+      "Liveness probes checking external DBs trigger cascading Pod restart storms",
+      "Failed kubelet client cert rotation marks node NotReady"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod在运行期间反复被重启进入CrashLoopBackOff且退出码137/143",
+      "symptomEn": "Running Pod restarts repeatedly with exit code 137/143",
+      "causeZh": "137常为OOMKilled或Liveness探针失败被SIGKILL；143为收到Liveness失败触发的SIGTERM",
+      "causeEn": "Exit 137 indicates OOMKilled or Liveness SIGKILL; 143 indicates Liveness SIGTERM",
+      "fixZh": "执行kubectl describe pod检查Last State Reason(OOMKilled vs Unhealthy)，分离Liveness(仅查自身进程死锁)与Readiness(查依赖就绪)",
+      "fixEn": "Check Last State Reason via kubectl describe pod; decouple Liveness (process deadlock only) from Readiness (dependency health)"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Probe best practice: separate startup, readiness, and lightweight liveness probes\n# liveness_probe  { http_get { path = \"/healthz\", port = 8080 }, period_seconds = 10 }\n# readiness_probe { http_get { path = \"/readyz\",  port = 8080 }, period_seconds = 5 }",
+    "preconditionsZh": "在Deployment容器定义中同时配置Readiness与轻量化Liveness探针。",
+    "preconditionsEn": "Define Readiness and lightweight Liveness probes on every production container.",
+    "costNoteZh": "核心节点代理免费。",
+    "costNoteEn": "Core node agent (free)."
+  },
+  "cliExample": {
+    "code": "journalctl -u kubelet -n 100 --no-pager",
+    "preconditionsZh": "需在Worker Node操作系统上执行排查节点级故障。",
+    "preconditionsEn": "Run on Worker Node OS to inspect node-level kubelet logs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Readiness Probe与Liveness Probe失败时，kubelet采取的动作有何本质区别？",
+      "questionEn": "How does kubelet react differently to Readiness vs Liveness probe failures?",
+      "answerZh": "Readiness失败仅把Pod IP从Service EndpointSlice摘除不再接新流量(不重启容器)；Liveness失败则会直接杀掉并重启容器。因此外部依赖故障只能放Readiness绝不能放Liveness！",
+      "answerEn": "Readiness removes the Pod IP from Service traffic without restarting; Liveness kills and restarts the container. Never check external DBs in Liveness!"
+    }
+  ],
+  "speechZh": "kubelet是驻守在每台工作节点上的大管家，负责拉镜像、挂存储、调网络并执行健康探针。请牢记核心法则：Readiness决定摘不摘流量，Liveness决定重不重启容器。",
+  "speechEn": "kubelet is the node agent orchestrating CRI, CNI, CSI, and health probes. Remember: Readiness controls traffic routing while Liveness triggers container restarts.",
+  "speechJa": "kubeletは各ノードでPodの起動、ストレージマウント、Readiness/Livenessプローブを実行します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/",
+  "verifiedDate": "2026-12-01"
+}

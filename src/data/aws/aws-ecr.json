@@ -1,0 +1,141 @@
+{
+  "id": "aws-ecr",
+  "platform": "aws",
+  "nameEn": "Amazon ECR",
+  "nameZh": "弹性容器镜像仓库 (Amazon ECR)",
+  "nameJa": "Amazon ECR",
+  "category": "Containers & Orchestration",
+  "modelType": "object-storage",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的OCI/Docker容器镜像与Helm Chart仓库，底层存储由S3保障高持久性，内置IAM精细鉴权、不可变镜像标签与Amazon Inspector漏洞扫描。",
+    "en": "A managed OCI/Docker container image and Helm chart registry backed by S3 durability with IAM auth, immutable image tags, and Amazon Inspector vulnerability scanning."
+  },
+  "workingPrinciple": {
+    "zh": "CI/CD通过get-login-password换取12小时有效令牌推送镜像层至ECR；EKS/ECS节点拉取时通过IAM鉴权从S3后端高速下载，并可配置Pull-Through Cache代理Docker Hub避免公网限流。",
+    "en": "CI pipelines authenticate with 12-hour IAM tokens to push image layers backed by S3. EKS/ECS nodes pull layers via IAM with optional Pull-Through Cache rules for upstream registries."
+  },
+  "internalStructure": {
+    "zh": "Private/Public Repository、Image Tag Immutability、Lifecycle Policy(自动清理旧镜像省钱)、Enhanced Scanning与Cross-Region Replication。",
+    "en": "Repositories, Tag Immutability, Lifecycle Policies, Enhanced Inspector Scanning, and Replication."
+  },
+  "keyFeatures": {
+    "zh": [
+      "开启Immutable Tags防止latest标签被恶意覆盖导致回滚失控",
+      "Pull-Through Cache免除Docker Hub拉取限流并缓存至私有库",
+      "支持跨账户与跨Region自动复制加速全球EKS部署"
+    ],
+    "en": [
+      "Immutable tags prevent accidental overwrites of release builds",
+      "Pull-Through Cache avoids upstream Docker Hub rate limits",
+      "Automated cross-Region and cross-account replication"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "EKS、ECS Fargate与Lambda容器镜像的统一安全制品库",
+      "CI/CD镜像推送时自动阻断含高危CVE漏洞的构建",
+      "Helm Chart作为OCI制品版本化托管"
+    ],
+    "en": [
+      "Central OCI registry for EKS, ECS, and container Lambda",
+      "Automated CVE vulnerability scanning in CI/CD",
+      "Hosting versioned Helm charts as OCI artifacts"
+    ]
+  },
+  "dependencies": [
+    "aws-iam",
+    "aws-s3"
+  ],
+  "relatedServices": [
+    "aws-eks",
+    "aws-ecs",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "HTTPS Docker Registry v2 / OCI API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "强制开启image_tag_mutability=IMMUTABLE、scan_on_push=true与KMS静态加密；遵循最小权限区分只推与只拉角色。",
+    "en": "Enforce IMMUTABLE tags, vulnerability scanning, KMS encryption, and separate push vs pull IAM roles."
+  },
+  "configParameters": [
+    {
+      "name": "image_tag_mutability",
+      "example": "IMMUTABLE",
+      "descZh": "禁止覆盖已有镜像标签",
+      "descEn": "Prevent overwriting existing image tags"
+    }
+  ],
+  "highAvailability": {
+    "zh": "底层依托S3跨3 AZ高可用；跨Region灾备开启ECR Replication。",
+    "en": "Backed by 3-AZ S3 durability with optional cross-Region replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "节点缺少ecr:GetAuthorizationToken导致Kubernetes报ImagePullBackOff",
+      "未配Lifecycle Policy导致数千个历史构建镜像长期占用存储费"
+    ],
+    "en": [
+      "Missing ecr:GetAuthorizationToken causes K8s ImagePullBackOff",
+      "Unbounded old tags inflate monthly storage cost"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "EKS Pod启动失败报ErrImagePull: 401 Unauthorized或403 Forbidden",
+      "symptomEn": "EKS Pod fails with ErrImagePull 401/403 from ECR",
+      "causeZh": "节点IAM角色缺少AmazonEC2ContainerRegistryReadOnly策略，或跨账户ECR Repository Policy未授权",
+      "causeEn": "Node IAM role lacks ECR pull policy or cross-account Repository Policy omits the account",
+      "fixZh": "为EKS节点角色绑定AmazonEC2ContainerRegistryReadOnly并核对Repository Policy",
+      "fixEn": "Attach AmazonEC2ContainerRegistryReadOnly to worker nodes and check cross-account repo policy"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_ecr_repository\" \"lab_app\" {\n  name                 = \"demo-cloudlab/api\"\n  image_tag_mutability = \"IMMUTABLE\"\n  image_scanning_configuration {\n    scan_on_push = true\n  }\n}",
+    "preconditionsZh": "需具备ecr:CreateRepository权限，建议追加Lifecycle Policy保留最近20个版本。",
+    "preconditionsEn": "Requires ecr:CreateRepository; pair with a Lifecycle Policy to prune old builds.",
+    "costNoteZh": "存储约$0.10/GB·月；同Region传输至EC2/EKS/ECS完全免费。",
+    "costNoteEn": "Storage ~$0.10/GB-month; same-Region pulls to EKS/ECS/EC2 are free."
+  },
+  "cliExample": {
+    "code": "aws ecr get-login-password --region ap-northeast-1 | docker login --username AWS --password-stdin 111122223333.dkr.ecr.ap-northeast-1.amazonaws.com",
+    "preconditionsZh": "替换占位账户111122223333，需本地安装Docker且具ecr:GetAuthorizationToken权限。",
+    "preconditionsEn": "Replace placeholder account ID; requires Docker CLI and ecr:GetAuthorizationToken.",
+    "costNoteZh": "登录鉴权免费。",
+    "costNoteEn": "Free authentication."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-container-runtime"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为何生产Kubernetes不应使用:latest镜像标签而要开启ECR Immutable Tags？",
+      "questionEn": "Why avoid :latest tags and enable ECR Immutable Tags in production?",
+      "answerZh": "mutable标签会导致新扩容Pod拉到不同代码、回滚不可复现且难以追踪安全审计版本；使用Git SHA+Immutable保证绝对不可变交付。",
+      "answerEn": "Mutable tags break reproducibility and rollbacks; immutable Git SHA tags guarantee deterministic deployments and auditability."
+    }
+  ],
+  "speechZh": "Amazon ECR是全托管容器镜像仓库，同区域拉取至EKS和ECS完全免流量费。生产环境务必开启不可变标签与自动CVE漏洞扫描。",
+  "speechEn": "Amazon ECR is a managed OCI container registry with free same-Region pulls to EKS and ECS, immutable tags, and Inspector vulnerability scanning.",
+  "speechJa": "Amazon ECRは脆弱性スキャンとイミュータブルタグを備えたマネージドコンテナレジストリです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/ecr/",
+  "verifiedDate": "2026-12-01"
+}

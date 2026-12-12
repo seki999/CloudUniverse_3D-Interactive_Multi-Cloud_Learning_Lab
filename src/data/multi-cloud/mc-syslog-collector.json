@@ -1,0 +1,140 @@
+{
+  "id": "mc-syslog-collector",
+  "platform": "multi-cloud",
+  "nameEn": "Syslog RFC 5424 Centralized Collector",
+  "nameZh": "集中式 Syslog 日志采集器",
+  "nameJa": "Syslog 集中ログコレクター",
+  "category": "Multi-Cloud Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SaaS",
+  "definition": {
+    "zh": "遵循RFC 5424标准的跨云集中日志汇聚服务(rsyslog / Fluent Bit / Vector)，通过TLS加密TCP 6514(或私网内UDP/TCP 514)实时收集AWS与OCI网络设备、Linux内核、安全防火墙与OKE节点审计日志。",
+    "en": "An RFC 5424 centralized log aggregation service (rsyslog / Fluent Bit / Vector) collecting Linux kernel, firewall, router, and OKE audit logs across AWS and OCI over TLS TCP/6514 or private TCP/514."
+  },
+  "workingPrinciple": {
+    "zh": "各云主机与网络设备的Syslog客户端将包含Facility(设备类别)、Severity(0 Emerg至7 Debug)、时间戳与结构化消息的日志推送至集中采集器，采集器经本地磁盘缓冲队列过滤脱敏后写入OpenSearch、CloudWatch、OCI Logging或SIEM归档分析。",
+    "en": "Remote hosts and network appliances stream Facility/Severity-tagged events into collectors that buffer on disk, parse/redact fields, and ship to OpenSearch, CloudWatch, OCI Logging, or SIEMs."
+  },
+  "internalStructure": {
+    "zh": "Syslog Forwarder(rsyslog/Fluent Bit)、TLS 1.3传输(TCP/6514)、本地Disk Buffer防断网丢日志、解析清洗管道(Regex/JSON)与后端存储(OpenSearch/S3)。",
+    "en": "Syslog Forwarders, TLS TCP/6514 transport, local disk queues, parsing/redaction pipeline, and SIEM/OpenSearch backend."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持RFC 5425 Syslog over TLS(TCP 6514)确保跨云日志传输不丢包、不泄露",
+      "内置Disk-Assisted Queue在跨云专线短时中断时本地暂存、恢复后自动补传不丢日志",
+      "结构化Severity分级(Error/Critical/Alert)精准触发值班告警与安全取证"
+    ],
+    "en": [
+      "RFC 5425 Syslog over TLS (TCP/6514) guarantees reliable encrypted delivery",
+      "Disk-assisted buffering prevents log loss during brief link outages",
+      "Standardized Facility/Severity taxonomy drives instant alerting and SIEM forensics"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "OCI侧OKE/Linux节点经FastConnect + Direct Connect实时将安全与内核Syslog汇聚至AWS中心监控平台",
+      "合规要求集中防篡改保存6-12个月防火墙与SSH认证日志"
+    ],
+    "en": [
+      "Shipping OCI OKE/Linux audit logs over FastConnect to a centralized AWS SIEM",
+      "Compliance log retention for firewall and auth trails"
+    ]
+  },
+  "dependencies": [
+    "mc-carrier-backbone"
+  ],
+  "relatedServices": [
+    "mc-snmp-poller",
+    "mc-otel-pipeline",
+    "aws-opensearch",
+    "oci-monitoring"
+  ],
+  "networkProtocols": [
+    "Syslog over TLS (TCP/6514)",
+    "Syslog TCP/UDP (514)"
+  ],
+  "securityPermissions": {
+    "zh": "优先采用TCP 6514双向mTLS加密取代易丢包明文UDP 514；在Pipeline过滤密码、信用卡号与Token防敏感PII落入日志库。",
+    "en": "Prefer mTLS TCP/6514 over unreliable plaintext UDP/514 and redact PII/tokens in the ingestion pipeline."
+  },
+  "configParameters": [
+    {
+      "name": "protocol_port",
+      "example": "TCP/6514 (TLS)",
+      "descZh": "安全可靠的Syslog TLS监听端口",
+      "descEn": "Reliable encrypted Syslog TLS port"
+    }
+  ],
+  "highAvailability": {
+    "zh": "采集器前置内部NLB跨双AZ部署多实例，客户端启用本地磁盘队列防抖动。",
+    "en": "Front multi-AZ collectors with an internal NLB and enable local disk queues on senders."
+  },
+  "commonErrors": {
+    "zh": [
+      "高吞吐UDP 514无流控在突发日志洪峰时静默丢失大量关键错误日志",
+      "磁盘队列未设上限导致断网期间写满客户端根分区引发业务崩溃"
+    ],
+    "en": [
+      "Unreliable UDP/514 silently drops burst error logs",
+      "Unbounded local spool queue fills client root filesystem during network outage"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨云Syslog监控平台突然收不到OCI节点日志",
+      "symptomEn": "Central collector stops receiving Syslog from OCI nodes",
+      "causeZh": "AWS采集器安全组未放行TCP 6514/514、TLS证书过期，或专线中断导致日志积压在OCI本地磁盘队列",
+      "causeEn": "Collector SG blocks TCP 6514/514, expired TLS cert, or carrier link down queueing logs locally",
+      "fixZh": "核实专线BGP与TCP 6514连通性、检查rsyslog/fluent-bit TLS报错日志，链路恢复后确认缓冲队列顺利泄洪",
+      "fixEn": "Test TCP/6514 reachability, inspect sender TLS logs, and verify buffered spool drains once link recovers"
+    }
+  ],
+  "terraformExample": {
+    "code": "# AWS Security Group rule permitting cross-cloud encrypted Syslog from OCI VCN\nresource \"aws_security_group_rule\" \"lab_allow_syslog_tls\" {\n  type              = \"ingress\"\n  from_port         = 6514\n  to_port           = 6514\n  protocol          = \"tcp\"\n  cidr_blocks       = [\"10.50.0.0/16\"]\n  security_group_id = aws_security_group.lab_app_sg.id\n}",
+    "preconditionsZh": "仅放行来自OCI VCN私有CIDR 10.50.0.0/16的加密Syslog 6514端口。",
+    "preconditionsEn": "Permits encrypted Syslog TCP/6514 strictly from OCI VCN CIDR.",
+    "costNoteZh": "安全组规则免费；开源Vector/Fluent Bit软件免费。",
+    "costNoteEn": "SG rules and open-source Fluent Bit/Vector are free."
+  },
+  "cliExample": {
+    "code": "logger -p local0.err -t demo-crosscloud \"SIMULATED_EVENT: BGP flap detected on OCI FastConnect\"",
+    "preconditionsZh": "在Linux测试主机注入一条标准Syslog测试事件验证端到端采集链路。",
+    "preconditionsEn": "Injects a synthetic Syslog event to validate end-to-end delivery.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "生产跨云Syslog采集为何应选择TCP 6514(TLS)+磁盘缓冲而非经典UDP 514？",
+      "questionEn": "Why choose TCP/6514 (TLS) with disk buffering over classic UDP/514 for cross-cloud Syslog?",
+      "answerZh": "UDP 514既无加密又无重传确认，专线一抖动或日志一突发就无声丢包；TCP 6514提供TLS机密性、TCP可靠确认，配合客户端本地磁盘缓冲队列可保证专线短断后自动补传零丢失。",
+      "answerEn": "UDP/514 is unencrypted and silently drops bursts; TCP/6514 adds TLS + reliable delivery, while disk buffering prevents loss during transient outages."
+    }
+  ],
+  "speechZh": "Syslog集中采集器负责把跨云主机、防火墙和容器的运行与安全日志实时汇聚到统一分析平台。生产建议采用基于TLS加密的TCP 6514端口并开启客户端磁盘缓冲，防止网络闪断丢失关键日志。",
+  "speechEn": "A centralized Syslog collector aggregates OS, firewall, and Kubernetes audit logs across clouds—best run over TLS TCP/6514 with sender disk buffering to prevent log loss.",
+  "speechJa": "SyslogコレクターはTLS暗号化(TCP 6514)とディスクバッファでマルチクラウドの重要ログを欠損なく集約します。",
+  "officialDocsUrl": "https://datatracker.ietf.org/doc/html/rfc5424",
+  "verifiedDate": "2026-12-01"
+}

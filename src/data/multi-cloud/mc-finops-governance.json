@@ -1,0 +1,138 @@
+{
+  "id": "mc-finops-governance",
+  "platform": "multi-cloud",
+  "nameEn": "Multi-Cloud FinOps & Cost Governance",
+  "nameZh": "多云 FinOps 成本治理体系",
+  "nameJa": "マルチクラウド FinOps ガバナンス",
+  "category": "Governance & FinOps",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "cost-management",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "贯穿AWS、Azure、GCP与OCI的跨云财务运维(FinOps)与统一账单治理实践，遵循开放FOCUS(FinOps Open Cost & Usage Specification)标准，通过强制标签、流量拓扑优化、承诺折扣与自动化休眠消除云资源浪费。",
+    "en": "Cross-cloud Financial Operations (FinOps) across AWS, Azure, GCP, and OCI standardized on the FOCUS billing schema—combining mandatory tagging, egress optimization, Spot/Savings Plans, and automated waste cleanup."
+  },
+  "workingPrinciple": {
+    "zh": "汇聚AWS CUR、Azure Cost Export、GCP BigQuery Billing Export与OCI Cost Reports为统一FOCUS标准视图；围绕Inform(标签分账与单位经济)、Optimize(规格调优/ARM/Spot/NAT与跨AZ流量治理)与Operate(预算异常告警与定时关机)持续闭环。",
+    "en": "Normalizes AWS CUR, Azure Cost Export, GCP Billing, and OCI Cost Reports into the FOCUS schema across Inform (showback/unit cost), Optimize (ARM/Spot/egress), and Operate (anomaly alerts & idle shutdown)."
+  },
+  "internalStructure": {
+    "zh": "FOCUS统一跨云账单格式、强制Tag/Label策略(Env/Owner/CostCenter)、Anomaly Detection预算熔断告警、Commitment组合(Savings Plans/CUD)与闲置孤儿资源巡检。",
+    "en": "FOCUS unified billing schema, mandatory Tagging/Labeling policies, Budget Anomaly Alerts, Commitment portfolios, and orphan resource cleanup."
+  },
+  "keyFeatures": {
+    "zh": [
+      "采用FinOps基金会FOCUS统一标准，一套BI看板直接横向对比AWS/Azure/GCP/OCI真实成本",
+      "直击多云最隐蔽账单杀手：NAT Gateway流量、跨AZ数据费、未挂载孤儿盘与公网出站费",
+      "巧用多云套利：如OCI 10TB免费公网出站与$0/GB FastConnect、ARM处理器与Spot弹性"
+    ],
+    "en": [
+      "FOCUS standard unifies AWS, Azure, GCP, and OCI billing tables",
+      "Targets hidden cloud cost traps: NAT processing, cross-AZ transfer, orphan EBS/IPs",
+      "Leverages multi-cloud economics (ARM, Spot, OCI $0 FastConnect egress)"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多云平台按微服务、团队与单笔交易计算精准单位云成本(Unit Economics)",
+      "设置每环境每日预算告警防止LLM Token或无限扩容事故烧光预算"
+    ],
+    "en": [
+      "Calculating per-tenant and per-transaction cloud unit economics",
+      "Automated budget anomaly alerts catching runaway autoscaling or LLM token spikes"
+    ]
+  },
+  "dependencies": [
+    "aws-organizations"
+  ],
+  "relatedServices": [
+    "mc-terraform-iac",
+    "aws-nat-gateway",
+    "oci-fastconnect"
+  ],
+  "networkProtocols": [
+    "FOCUS Parquet/CSV Billing Exports"
+  ],
+  "securityPermissions": {
+    "zh": "在CI/CD Terraform阶段通过Infracost实时在PR里评论本次架构变更预计增减多少美元月费！",
+    "en": "Shift FinOps left by running Infracost in Terraform PRs to preview exact monthly cost deltas before merge."
+  },
+  "configParameters": [
+    {
+      "name": "required_tags",
+      "example": "cost-center, owner, env",
+      "descZh": "强制全云统一归属成本标签",
+      "descEn": "Mandatory cross-cloud cost allocation tags"
+    }
+  ],
+  "highAvailability": {
+    "zh": "成本治理与预算熔断告警应独立于业务账户集中运行在FinOps管理账户。",
+    "en": "Centralize billing exports and anomaly alarms in a dedicated FinOps account."
+  },
+  "commonErrors": {
+    "zh": [
+      "忽视隐藏网络费用(NAT数据处理+跨AZ+公网出站)往往占大型架构总账单的20%-35%",
+      "实验结束忘记销毁NAT Gateway、EKS控制平面、OpenSearch Serverless或Azure Firewall"
+    ],
+    "en": [
+      "Overlooking hidden network transfer fees (20–35% of bills)",
+      "Leaving NAT Gateways, EKS control planes, AOSS, or Azure Firewalls running after labs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "云月账单无故暴涨但计算实例总数并未增加",
+      "symptomEn": "Monthly cloud bill jumps without adding compute VMs",
+      "causeZh": "通常是私有子网海量拉取S3/镜像绕行NAT Gateway、跨AZ流量激增、日志未设保留期或未清理孤儿快照/EIP",
+      "causeEn": "S3/ECR traffic traversing NAT Gateway, cross-AZ chatter, unbounded log retention, or orphaned disks/snapshots",
+      "fixZh": "按UsageType维度下钻账单，加装S3/DynamoDB Gateway Endpoint、开启K8s Topology Aware Routing并清理未挂载卷",
+      "fixEn": "Drill down by UsageType, add free S3/DynamoDB VPC Endpoints, enable K8s Topology Aware Routing, and prune unattached volumes"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Default tags enforced automatically across every AWS resource in Terraform\nprovider \"aws\" {\n  alias  = \"finops_tagged\"\n  region = \"ap-northeast-1\"\n  default_tags {\n    tags = { ManagedBy = \"Terraform\", Env = \"lab\", CostCenter = \"demo-finops\" }\n  }\n}",
+    "preconditionsZh": "在Terraform Provider配置default_tags可零遗漏覆盖全部新建资源。",
+    "preconditionsEn": "Provider default_tags guarantee consistent cost-allocation tags across all resources.",
+    "costNoteZh": "标签管理与AWS Budgets前2个预算免费。",
+    "costNoteEn": "Tagging and first 2 AWS Budgets are free."
+  },
+  "cliExample": {
+    "code": "aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-12 --granularity DAILY --metrics UnblendedCost",
+    "preconditionsZh": "需具备ce:GetCostAndUsage权限(每次Cost Explorer API调用约$0.01)。",
+    "preconditionsEn": "Requires ce:GetCostAndUsage (~$0.01 per API request).",
+    "costNoteZh": "Cost Explorer每次API调用$0.01。",
+    "costNoteEn": "$0.01 per Cost Explorer API call."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-organizations",
+    "azure": "azure-monitor",
+    "gcp": "gcp-bigquery",
+    "oci": "oci-iam"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "云架构师在评审多云网络方案时，最容易导致账单爆炸的三大网络成本陷阱是什么？",
+      "questionEn": "What are the top three hidden network cost traps in cloud architecture reviews?",
+      "answerZh": "1.私有子网访问对象存储/镜像库走了收费NAT Gateway而非免费Gateway/Service Endpoint；2.微服务盲目跨AZ调用产生双向跨AZ流量费；3.海量数据经公网出站($0.09/GB)而未走CDN或OCI免费出站/专线优化。",
+      "answerEn": "1) Routing S3/registry traffic through paid NAT instead of free Endpoints, 2) Chatty cross-AZ microservice traffic, and 3) Heavy public Internet egress."
+    }
+  ],
+  "speechZh": "多云FinOps通过FOCUS统一账单标准，把AWS、Azure、GCP和OCI的成本纳入同一视图。优秀的云工程师不仅懂高可用，更要时刻警惕NAT流量、跨可用区通信和孤儿资源这三大隐形账单杀手。",
+  "speechEn": "Multi-cloud FinOps standardizes cost governance across AWS, Azure, GCP, and OCI via FOCUS, proactively eliminating hidden traps like NAT data processing, cross-AZ chatter, and orphaned disks.",
+  "speechJa": "マルチクラウドFinOpsはFOCUS標準で各クラウドのコストを統合可視化し、NATやクロスAZ課金を最適化します。",
+  "officialDocsUrl": "https://focus.finops.org/",
+  "verifiedDate": "2026-12-01"
+}

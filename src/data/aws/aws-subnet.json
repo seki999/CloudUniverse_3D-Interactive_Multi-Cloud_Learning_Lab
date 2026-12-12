@@ -1,0 +1,150 @@
+{
+  "id": "aws-subnet",
+  "platform": "aws",
+  "nameEn": "VPC Subnet (Public & Private)",
+  "nameZh": "VPC 子网 (公有/私有子网)",
+  "nameJa": "VPC サブネット",
+  "category": "Networking",
+  "modelType": "subnet",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "VPC主CIDR块中划出的子网段，每个AWS子网严格绑定到单个可用区(AZ)。公有与私有子网的本质区别在于其关联路由表是否具有指向IGW的默认路由。",
+    "en": "A CIDR subdivision of a VPC pinned to a single Availability Zone. Whether a subnet is Public or Private is determined strictly by whether its associated Route Table routes 0.0.0.0/0 to an Internet Gateway."
+  },
+  "workingPrinciple": {
+    "zh": "子网内每台实例通过ENI获得该子网CIDR的私有IP。子网边界受NACL无状态规则控制，而子网路由表决定出站流量发往VPC本地、IGW、NAT Gateway还是VGW/TGW。",
+    "en": "Instances receive private IPs via ENIs from the subnet CIDR. Subnet boundaries enforce stateless NACLs, while the associated Route Table steers outbound packets to local, IGW, NAT, or VGW/TGW."
+  },
+  "internalStructure": {
+    "zh": "包含所属AZ映射、IPv4/IPv6 CIDR块、5个AWS保留IP地址、关联的Route Table和关联的Network ACL。",
+    "en": "Consists of an AZ affinity binding, IPv4/IPv6 CIDR, 5 reserved AWS IPs, one associated Route Table, and one associated Network ACL."
+  },
+  "keyFeatures": {
+    "zh": [
+      "公有子网放置ALB、NAT Gateway与堡垒机",
+      "私有子网放置应用EC2、EKS节点与RDS，不暴露公网IP",
+      "最小支持/28(16个IP，其中11个可用)"
+    ],
+    "en": [
+      "Public subnets host ALBs and NAT Gateways",
+      "Private subnets isolate app tiers, EKS nodes, and databases",
+      "Supports /16 down to /28 (11 usable IPs after 5 reserved)"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多AZ双公有子网+双私有应用子网+双隔离数据子网架构",
+      "为EKS Pod IP充足预留大型/20或/21子网",
+      "通过子网划分实施NACL分段隔离"
+    ],
+    "en": [
+      "Multi-AZ 3-tier public/private/data subnet architectures",
+      "Allocating large /20 or /21 subnets for EKS VPC CNI Pod IPs",
+      "Applying per-tier NACL boundaries"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-az"
+  ],
+  "relatedServices": [
+    "aws-route-table",
+    "aws-igw",
+    "aws-nat-gateway",
+    "aws-nacl"
+  ],
+  "networkProtocols": [
+    "IPv4",
+    "IPv6",
+    "ARP (SDN emulated)"
+  ],
+  "securityPermissions": {
+    "zh": "私有子网应关闭map_public_ip_on_launch，并通过NACL与Security Group双重限制入站访问。",
+    "en": "Disable auto-assign public IP on private subnets and enforce strict ingress via Security Groups and NACLs."
+  },
+  "configParameters": [
+    {
+      "name": "cidr_block",
+      "example": "10.20.1.0/24",
+      "descZh": "子网IPv4段",
+      "descEn": "Subnet IPv4 CIDR"
+    },
+    {
+      "name": "map_public_ip_on_launch",
+      "example": "false",
+      "descZh": "启动实例是否自动分配公网IP",
+      "descEn": "Auto-assign public IPv4 on launch"
+    }
+  ],
+  "highAvailability": {
+    "zh": "每一业务层(公有/应用/数据库)都应在至少2个不同AZ创建对应子网。",
+    "en": "Create matching subnets for each tier in at least two Availability Zones."
+  },
+  "commonErrors": {
+    "zh": [
+      "EKS集群子网IP耗尽导致新Pod无法调度",
+      "将公有子网路由表误关联到私有子网导致数据库暴露风险"
+    ],
+    "en": [
+      "Subnet IP exhaustion blocks new EKS Pods or ENIs",
+      "Associating public route table to private subnet breaks isolation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "公有子网中的EC2拥有公网IP但仍无法从公网SSH/HTTPS访问",
+      "symptomEn": "EC2 in public subnet has a public IP but is unreachable from Internet",
+      "causeZh": "子网关联的路由表缺少0.0.0.0/0 -> igw-xxxx路由或NACL阻断了临时端口",
+      "causeEn": "Missing 0.0.0.0/0 -> IGW route or stateless NACL blocks ephemeral return ports",
+      "fixZh": "在子网路由表添加默认路由指向IGW并确认NACL放行1024-65535回程端口",
+      "fixEn": "Add 0.0.0.0/0 -> IGW to the route table and allow ephemeral ports 1024-65535 in NACL"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_subnet\" \"lab_private_a\" {\n  vpc_id                  = aws_vpc.lab_vpc.id\n  cidr_block              = \"10.20.11.0/24\"\n  availability_zone       = \"ap-northeast-1a\"\n  map_public_ip_on_launch = false\n  tags = { Name = \"demo-private-a\" }\n}",
+    "preconditionsZh": "需先存在aws_vpc.lab_vpc且子网CIDR不与现有子网重叠。",
+    "preconditionsEn": "Requires existing VPC and non-overlapping CIDR.",
+    "costNoteZh": "子网本身免费；若开启公网IPv4，每个公网IPv4按小时计费($0.005/小时)。",
+    "costNoteEn": "Subnets are free; assigned public IPv4 addresses incur hourly charges."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-subnet --vpc-id vpc-0123456789abcdef0 --cidr-block 10.20.11.0/24 --availability-zone ap-northeast-1a",
+    "preconditionsZh": "需提供有效的占位或实验VPC ID。",
+    "preconditionsEn": "Requires valid lab VPC ID.",
+    "costNoteZh": "无费用。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-subnet",
+    "gcp": "gcp-subnet",
+    "oci": "oci-subnet"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么AWS子网不能跨AZ，而OCI和GCP的子网可以？",
+      "questionEn": "Why is an AWS subnet bound to one AZ whereas OCI/GCP subnets are Regional?",
+      "answerZh": "AWS将子网设计为单AZ故障边界以显式映射物理可用区，而GCP和OCI在SDN层将子网抽象为区域级资源。",
+      "answerEn": "AWS binds subnets to a single AZ to make fault domains explicit, whereas GCP and OCI abstract subnets regionally in their SDN."
+    }
+  ],
+  "speechZh": "AWS子网是绑定到单个可用区的IP网段。一个子网是公有还是私有，并非靠名称决定，而是取决于它关联的路由表是否将默认流量指向互联网网关。",
+  "speechEn": "An AWS Subnet is a CIDR block bound to a single Availability Zone. A subnet becomes public strictly when its route table sends default internet traffic to an Internet Gateway.",
+  "speechJa": "AWSサブネットは単一のAZに紐づくCIDR範囲であり、ルートテーブルのIGWルート有無でパブリック/プライベートが決まります。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+  "verifiedDate": "2026-12-01"
+}

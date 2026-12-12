@@ -1,0 +1,150 @@
+{
+  "id": "k8s-pv-pvc",
+  "platform": "kubernetes",
+  "nameEn": "PersistentVolume, PVC & CSI",
+  "nameZh": "持久化存储卷 (PV / PVC / CSI)",
+  "nameJa": "PV / PVC / CSI",
+  "category": "Configuration & Storage",
+  "modelType": "block-storage",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "解耦“基础设施存储资源供给(PV / StorageClass / CSI)”与“应用开发者存储容量申领(PVC)”的标准持久化存储体系，使有状态容器在重建或迁移后数据完好无损。",
+    "en": "Kubernetes’s decoupled persistent storage model separating storage provisioning (StorageClass, PV, CSI Driver) from developer claims (PVC) so stateful data survives Pod restarts."
+  },
+  "workingPrinciple": {
+    "zh": "开发者提交PVC声明所需大小、访问模式(RWO单节点读写块盘如EBS/OCI BV，或RWX多节点并发读写如EFS/Azure Files/FSS)及StorageClass；CSI外部供应器动态调用云API创建真实块盘或共享目录并生成PV完成1:1绑定；WaitForFirstConsumer确保先调度Pod确定AZ再在同AZ创建卷！",
+    "en": "Developers request capacity and accessMode (RWO block vs RWX shared NFS) in a PVC referencing a StorageClass. CSI provisioners dynamically create the cloud disk/share and bind a PV—using WaitForFirstConsumer to align volume AZ with Pod placement."
+  },
+  "internalStructure": {
+    "zh": "StorageClass(Provisioner + WaitForFirstConsumer + ReclaimPolicy)、PersistentVolumeClaim(PVC)、PersistentVolume(PV)、AccessModes(RWO/RWX)与CSI Driver(EBS/Azure Disk/PD/OCI BV)。",
+    "en": "StorageClass (WaitForFirstConsumer/ReclaimPolicy), PVC, PV, AccessModes (RWO/RWX), and Cloud CSI Drivers."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Dynamic Provisioning全自动按需创建云端磁盘，告别手工预建静态PV",
+      "volumeBindingMode: WaitForFirstConsumer根治多AZ集群块存储跨区调度死锁",
+      "CSI标准支持在线卷扩容(allowVolumeExpansion: true)与VolumeSnapshot快照"
+    ],
+    "en": [
+      "Dynamic Provisioning automates cloud disk creation via CSI",
+      "WaitForFirstConsumer prevents Multi-AZ block volume scheduling deadlocks",
+      "Online allowVolumeExpansion and CSI VolumeSnapshots"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "数据库(PostgreSQL/MySQL)、Kafka与向量数据库StatefulSet持久化RWO块存储",
+      "多Pod并发共享AI模型权重与上传目录(RWX via EFS/Azure Files/OCI FSS)"
+    ],
+    "en": [
+      "RWO block storage for databases, Kafka, and vector stores",
+      "RWX shared storage across multiple Pods via EFS/Azure Files/FSS"
+    ]
+  },
+  "dependencies": [
+    "k8s-kubelet"
+  ],
+  "relatedServices": [
+    "aws-ebs",
+    "aws-efs",
+    "azure-managed-disks",
+    "gcp-persistent-disk",
+    "oci-block-volume"
+  ],
+  "networkProtocols": [
+    "CSI gRPC over Unix Socket",
+    "NVMe / iSCSI / NFS"
+  ],
+  "securityPermissions": {
+    "zh": "在StorageClass开启encrypted: \"true\"并指定KMS密钥；对生产数据库将reclaimPolicy设为Retain防止误删PVC连带销毁物理磁盘！",
+    "en": "Enable KMS encryption in StorageClass parameters and set reclaimPolicy: Retain on production database StorageClasses."
+  },
+  "configParameters": [
+    {
+      "name": "volumeBindingMode",
+      "example": "WaitForFirstConsumer",
+      "descZh": "延迟至Pod选定节点AZ后再建卷(多AZ必选)",
+      "descEn": "Delays volume creation until Pod AZ is chosen"
+    },
+    {
+      "name": "reclaimPolicy",
+      "example": "Retain / Delete",
+      "descZh": "删除PVC后保留还是销毁底层云磁盘",
+      "descEn": "Keep or delete cloud disk when PVC is removed"
+    }
+  ],
+  "highAvailability": {
+    "zh": "块存储(RWO)建议配合Azure ZRS/GCP Regional PD或应用级多副本同步；共享文件选用多AZ EFS/Azure Files/Filestore Regional。",
+    "en": "Pair RWO block disks with app-level replication or ZRS/Regional disks; use Multi-AZ EFS/Files for RWX."
+  },
+  "commonErrors": {
+    "zh": [
+      "PVC一直卡在Pending(Unbound)：StorageClass不存在、CSI Driver未装、或请求了块盘不支持的ReadWriteMany",
+      "Pod卡在ContainerCreating报Multi-Attach error for volume(块盘仍挂在故障旧节点上)"
+    ],
+    "en": [
+      "PVC stuck Pending due to missing CSI/StorageClass or requesting RWX on an RWO block disk",
+      "Multi-Attach error when RWO block volume is still attached to an old node"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "PVC长期处于Pending(未绑定)状态导致Pod无法启动",
+      "symptomEn": "PVC stays Pending (Unbound) blocking Pod startup",
+      "causeZh": "StorageClass名称错误、CSI Controller IAM无权创建云盘、或对EBS/Block块盘误选了ReadWriteMany模式",
+      "causeEn": "Wrong StorageClass, CSI IAM error, or requesting ReadWriteMany on an RWO block disk",
+      "fixZh": "执行kubectl describe pvc查看ProvisioningFailed精确错误，修正StorageClass/AccessMode(块盘改RWO或共享改EFS/FSS)",
+      "fixEn": "Run kubectl describe pvc to inspect ProvisioningFailed events and fix StorageClass, CSI IAM, or AccessMode (RWO vs RWX)"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_persistent_volume_claim_v1\" \"lab_pvc\" {\n  metadata { name = \"demo-data-pvc\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    access_modes       = [\"ReadWriteOnce\"]\n    storage_class_name = \"gp3\"\n    resources { requests = { storage = \"20Gi\" } }\n  }\n}",
+    "preconditionsZh": "需集群已安装对应云CSI驱动与名为gp3(或oci-bv/managed-csi)的StorageClass。",
+    "preconditionsEn": "Requires cloud CSI driver and matching StorageClass.",
+    "costNoteZh": "按实际动态创建的底层云块盘或共享文件存储GB计费。",
+    "costNoteEn": "Billed per provisioned cloud disk/filesystem GiB."
+  },
+  "cliExample": {
+    "code": "kubectl get sc,pv,pvc -n demo-cloudlab-app",
+    "preconditionsZh": "核对StorageClass、PV与PVC绑定(Bound/Pending)全貌。",
+    "preconditionsEn": "Inspects StorageClasses, PVs, and PVC Bound/Pending status.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ebs",
+    "azure": "azure-managed-disks",
+    "gcp": "gcp-persistent-disk",
+    "oci": "oci-block-volume"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么多AZ云上Kubernetes的块存储StorageClass必须配置WaitForFirstConsumer？",
+      "questionEn": "Why must block StorageClasses on Multi-AZ clouds use WaitForFirstConsumer?",
+      "answerZh": "默认Immediate模式会在PVC提交瞬间随机挑一个AZ建EBS磁盘，若随后Pod被调度到另一个AZ就会因跨AZ无法挂盘永久卡死；WaitForFirstConsumer先调度Pod锁定AZ再就地建盘。",
+      "answerEn": "Immediate mode creates the disk in a random AZ that may not match where kube-scheduler places the Pod; WaitForFirstConsumer aligns volume creation to the Pod’s AZ."
+    }
+  ],
+  "speechZh": "PV、PVC和CSI标准解耦了底层云存储和上层业务申领。切记两大黄金法则：块存储只支持单节点RWO、多Pod共享需用RWX文件存储，且多可用区StorageClass务必设置WaitForFirstConsumer。",
+  "speechEn": "PV, PVC, and CSI decouple cloud storage provisioning from app claims. Remember: block disks are RWO, shared files are RWX, and Multi-AZ StorageClasses must use WaitForFirstConsumer.",
+  "speechJa": "PV・PVC・CSIはストレージの供給と利用を分離し、WaitForFirstConsumerでマルチAZ間の不整合を防ぎます。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/",
+  "verifiedDate": "2026-12-01"
+}

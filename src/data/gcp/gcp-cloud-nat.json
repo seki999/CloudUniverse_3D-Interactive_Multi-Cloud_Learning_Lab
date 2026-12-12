@@ -1,0 +1,142 @@
+{
+  "id": "gcp-cloud-nat",
+  "platform": "gcp",
+  "nameEn": "Google Cloud NAT",
+  "nameZh": "软件定义 NAT (Cloud NAT)",
+  "nameJa": "Cloud NAT",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "完全软件定义、分布式部署在每台物理宿主机Andromeda层的高可用出站NAT服务，无需部署独立NAT网关虚机或代理节点即可让无公网IP的VM和GKE Pod安全访问公网。",
+    "en": "A fully software-defined distributed outbound NAT service running directly on Andromeda hosts—requiring no proxy appliances—for private VMs and GKE Pods."
+  },
+  "workingPrinciple": {
+    "zh": "由Cloud Router动态向每个VM分配SNAT公网IP与端口块(Dynamic Port Allocation)，出站数据包在宿主机网卡层直接完成SNAT发往互联网，彻底消除中心NAT设备的单点故障和带宽瓶颈。",
+    "en": "Cloud Router allocates SNAT IP/port blocks dynamically to each VM directly on its host hypervisor, executing SNAT locally without routing through a central gateway appliance."
+  },
+  "internalStructure": {
+    "zh": "Public/Private Cloud NAT配置、Auto/Manual静态NAT IP列表、Dynamic Port Allocation(min/max端口动态伸缩)、Endpoint-Independent Mapping与NAT Logs。",
+    "en": "Public/Private NAT config, Auto/Static NAT IPs, Dynamic Port Allocation, and NAT error/translation logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "无独立中间设备、无单AZ瓶颈、真正分布式线性扩展带宽",
+      "支持Dynamic Port Allocation自动为繁忙GKE节点动态扩充端口防耗尽",
+      "支持Private NAT实现跨云或Hybrid重叠网段转换"
+    ],
+    "en": [
+      "Software-defined host-level SNAT with zero gateway bottleneck",
+      "Dynamic Port Allocation scales ports per VM automatically",
+      "Private NAT supports overlapping hybrid/multi-cloud CIDRs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Private GKE集群与私有VM拉取公网依赖包与调用第三方Webhook",
+      "固定白名单Static NAT IP对接外部合作方API",
+      "使用Private NAT打通重叠CIDR的跨云Hybrid连接"
+    ],
+    "en": [
+      "Private GKE and VM outbound egress to external APIs",
+      "Static allowlisted NAT IPs for partner integrations",
+      "Private NAT for overlapping hybrid CIDRs"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-cloud-router"
+  ],
+  "relatedServices": [
+    "gcp-subnet",
+    "gcp-gke",
+    "gcp-compute-engine"
+  ],
+  "networkProtocols": [
+    "SNAT / PAT (TCP/UDP/ICMP)"
+  ],
+  "securityPermissions": {
+    "zh": "仅允许出站连接，配合Cloud NAT Logging记录Errors Only快速发现异常端口丢包。",
+    "en": "Outbound-only translation; enable Cloud NAT Logging (Errors Only) to detect port exhaustion immediately."
+  },
+  "configParameters": [
+    {
+      "name": "enable_dynamic_port_allocation",
+      "example": "true",
+      "descZh": "动态扩缩单VM SNAT端口数防止高并发耗尽",
+      "descEn": "Dynamically scale SNAT ports per VM"
+    }
+  ],
+  "highAvailability": {
+    "zh": "天然跨Region所有Zones分布式运行，无单AZ故障风险。",
+    "en": "Distributed across all Zones in the Region with zero zonal SPOF."
+  },
+  "commonErrors": {
+    "zh": [
+      "关闭动态端口分配且默认64端口过小导致GKE单节点出网报Out of NAT ports",
+      "忘记在路由表保留0.0.0.0/0 -> default-internet-gateway导致Cloud NAT无法出公网"
+    ],
+    "en": [
+      "Static 64-port default exhausts under heavy GKE egress",
+      "Deleting default internet gateway route breaks Cloud NAT"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "私有GKE节点外部HTTPS请求偶发超时且Cloud NAT日志报OUT_OF_RESOURCES",
+      "symptomEn": "GKE outbound HTTPS drops with OUT_OF_RESOURCES in Cloud NAT logs",
+      "causeZh": "单节点并发连接耗尽静态分配的min_ports_per_vm端口池",
+      "causeEn": "Concurrent outbound flows exhausted static per-VM SNAT port quota",
+      "fixZh": "开启enable_dynamic_port_allocation=true，设置max_ports_per_vm=2048并酌情增加NAT IP数",
+      "fixEn": "Enable dynamic port allocation with higher max_ports_per_vm and additional NAT IPs"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_router_nat\" \"lab_nat\" {\n  name                               = \"demo-tokyo-nat\"\n  router                             = google_compute_router.lab_router.name\n  region                             = \"asia-northeast1\"\n  nat_ip_allocate_option             = \"AUTO_ONLY\"\n  source_subnetwork_ip_ranges_to_nat = \"ALL_SUBNETWORKS_ALL_IP_RANGES\"\n  enable_dynamic_port_allocation     = true\n}",
+    "preconditionsZh": "需先创建同Region的Cloud Router。",
+    "preconditionsEn": "Requires Cloud Router in the same Region.",
+    "costNoteZh": "按关联VM数计网关小时费(封顶32 VM约$0.044/h)加$0.045/GB数据处理费。",
+    "costNoteEn": "Billed per assigned VM-hour (capped at 32 VMs ~$0.044/hr) plus $0.045/GB."
+  },
+  "cliExample": {
+    "code": "gcloud compute routers nats list --router=demo-tokyo-router --region=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-nat-gateway",
+    "azure": "azure-nat-gateway",
+    "oci": "oci-nat-gateway"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Google Cloud NAT与AWS NAT Gateway在底层架构上最大的区别是什么？",
+      "questionEn": "How does Google Cloud NAT differ architecturally from AWS NAT Gateway?",
+      "answerZh": "AWS NAT Gateway是部署在单个AZ公有子网的网关实体(需每AZ建一个)；Google Cloud NAT是纯软件定义分布式功能，直接在每台物理宿主机完成地址转换，天然跨Region全可用区高可用。",
+      "answerEn": "AWS NAT Gateway is a zonal gateway entity requiring per-AZ deployment; Cloud NAT is distributed directly on Andromeda hosts across all Zones regionally."
+    }
+  ],
+  "speechZh": "Google Cloud NAT完全基于软件定义直接运行在每台宿主机上，不存在单可用区网关瓶颈。开启Dynamic Port Allocation还能为高并发GKE节点自动扩展端口。",
+  "speechEn": "Google Cloud NAT is software-defined directly on Andromeda hosts with zero zonal gateway bottleneck, scaling SNAT ports automatically via Dynamic Port Allocation.",
+  "speechJa": "Cloud NATは単一障害点のない分散ソフトウェア定義NATで、動的ポート割り当てに対応します。",
+  "officialDocsUrl": "https://cloud.google.com/nat/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

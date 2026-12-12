@@ -1,0 +1,156 @@
+{
+  "id": "aws-vpc",
+  "platform": "aws",
+  "nameEn": "Amazon VPC",
+  "nameZh": "虚拟私有云 (Amazon VPC)",
+  "nameJa": "Amazon VPC",
+  "category": "Networking",
+  "modelType": "vpc",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    2,
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "在AWS区域内为客户逻辑隔离出的软件定义虚拟网络空间。VPC是区域级(Regional)资源，天然跨越该Region内的所有可用区(AZ)。",
+    "en": "A logically isolated software-defined virtual network within an AWS Region. Crucially, a VPC is a Regional construct spanning all Availability Zones in that Region."
+  },
+  "workingPrinciple": {
+    "zh": "基于AWS Nitro硬件卸载与Hyperplane/SDN虚拟网络平面封装数据包。VPC定义RFC 1918主CIDR块(如10.20.0.0/16)，内部划分为绑定到单个AZ的子网，并由隐式VPC路由器依据Route Table执行三层转发。",
+    "en": "Powered by AWS Nitro hardware offloading and SDN encapsulation. A VPC defines an IPv4/IPv6 CIDR block (e.g., 10.20.0.0/16), partitioned into AZ-scoped subnets routed by an implicit VPC router using Route Tables."
+  },
+  "internalStructure": {
+    "zh": "包含CIDR地址空间、隐式VPC Router、默认Main Route Table、DHCP选项集、默认NACL、默认Security Group，以及挂载的IGW/VGW/TGW/VPC Endpoints。",
+    "en": "Contains CIDR allocations, implicit VPC router, main and custom route tables, DHCP options set, NACLs, Security Groups, and gateway attachments."
+  },
+  "keyFeatures": {
+    "zh": [
+      "严格区域级跨AZ架构，绝非限定于单一AZ",
+      "支持IPv4(/16至/28)与双栈IPv6(/56)",
+      "支持VPC Flow Logs抓包元数据审计与Reachability Analyzer路径验证"
+    ],
+    "en": [
+      "Regional construct spanning every AZ in the Region",
+      "Supports IPv4 (/16 to /28) and dual-stack IPv6 (/56)",
+      "Integrated VPC Flow Logs and Reachability Analyzer"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "按公有/私有/隔离三层子网构建生产Web与数据库拓扑",
+      "通过CIDR无重叠规划对接企业内网与跨云专线",
+      "配合VPC Endpoint(PrivateLink)无公网访问S3和AWS API"
+    ],
+    "en": [
+      "Building 3-tier public/private/isolated production topologies",
+      "Planning non-overlapping CIDRs for hybrid and multi-cloud interconnects",
+      "Private AWS service access via VPC Endpoints without Internet egress"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-subnet",
+    "aws-route-table",
+    "aws-igw",
+    "aws-nat-gateway",
+    "aws-transit-gateway"
+  ],
+  "networkProtocols": [
+    "IPv4",
+    "IPv6",
+    "Geneve/SDN Encapsulation",
+    "DNS",
+    "DHCP"
+  ],
+  "securityPermissions": {
+    "zh": "结合有状态Security Group(实例网卡级)与无状态NACL(子网边界级)实现纵深防御，配合VPC Flow Logs审计流量。",
+    "en": "Defense-in-depth combining stateful ENI-level Security Groups, stateless subnet NACLs, and VPC Flow Logs."
+  },
+  "configParameters": [
+    {
+      "name": "cidr_block",
+      "example": "10.20.0.0/16",
+      "descZh": "主IPv4网段(虚构实验网段)",
+      "descEn": "Primary IPv4 CIDR block (fictional lab range)"
+    },
+    {
+      "name": "enable_dns_hostnames",
+      "example": "true",
+      "descZh": "为带公网IP实例分配DNS主机名",
+      "descEn": "Assigns public DNS hostnames to instances with public IPs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "VPC控制与数据平面天然多AZ冗余；需在多个AZ内分别创建子网并部署高可用网关。",
+    "en": "VPC control and data planes are natively Multi-AZ; create subnets across multiple AZs with redundant NAT Gateways."
+  },
+  "commonErrors": {
+    "zh": [
+      "多个VPC使用重叠CIDR导致无法建立Peering或跨云BGP路由",
+      "未开启DNS Support导致Private Hosted Zone或Interface Endpoint无法解析"
+    ],
+    "en": [
+      "Overlapping CIDRs prevent VPC Peering and BGP routing",
+      "Disabled DNS support breaks Private Hosted Zones and Interface Endpoints"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "VPC内EC2无法解析私有域名或访问Interface Endpoint",
+      "symptomEn": "EC2 cannot resolve Private Hosted Zone or Interface Endpoint DNS",
+      "causeZh": "VPC属性enableDnsSupport或enableDnsHostnames为false",
+      "causeEn": "VPC enableDnsSupport or enableDnsHostnames is disabled",
+      "fixZh": "启用VPC的DNS解析与DNS主机名属性并确认DHCP指向.2解析器",
+      "fixEn": "Enable DNS resolution and DNS hostnames on the VPC and verify .2 resolver"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_vpc\" \"lab_vpc\" {\n  cidr_block           = \"10.20.0.0/16\"\n  enable_dns_support   = true\n  enable_dns_hostnames = true\n  tags = {\n    Name = \"demo-lab-vpc\"\n  }\n}",
+    "preconditionsZh": "已配置AWS Provider并具备ec2:CreateVpc及ec2:ModifyVpcAttribute权限。",
+    "preconditionsEn": "Requires AWS provider with ec2:CreateVpc and ec2:ModifyVpcAttribute permissions.",
+    "costNoteZh": "创建VPC本身免费；关联的NAT Gateway、VPC Endpoint、公网IPv4与流量会产生费用。",
+    "costNoteEn": "VPC creation itself is free; attached NAT Gateways, Endpoints, Public IPv4s, and egress incur charges."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-vpc --cidr-block 10.20.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=demo-lab-vpc}]'",
+    "preconditionsZh": "需配置AWS CLI且所在Region未达到默认5个VPC配额上限。",
+    "preconditionsEn": "Requires AWS CLI and available VPC quota (default 5 per Region).",
+    "costNoteZh": "VPC本身无小时费。",
+    "costNoteEn": "No hourly fee for the VPC resource itself."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "AWS VPC中每个子网保留哪5个IP地址？",
+      "questionEn": "Which 5 IP addresses does AWS reserve in every VPC subnet?",
+      "answerZh": ".0网络地址、.1 VPC路由器、.2 Amazon DNS解析器、.3保留供将来使用、.255(或末位)网络广播地址。",
+      "answerEn": ".0 network address, .1 VPC router, .2 Amazon DNS server, .3 reserved for future use, and the final broadcast address."
+    }
+  ],
+  "speechZh": "Amazon VPC是区域级的软件定义虚拟私有云，注意它跨越区域内的所有可用区，而不是局限在单个可用区内。工程师在VPC中规划CIDR网段、子网与路由表，构建隔离且可扩展的云网络。",
+  "speechEn": "Amazon VPC is a Regional software-defined virtual private network that spans all Availability Zones in the Region, allowing you to partition CIDR blocks into AZ-aligned subnets with fine-grained routing and security.",
+  "speechJa": "Amazon VPCはリージョン内のすべてのAZにまたがる論理分離された仮想ネットワークです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html",
+  "verifiedDate": "2026-12-01"
+}

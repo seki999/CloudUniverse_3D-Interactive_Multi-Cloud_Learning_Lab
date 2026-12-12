@@ -1,0 +1,153 @@
+{
+  "id": "aws-vpc-endpoint",
+  "platform": "aws",
+  "nameEn": "AWS VPC Endpoint (PrivateLink)",
+  "nameZh": "VPC 终端节点 (VPC Endpoint / PrivateLink)",
+  "nameJa": "VPC エンドポイント",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "无需经过IGW、NAT Gateway或公网互联网，即可从VPC私有子网直接通过AWS内网私有访问S3、DynamoDB及其他200+项AWS或SaaS服务的私有连接机制。",
+    "en": "Private VPC connectivity enabling subnets to reach S3, DynamoDB, and 200+ AWS or partner SaaS services strictly over AWS private backbone without IGW or NAT Gateway."
+  },
+  "workingPrinciple": {
+    "zh": "分为两类：Gateway Endpoint(仅支持S3与DynamoDB，免费，通过向路由表注入Prefix List实现)；Interface Endpoint(基于PrivateLink，在子网创建ENI并结合Private DNS将aws服务域名解析为私有IP)。",
+    "en": "Two types: free Gateway Endpoints (S3 & DynamoDB via Route Table prefix lists) and PrivateLink Interface Endpoints (placing ENIs in subnets with Private DNS overriding public AWS hostnames to private IPs)."
+  },
+  "internalStructure": {
+    "zh": "Gateway Endpoint路由条目、Interface Endpoint ENI、Endpoint Policy(资源边界策略)、Security Group与Private DNS解析器集成。",
+    "en": "Gateway Endpoint route entries, Interface Endpoint ENIs, Endpoint Policies, Security Groups, and Private DNS integration."
+  },
+  "keyFeatures": {
+    "zh": [
+      "S3与DynamoDB Gateway Endpoint完全免费，立即省下高昂NAT数据处理费",
+      "全程走AWS私有骨干网满足金融与政企“数据不出私网”合规要求",
+      "Endpoint Policy可从网络层限制仅允许访问本企业特定S3桶防止数据外泄"
+    ],
+    "en": [
+      "Free Gateway Endpoints for S3/DynamoDB eliminate NAT processing fees",
+      "Keeps all API traffic off the public Internet for strict compliance",
+      "Endpoint Policies prevent data exfiltration to external AWS accounts"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "完全隔离无NAT子网内的EC2/ECS/Lambda私网拉取ECR镜像、写CloudWatch日志与调用Bedrock",
+      "跨账户通过PrivateLink单向暴露内部微服务API无惧CIDR重叠",
+      "限制VPC内资源只能读写本组织S3桶"
+    ],
+    "en": [
+      "Air-gapped subnets pulling ECR images, pushing logs, and invoking Bedrock privately",
+      "Exposing cross-account services across overlapping CIDRs via PrivateLink",
+      "Preventing data exfiltration via S3 Endpoint Policies"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet"
+  ],
+  "relatedServices": [
+    "aws-s3",
+    "aws-dynamodb",
+    "aws-nat-gateway",
+    "aws-nlb"
+  ],
+  "networkProtocols": [
+    "HTTPS (TCP/443)",
+    "Private DNS",
+    "AWS Hyperplane"
+  ],
+  "securityPermissions": {
+    "zh": "Interface Endpoint安全组仅放行VPC CIDR的TCP 443；通过Endpoint Policy加上aws:PrincipalOrgID限制可调用的主体。",
+    "en": "Allow only VPC CIDR TCP/443 on Interface Endpoint SGs and lock Endpoint Policies with aws:PrincipalOrgID."
+  },
+  "configParameters": [
+    {
+      "name": "vpc_endpoint_type",
+      "example": "Gateway / Interface",
+      "descZh": "网关型或接口型端点",
+      "descEn": "Gateway or Interface endpoint type"
+    },
+    {
+      "name": "private_dns_enabled",
+      "example": "true",
+      "descZh": "自动把官方域名解析到私网ENI",
+      "descEn": "Resolve default service DNS to private ENI"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Interface Endpoint需在每个使用AZ的子网放置ENI以保障跨AZ高可用。",
+    "en": "Place Interface Endpoint ENIs in subnets across at least two AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置Interface Endpoint安全组443导致私有访问超时",
+      "VPC未开启enableDnsHostnames导致Private DNS无法启用"
+    ],
+    "en": [
+      "Missing TCP/443 on Endpoint SG causes hangs",
+      "Disabled VPC DNS hostnames prevents Private DNS activation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "创建ECR Interface Endpoint后私网拉镜像依然超时",
+      "symptomEn": "Private ECR image pull still times out after creating Interface Endpoint",
+      "causeZh": "ECR拉镜像需同时配置ecr.api、ecr.dkr两个Interface Endpoint加上S3 Gateway Endpoint(存放镜像层)",
+      "causeEn": "ECR requires ecr.api + ecr.dkr Interface Endpoints AND an S3 Gateway Endpoint for image layers",
+      "fixZh": "补齐S3 Gateway Endpoint并核实Interface Endpoint安全组放行TCP 443",
+      "fixEn": "Add the S3 Gateway Endpoint and allow TCP/443 from workload SGs to the Interface Endpoints"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_vpc_endpoint\" \"lab_s3_gw\" {\n  vpc_id            = aws_vpc.lab_vpc.id\n  service_name      = \"com.amazonaws.ap-northeast-1.s3\"\n  vpc_endpoint_type = \"Gateway\"\n  route_table_ids   = [aws_route_table.lab_private_rt.id]\n}",
+    "preconditionsZh": "需先存在VPC与私有子网路由表。",
+    "preconditionsEn": "Requires existing VPC and private route table.",
+    "costNoteZh": "Gateway Endpoint(S3/DynamoDB)完全免费；Interface Endpoint约$0.01/AZ·小时加$0.01/GB处理费。",
+    "costNoteEn": "Gateway Endpoints are free; Interface Endpoints cost ~$0.01/AZ-hr plus ~$0.01/GB."
+  },
+  "cliExample": {
+    "code": "aws ec2 describe-vpc-endpoints --filters \"Name=vpc-id,Values=vpc-0123456789abcdef0\"",
+    "preconditionsZh": "需具备ec2:DescribeVpcEndpoints权限。",
+    "preconditionsEn": "Requires ec2:DescribeVpcEndpoints permission.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc",
+    "oci": "oci-service-gateway"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么跨账户或并购公司存在重叠CIDR时优先使用AWS PrivateLink而不是VPC Peering？",
+      "questionEn": "Why prefer PrivateLink over VPC Peering when CIDRs overlap?",
+      "answerZh": "VPC Peering要求CIDR严格不重叠且双向三层互通；PrivateLink在消费方VPC投射本网段ENI指向提供方NLB，单向暴露且完全免疫CIDR重叠。",
+      "answerEn": "PrivateLink projects a local-CIDR ENI in the consumer VPC pointing to the provider’s NLB, allowing unidirectional access even with overlapping CIDRs."
+    }
+  ],
+  "speechZh": "VPC终端节点让私有子网不经公网和NAT即可直连AWS服务。记住S3和DynamoDB使用免费的Gateway Endpoint，其他服务使用基于PrivateLink的Interface Endpoint。",
+  "speechEn": "VPC Endpoints connect private subnets directly to AWS services over private backbone—free Gateway Endpoints for S3 and DynamoDB, and PrivateLink Interface Endpoints for other services.",
+  "speechJa": "VPCエンドポイントはNATやインターネットを介さずAWSサービスへプライベート接続します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html",
+  "verifiedDate": "2026-12-01"
+}

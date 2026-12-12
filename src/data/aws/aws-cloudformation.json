@@ -1,0 +1,139 @@
+{
+  "id": "aws-cloudformation",
+  "platform": "aws",
+  "nameEn": "AWS CloudFormation",
+  "nameZh": "基础设施即代码 (CloudFormation)",
+  "nameJa": "AWS CloudFormation",
+  "category": "DevOps & IaC",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "devops-iac",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS原生声明式基础设施即代码(IaC)编排服务，使用YAML/JSON模板或AWS CDK将VPC、计算、安全与数据库定义成可复用、可审计、支持自动回滚的Stack资源栈。",
+    "en": "AWS’s native declarative Infrastructure as Code (IaC) engine orchestrating VPC, compute, IAM, and databases from YAML/JSON templates or AWS CDK with atomic rollback."
+  },
+  "workingPrinciple": {
+    "zh": "解析模板资源依赖图(DAG)，通过Change Sets预览变更影响，按拓扑顺序并行调用AWS控制面API创建或更新资源；任一资源创建失败默认自动回滚全栈，且提供Drift Detection检测人工控制台篡改漂移。",
+    "en": "Builds a resource dependency DAG, previews changes via Change Sets, provisions resources in parallel, automatically rolls back on failure, and detects manual console drift via Drift Detection."
+  },
+  "internalStructure": {
+    "zh": "Template(Resources/Parameters/Outputs)、Stack、Change Sets、StackSets(跨组织多账户多Region批量下发)与Drift Detection。",
+    "en": "Templates, Stacks, Change Sets, StackSets (multi-account/multi-Region), and Drift Detection."
+  },
+  "keyFeatures": {
+    "zh": [
+      "完全托管状态无需维护Terraform State文件锁",
+      "Change Sets变更预览与失败自动原子回滚保障生产安全",
+      "StackSets一键向AWS Organizations数百个账户部署统一安全基线"
+    ],
+    "en": [
+      "Managed state without external state-file locking",
+      "Change Set previews and automatic failure rollbacks",
+      "StackSets roll out governance baselines across entire AWS Organizations"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS CDK底层的生产基础设施编译与部署引擎",
+      "多账户Landing Zone统一安全基线(CloudTrail/Config/IAM)下发",
+      "对比Terraform理解单云原生IaC与跨云IaC的架构权衡"
+    ],
+    "en": [
+      "Underlying deployment engine for AWS CDK",
+      "Multi-account Landing Zone baseline rollouts via StackSets",
+      "Declarative AWS resource lifecycle management"
+    ]
+  },
+  "dependencies": [
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "mc-terraform-iac",
+    "aws-s3",
+    "aws-cloudtrail"
+  ],
+  "networkProtocols": [
+    "HTTPS CloudFormation API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "使用专用Service Role执行部署而非个人宽泛管理员凭证；为生产数据库资源配置DeletionPolicy: Retain防误删。",
+    "en": "Deploy via dedicated Service Roles and set DeletionPolicy: Retain on stateful databases and buckets."
+  },
+  "configParameters": [
+    {
+      "name": "DeletionPolicy",
+      "example": "Retain",
+      "descZh": "删栈时保留关键有状态数据资源",
+      "descEn": "Retain stateful data resources on stack deletion"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域级托管控制平面，支持StackSets跨多Region编排容灾。",
+    "en": "Regional managed control plane with multi-Region StackSets."
+  },
+  "commonErrors": {
+    "zh": [
+      "在控制台手工修改资源引发配置漂移(Drift)导致下次更新失败",
+      "跨栈Export值仍被下游栈引用导致无法更新或删除上游栈"
+    ],
+    "en": [
+      "Manual console edits cause Drift and update failures",
+      "Active cross-stack Export references block upstream stack updates"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Stack卡在DELETE_FAILED或ROLLBACK_COMPLETE无法更新",
+      "symptomEn": "Stack stuck in DELETE_FAILED or ROLLBACK_COMPLETE",
+      "causeZh": "非空S3桶无法直接删除或安全组被外部ENI残留引用",
+      "causeEn": "Non-empty S3 bucket or lingering external ENI referencing a Security Group",
+      "fixZh": "清空非空S3桶或解除外部ENI绑定后重试删除，对ROLLBACK_COMPLETE状态删栈重建",
+      "fixEn": "Empty S3 buckets or detach external ENIs, then retry; recreate stacks stuck in initial ROLLBACK_COMPLETE"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Note: CloudFormation is AWS-native IaC; Terraform manages CFN stacks when bridging legacy templates.\nresource \"aws_cloudformation_stack\" \"lab_bridge\" {\n  name          = \"demo-cfn-bridge-stack\"\n  template_body = file(\"placeholder-template.yaml\")\n}",
+    "preconditionsZh": "实际跨云项目推荐直接使用原生Terraform资源；仅在兼容遗留CFN模板时使用桥接。",
+    "preconditionsEn": "Use native Terraform for multi-cloud; use stack bridge only for legacy CFN templates.",
+    "costNoteZh": "CloudFormation服务本身管理AWS资源免费。",
+    "costNoteEn": "CloudFormation is free for managing AWS resources."
+  },
+  "cliExample": {
+    "code": "aws cloudformation detect-stack-drift --stack-name demo-cfn-bridge-stack",
+    "preconditionsZh": "需具备cloudformation:DetectStackDrift权限。",
+    "preconditionsEn": "Requires cloudformation:DetectStackDrift permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-region",
+    "gcp": "gcp-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Terraform与CloudFormation在跨云工程实践上如何选型？",
+      "questionEn": "How do Terraform and CloudFormation compare in multi-cloud engineering?",
+      "answerZh": "Terraform拥有统一HCL生态覆盖AWS/Azure/GCP/OCI/K8s，是跨云架构绝对标准；CloudFormation仅限AWS但原生托管状态且深度支撑AWS CDK与StackSets。",
+      "answerEn": "Terraform unifies AWS, Azure, GCP, OCI, and K8s under one HCL workflow; CloudFormation is AWS-only with zero state-file management and native CDK/StackSets."
+    }
+  ],
+  "speechZh": "AWS CloudFormation是AWS原生基础设施即代码服务，也是AWS CDK的底层执行引擎。相比跨云通用的Terraform，它省去了状态文件维护并支持失败自动回滚。",
+  "speechEn": "AWS CloudFormation is AWS’s native declarative IaC engine powering AWS CDK, offering managed state, Change Sets, Drift Detection, and atomic rollback.",
+  "speechJa": "AWS CloudFormationはテンプレートによる自動構築・ドリフト検出・ロールバックを提供するIaC基盤です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/cloudformation/",
+  "verifiedDate": "2026-12-01"
+}

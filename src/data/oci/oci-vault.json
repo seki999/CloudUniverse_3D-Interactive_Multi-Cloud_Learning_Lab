@@ -1,0 +1,143 @@
+{
+  "id": "oci-vault",
+  "platform": "oci",
+  "nameEn": "OCI Vault (KMS & Secrets)",
+  "nameZh": "密钥与凭据保管库 (OCI Vault)",
+  "nameJa": "OCI Vault",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "由FIPS 140-2 Level 3硬件安全模块(HSM)支撑的OCI密钥管理(KMS)与凭据管理(Secrets)合一服务，提供共享Virtual Private Vault与客户独占Dedicated HSM Vault，无缝加密Object Storage、Block Volume、Autonomous DB与OKE etcd。",
+    "en": "OCI’s FIPS 140-2 Level 3 HSM-backed Key Management and Secrets service protecting Object Storage, Block Volumes, Autonomous DB, and OKE etcd with automated key rotation."
+  },
+  "workingPrinciple": {
+    "zh": "支持HSM保护与Software保护两类主密钥(AES/RSA/ECDSA)，通过信封加密保护底层云存储；Secrets模块托管数据库密码与跨云API凭证并支持OCI Functions自动轮转，所有加解密与读取行为均由OCI Audit记录。",
+    "en": "Manages HSM or Software master keys for envelope encryption alongside managed Secrets with automated rotation via OCI Functions and full Audit logging."
+  },
+  "internalStructure": {
+    "zh": "Default Vault(多租户HSM) / Virtual Private Vault(独占HSM分区)、Master Encryption Keys(自动轮转)、Secrets(版本化+自动轮转)与OCI Audit日志。",
+    "en": "Default/Virtual Private Vault, auto-rotating Master Keys, versioned Secrets, and Audit trails."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单服务统一管理加密根密钥(KMS)与业务敏感凭据(Secrets)",
+      "Default共享HSM免费托管高达20个免费HSM密钥版本供开发测试使用",
+      "支持与OKE Secrets Store CSI Driver集成将Vault凭据安全注入Pod"
+    ],
+    "en": [
+      "Unifies KMS master keys and application Secrets in one service",
+      "Free tier covers up to 20 HSM key versions in Default Vaults",
+      "Integrates cleanly with OKE CSI Secrets Store"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为Block Volume、Object Storage、OKE etcd与Autonomous DB提供客户托管加密(CMEK)",
+      "集中托管跨云监控SNMPv3密码、数据库口令与Webhook Token",
+      "代码制品与OCI容器镜像签名防供应链篡改"
+    ],
+    "en": [
+      "CMEK encryption for Block Volumes, Object Storage, and OKE etcd",
+      "Storing DB passwords, SNMPv3 secrets, and cross-cloud tokens",
+      "Container image signing for supply-chain security"
+    ]
+  },
+  "dependencies": [
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-object-storage",
+    "oci-oke",
+    "aws-kms",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "HTTPS OCI KMS/Vault API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "将Vault放在独立Security Compartment；强制7-30天待删除保护窗口防误毁主密钥；为OKE/Functions用Dynamic Group按单Secret OCID最小授权。",
+    "en": "Place Vaults in a dedicated Security Compartment with multi-day deletion scheduling and per-secret IAM policies."
+  },
+  "configParameters": [
+    {
+      "name": "protection_mode",
+      "example": "HSM / SOFTWARE",
+      "descZh": "FIPS 140-2 L3硬件HSM或软件保护模式",
+      "descEn": "HSM or Software key protection mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨区域内多AD/FD HSM集群高可用，支持跨Region Vault与密钥复制容灾。",
+    "en": "Multi-AD/FD HSM clusters with Cross-Region Vault Replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记授权OCI服务主体(如blockstorage/objectstorage/oke)使用CMEK密钥导致加密卷创建失败",
+      "误选Virtual Private Vault(独占HSM约$1000+/月)而非Default Vault用于普通实验"
+    ],
+    "en": [
+      "Omitting service principal IAM policy blocks CMEK usage by Block/Object Storage",
+      "Accidentally choosing Virtual Private Vault incurs ~$1,000+/mo dedicated HSM fee"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OKE或Block Volume绑定OCI Vault CMEK报404 NotAuthorizedOrNotFound",
+      "symptomEn": "Binding Vault CMEK fails with 404 NotAuthorizedOrNotFound",
+      "causeZh": "缺少允许OCI目标服务(如service objectstorage-ap-tokyo-1或service oke)use keys的IAM Policy",
+      "causeEn": "Missing IAM Policy allowing the OCI service principal to use the KMS key",
+      "fixZh": "添加策略Allow service blockstorage, oke to use keys in compartment Security where target.key.id=...",
+      "fixEn": "Grant Allow service blockstorage/oke to use keys in the Vault compartment"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_kms_vault\" \"lab_vault\" {\n  compartment_id = var.compartment_ocid\n  display_name   = \"demo-oci-default-vault\"\n  vault_type     = \"DEFAULT\"\n}",
+    "preconditionsZh": "实验与常规生产务必使用vault_type=\"DEFAULT\"，切勿误选VIRTUAL_PRIVATE以免产生高额独占HSM月费！",
+    "preconditionsEn": "Always use vault_type=\"DEFAULT\" unless dedicated HSM partitioning is required.",
+    "costNoteZh": "DEFAULT Vault免费，前20个HSM密钥版本免费；超出每个HSM密钥版本约$1/月，Virtual Private约$1,000+/月。",
+    "costNoteEn": "DEFAULT Vault is free with 20 free HSM key versions; Virtual Private costs ~$1,000+/mo."
+  },
+  "cliExample": {
+    "code": "oci kms management vault list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-kms",
+    "azure": "azure-key-vault",
+    "gcp": "gcp-cloud-kms",
+    "kubernetes": "k8s-secret"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在OCI中选型Vault时，DEFAULT和VIRTUAL_PRIVATE两类有何关键区别？",
+      "questionEn": "What distinguishes DEFAULT from VIRTUAL_PRIVATE Vaults in OCI?",
+      "answerZh": "DEFAULT使用多租户共享HSM分区(按密钥计费、极低成本)；VIRTUAL_PRIVATE为客户独占物理HSM分区且有专属管理端点，适合极端金融合规但月费超千美元。",
+      "answerEn": "DEFAULT uses shared HSM partitions billed per key; VIRTUAL_PRIVATE dedicates an isolated HSM partition at ~$1,000+/month."
+    }
+  ],
+  "speechZh": "OCI Vault将硬件HSM密钥管理和业务凭据保管合二为一，为对象存储、块卷和OKE集群提供客户托管加密。创建时注意选用Default类型即可满足绝大多数场景且性价比极高。",
+  "speechEn": "OCI Vault unifies FIPS 140-2 Level 3 HSM key management and Secrets in one service to encrypt storage, Autonomous DB, and OKE etcd.",
+  "speechJa": "OCI VaultはHSMベースの暗号鍵管理とシークレット保管を統合し、CMEK暗号化を提供します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/KeyManagement/Concepts/keyoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

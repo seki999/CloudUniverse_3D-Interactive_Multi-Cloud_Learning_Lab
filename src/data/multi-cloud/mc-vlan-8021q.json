@@ -1,0 +1,138 @@
+{
+  "id": "mc-vlan-8021q",
+  "platform": "multi-cloud",
+  "nameEn": "IEEE 802.1Q VLAN & VIF Encapsulation",
+  "nameZh": "802.1Q VLAN 与虚拟接口 (VIF)",
+  "nameJa": "IEEE 802.1Q VLAN / VIF",
+  "category": "Multi-Cloud Interconnect",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    2
+  ],
+  "tcpIpLayers": [
+    "link"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "工作在OSI第2层数据链路层的以太网帧标记标准(IEEE 802.1Q)，通过在以太网帧头插入4字节Tag(12位VLAN ID：1-4094)，允许在单根物理Direct Connect或FastConnect光纤上逻辑隔离出多条独立虚拟接口(VIF/Virtual Circuit)。",
+    "en": "The OSI Layer 2 Ethernet tagging standard (IEEE 802.1Q) inserting a 4-byte VLAN ID tag (1–4094) so one physical fiber port multiplexes multiple isolated Virtual Interfaces (VIFs/Virtual Circuits)."
+  },
+  "workingPrinciple": {
+    "zh": "物理10G光纤端口相当于一条多车道高速公路，802.1Q VLAN标签为每条虚拟电路分配独立逻辑车道(如VLAN 101跑生产Private VIF、VLAN 102跑测试VIF、VLAN 103跑Public VIF)。若云端与运营商两端VLAN ID差1位，二层帧即被直接丢弃，上层BGP永远无法握手。",
+    "en": "Multiplexes independent logical circuits over a single physical fiber port (e.g., VLAN 101 for Prod Private VIF, VLAN 102 for Dev). Any VLAN ID mismatch between cloud and carrier drops L2 frames immediately before L3 BGP can form."
+  },
+  "internalStructure": {
+    "zh": "4字节802.1Q Header(TPID 0x8100 + PCP QoS优先级 + 12-bit VID)、QinQ(802.1ad运营商双层标签)、MTU帧长(1500 / 8500 Jumbo Frames)。",
+    "en": "4-byte 802.1Q Header (TPID 0x8100 + 12-bit VID), 802.1ad QinQ double tagging, and MTU (1500/Jumbo)."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单根物理专线承载高达50个隔离VIF大幅提升硬件端口利用率",
+      "二层硬逻辑隔离确保生产VPC与开发VPC流量在物理光纤上严格分道",
+      "清晰划定L1光纤、L2 802.1Q VLAN与L3 BGP/DXGW三层排障边界"
+    ],
+    "en": [
+      "Multiplexes up to 50 isolated VIFs over one physical DX port",
+      "Provides strict L2 separation between prod and non-prod circuits",
+      "Defines crisp L1 vs L2 vs L3 troubleshooting boundaries"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS Direct Connect上同一根10G光纤同时运行Private VIF(接DXGW/VGW)和Transit VIF(接TGW)",
+      "运营商使用QinQ为多客户透传各自独立的802.1Q VLAN至云端"
+    ],
+    "en": [
+      "Running multiple Private/Transit VIFs over one 10G Direct Connect port",
+      "Carrier QinQ isolation across multi-tenant virtual circuits"
+    ]
+  },
+  "dependencies": [
+    "mc-carrier-backbone"
+  ],
+  "relatedServices": [
+    "aws-direct-connect",
+    "oci-fastconnect",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "IEEE 802.1Q (Ethernet L2)",
+    "IEEE 802.1ad (QinQ)"
+  ],
+  "securityPermissions": {
+    "zh": "仅在端口启用已授权的VLAN ID列表并搭配10G/100G MACsec防二层窃听与帧篡改。",
+    "en": "Restrict trunk ports strictly to approved VLAN IDs and add MACsec L2 encryption where available."
+  },
+  "configParameters": [
+    {
+      "name": "vlan_id",
+      "example": "101",
+      "descZh": "两端必须严格一致的12位802.1Q VLAN编号",
+      "descEn": "12-bit 802.1Q VLAN ID that must match identically on both ends"
+    }
+  ],
+  "highAvailability": {
+    "zh": "在两条不同物理光纤端口上规划独立VLAN ID配对双活BGP会话。",
+    "en": "Pair VLANs across two physically diverse optical ports for HA."
+  },
+  "commonErrors": {
+    "zh": [
+      "云端配置VLAN 101但运营商端误配VLAN 102导致L1光信号满格但二层彻底黑洞",
+      "一端开启9001 Jumbo Frame而对端仅1500导致大包静默丢弃"
+    ],
+    "en": [
+      "VLAN 101 vs 102 mismatch drops all traffic despite healthy L1 optics",
+      "Jumbo MTU mismatch drops large TCP segments silently"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Direct Connect端口显示UP，但无法Ping通对端169.254.101.1且BGP永远停留在Connect",
+      "symptomEn": "Optical port UP yet /30 peer IP does not respond to Ping",
+      "causeZh": "两端802.1Q VLAN Tag不一致或Hosted Connection中运营商未正确做VLAN转换",
+      "causeEn": "802.1Q VLAN ID mismatch between AWS VIF and carrier switch",
+      "fixZh": "逐一比对AWS VIF详情、运营商虚拟电路配置与本端交换机dot1q封装号，保证两端VLAN Tag和MTU完全一致",
+      "fixEn": "Match exact 802.1Q VLAN ID and MTU identically across AWS VIF, carrier circuit, and peer router"
+    }
+  ],
+  "terraformExample": {
+    "code": "# VLAN ID matching check between AWS Direct Connect VIF and Carrier\nvariable \"lab_aws_vif_vlan\" {\n  type    = number\n  default = 101\n  validation {\n    condition     = var.lab_aws_vif_vlan >= 1 && var.lab_aws_vif_vlan <= 4094\n    error_message = \"IEEE 802.1Q VLAN ID must be between 1 and 4094.\"\n  }\n}",
+    "preconditionsZh": "802.1Q有效VLAN ID范围为1-4094，同一物理端口下每个VIF的VLAN ID必须唯一。",
+    "preconditionsEn": "Valid 802.1Q range is 1–4094, unique per physical port.",
+    "costNoteZh": "VLAN封装标准本身无额外收费。",
+    "costNoteEn": "No extra cost for 802.1Q tagging."
+  },
+  "cliExample": {
+    "code": "# Example Linux/Router sub-interface check\n# ip -d link show eth0.101",
+    "preconditionsZh": "在自建路由器上查看dot1q子接口VLAN ID与MTU状态。",
+    "preconditionsEn": "Displays Linux dot1q VLAN ID and MTU on sub-interface.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-direct-connect",
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-interconnect",
+    "oci": "oci-fastconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在OSI七层模型中，Direct Connect物理端口、802.1Q VIF和BGP分别处于哪几层？",
+      "questionEn": "Which OSI layers correspond to Direct Connect physical port, 802.1Q VIF, and BGP?",
+      "answerZh": "物理光口在L1物理层；802.1Q VLAN标签在L2数据链路层；IP路由与互联/30在L3网络层；eBGP基于TCP 179协商则跨越L4与L7控制平面。",
+      "answerEn": "Optical port = L1, 802.1Q VLAN = L2, IP /30 routing = L3, and eBGP over TCP/179 operates at L4/L7 control plane."
+    }
+  ],
+  "speechZh": "802.1Q VLAN工作在OSI第二层数据链路层，让一根昂贵的物理专线光纤能够逻辑切分出几十条隔离的虚拟接口。排查专线不通时，确认两端VLAN编号完全一致至关重要。",
+  "speechEn": "IEEE 802.1Q operates at OSI Layer 2, multiplexing isolated Virtual Interfaces over one physical fiber port. Always verify matching VLAN tags and MTUs on both ends.",
+  "speechJa": "IEEE 802.1QはOSI第2層で1本の専用線上に複数の論理VIFを分離収容します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/directconnect/latest/UserGuide/WorkingWithVirtualInterfaces.html",
+  "verifiedDate": "2026-12-01"
+}

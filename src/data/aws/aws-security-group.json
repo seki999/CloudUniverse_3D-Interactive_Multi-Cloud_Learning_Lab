@@ -1,0 +1,151 @@
+{
+  "id": "aws-security-group",
+  "platform": "aws",
+  "nameEn": "VPC Security Group",
+  "nameZh": "安全组 (Security Group)",
+  "nameJa": "セキュリティグループ",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "挂载在弹性网卡(ENI)层面的有状态虚拟防火墙，采用默认拒绝、仅支持Allow规则的白名单机制控制入站与出站流量。",
+    "en": "A stateful virtual firewall attached at the Elastic Network Interface (ENI) level, operating on a default-deny, allow-only rule model for inbound and outbound traffic."
+  },
+  "workingPrinciple": {
+    "zh": "由底层AWS Nitro硬件/Hypervisor在数据包进出ENI前实时拦截并维护连接状态表(Conntrack)。若入站规则放行TCP 443，则对应已建立连接的回程出站响应包自动放行，无需另写回程规则。",
+    "en": "Enforced in Nitro hardware at the ENI boundary with connection tracking. If an inbound rule allows TCP/443, the return outbound packet for that tracked session is automatically permitted."
+  },
+  "internalStructure": {
+    "zh": "入站规则表(Inbound Rules)、出站规则表(Outbound Rules)、支持源/目标引用其他Security Group ID实现零IP耦合的安全链。",
+    "en": "Inbound rule list, outbound rule list, and Security-Group-to-Security-Group chaining references."
+  },
+  "keyFeatures": {
+    "zh": [
+      "有状态(Stateful)自动放行回程流量",
+      "仅支持Allow规则，默认隐式拒绝一切未匹配流量",
+      "支持引用其他Security Group ID作为源地址(如RDS仅放行App SG)"
+    ],
+    "en": [
+      "Stateful return traffic tracking",
+      "Allow-only rules with implicit deny",
+      "Dynamic SG-to-SG referencing without hardcoding private IPs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "构建ALB SG -> App EC2 SG -> RDS SG三层零信任链路",
+      "限制管理端口仅允许经SSM或特定堡垒机SG访问",
+      "保护Lambda ENI和Interface VPC Endpoint"
+    ],
+    "en": [
+      "3-tier chaining: ALB SG -> App SG -> RDS SG",
+      "Restricting database ports strictly to application Security Groups",
+      "Securing VPC Endpoints and EKS pods"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-nacl",
+    "aws-ec2",
+    "aws-alb",
+    "aws-rds"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "ICMP",
+    "All IPv4/IPv6"
+  ],
+  "securityPermissions": {
+    "zh": "严禁对0.0.0.0/0开放22/3389/3306/5432等管理与数据库端口；优先使用SG ID引用替代宽泛CIDR。",
+    "en": "Never expose SSH/RDP/DB ports to 0.0.0.0/0; prefer SG-to-SG references over broad CIDR blocks."
+  },
+  "configParameters": [
+    {
+      "name": "ingress_port",
+      "example": "443",
+      "descZh": "允许入站的目标端口",
+      "descEn": "Allowed destination inbound port"
+    },
+    {
+      "name": "source_security_group_id",
+      "example": "sg-0alb1234",
+      "descZh": "上游来源安全组ID",
+      "descEn": "Upstream source Security Group ID"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由VPC SDN分布式托管，自动与ENI同生共死无单点瓶颈。",
+    "en": "Distributed across the VPC SDN with zero single points of failure."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记放行ALB安全组到后端EC2业务端口导致504 Gateway Timeout",
+      "出站规则被清空导致实例无法访问DNS或AWS API"
+    ],
+    "en": [
+      "Missing ALB-to-EC2 port rule causes HTTP 504 timeout",
+      "Removing outbound rules blocks DNS and AWS API calls"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "ALB健康检查报Request timed out，实例显示Unhealthy",
+      "symptomEn": "ALB health checks fail with Request timed out",
+      "causeZh": "后端EC2的Security Group未放行来自ALB SG的健康检查端口",
+      "causeEn": "Backend EC2 Security Group does not allow traffic from ALB SG on target port",
+      "fixZh": "在后端SG添加入站规则，源为ALB的SG ID，端口为应用健康检查端口",
+      "fixEn": "Add inbound rule on backend SG permitting ALB SG on the health-check port"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_security_group\" \"lab_app_sg\" {\n  name   = \"demo-app-sg\"\n  vpc_id = aws_vpc.lab_vpc.id\n  ingress {\n    from_port       = 8080\n    to_port         = 8080\n    protocol        = \"tcp\"\n    security_groups = [aws_security_group.lab_alb_sg.id]\n  }\n  egress {\n    from_port   = 0\n    to_port     = 0\n    protocol    = \"-1\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}",
+    "preconditionsZh": "需先定义VPC与上游ALB安全组。",
+    "preconditionsEn": "Requires existing VPC and ALB Security Group.",
+    "costNoteZh": "安全组完全免费。",
+    "costNoteEn": "Security Groups are free."
+  },
+  "cliExample": {
+    "code": "aws ec2 authorize-security-group-ingress --group-id sg-0app123456 --protocol tcp --port 8080 --source-group sg-0alb123456",
+    "preconditionsZh": "需具备ec2:AuthorizeSecurityGroupIngress权限。",
+    "preconditionsEn": "Requires ec2:AuthorizeSecurityGroupIngress permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-nsg",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-nsg",
+    "kubernetes": "k8s-network-policy"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Security Group与NACL的核心区别是什么？",
+      "questionEn": "What are the core differences between Security Groups and NACLs?",
+      "answerZh": "SG作用在ENI级、有状态、仅支持Allow、评估全部规则；NACL作用在子网级、无状态、支持Allow和Deny、按规则编号顺序匹配即止。",
+      "answerEn": "SGs are ENI-level, stateful, allow-only, and evaluate all rules; NACLs are subnet-level, stateless, support Allow/Deny, and stop at the first matching rule number."
+    }
+  ],
+  "speechZh": "安全组是挂载在弹性网卡上的有状态虚拟防火墙，默认拒绝所有入站流量，仅支持放行规则。它可以互相引用安全组ID，轻松构建负载均衡到应用再到数据库的分层安全链。",
+  "speechEn": "A Security Group is a stateful, allow-only virtual firewall attached to ENIs. By referencing upstream Security Group IDs, engineers build clean zero-trust chains from load balancers to databases.",
+  "speechJa": "セキュリティグループはENIに適用されるステートフルな仮想ファイアウォールです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,152 @@
+{
+  "id": "aws-rds",
+  "platform": "aws",
+  "nameEn": "Amazon RDS (Multi-AZ)",
+  "nameZh": "托管关系型数据库 (Amazon RDS)",
+  "nameJa": "Amazon RDS",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的关系型数据库服务，支持PostgreSQL、MySQL、MariaDB、Oracle与SQL Server，自动处理补丁、备份、时间点恢复(PITR)与多可用区同步主备故障转移。",
+    "en": "A fully managed relational database service for PostgreSQL, MySQL, MariaDB, Oracle, and SQL Server automating patching, backups, point-in-time recovery, and Multi-AZ failover."
+  },
+  "workingPrinciple": {
+    "zh": "在Multi-AZ部署下，主实例(Primary)的每次写入同步复制到另一可用区的热备实例(Standby)。发生主节点或AZ故障时，RDS控制平面自动将Standby提升为主节点并更新统一DNS CNAME指向(通常60-120秒内完成切换)，应用无需修改连接串。",
+    "en": "In Multi-AZ mode, writes replicate synchronously to a Standby in another AZ. On primary or AZ failure, RDS promotes the Standby and flips the DNS CNAME automatically within 60–120 seconds without changing app connection strings."
+  },
+  "internalStructure": {
+    "zh": "DB Subnet Group(多AZ隔离私有子网)、Primary主库、Synchronous Standby备库、异步Read Replica只读副本、Parameter Group与RDS Proxy连接池。",
+    "en": "DB Subnet Group across private AZs, Primary instance, synchronous Standby, asynchronous Read Replicas, Parameter Groups, and RDS Proxy."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Multi-AZ同步主备实现RPO=0与自动DNS故障转移",
+      "支持跨Region异步只读副本缓解读压力与异地灾备",
+      "搭配RDS Proxy解决Lambda高并发短连接打爆数据库连接数问题"
+    ],
+    "en": [
+      "Synchronous Multi-AZ standby achieves RPO=0 and automatic DNS failover",
+      "Asynchronous Read Replicas scale reads and cross-Region DR",
+      "RDS Proxy pools connections for serverless Lambda fleets"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业核心事务型OLTP业务(订单、账户、ERP)",
+      "传统PostgreSQL/MySQL平滑上云免除DBA底层运维",
+      "配合Multi-AZ Cluster(双可读备库)降低切换时间至35秒内"
+    ],
+    "en": [
+      "Mission-critical OLTP transactional workloads",
+      "Managed PostgreSQL/MySQL with automated PITR backups",
+      "High-availability Multi-AZ deployments"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-security-group",
+    "aws-ebs"
+  ],
+  "relatedServices": [
+    "aws-aurora",
+    "aws-ec2",
+    "aws-lambda",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "PostgreSQL (TCP/5432)",
+    "MySQL (TCP/3306)",
+    "TLS 1.2/1.3"
+  ],
+  "securityPermissions": {
+    "zh": "始终部署在无公网路由的隔离私有子网，publicly_accessible=false；安全组仅放行应用层SG；开启IAM数据库认证或Secrets Manager自动轮转密码。",
+    "en": "Deploy in isolated private subnets with publicly_accessible=false, allow ingress only from app SGs, and rotate credentials via Secrets Manager."
+  },
+  "configParameters": [
+    {
+      "name": "multi_az",
+      "example": "true",
+      "descZh": "开启跨AZ同步热备",
+      "descEn": "Enable synchronous Multi-AZ standby"
+    },
+    {
+      "name": "backup_retention_period",
+      "example": "7",
+      "descZh": "自动备份与PITR保留天数",
+      "descEn": "Automated backup retention days"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Multi-AZ备库用于自动容灾不可直接承接读请求(Multi-AZ DB Cluster除外)；读扩展请增配Read Replica。",
+    "en": "Standard Multi-AZ Standby is purely for failover (not readable); add Read Replicas for read scaling."
+  },
+  "commonErrors": {
+    "zh": [
+      "应用未配置DNS缓存刷新(如JVM永久缓存DNS)导致RDS主备切换后应用仍连旧IP报错",
+      "Lambda突发并发打满max_connections报too many connections"
+    ],
+    "en": [
+      "Stale DNS caching in apps causes persistent failures after RDS failover",
+      "Lambda concurrency exhausts DB max_connections"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "主AZ故障后RDS已完成切换，但Java应用依然报Connection refused",
+      "symptomEn": "RDS failover finished, yet Java app keeps getting Connection refused",
+      "causeZh": "应用或JVM无限缓存了切换前的旧主库IP地址",
+      "causeEn": "Application/JVM cached the old Primary IP indefinitely",
+      "fixZh": "配置JVM networkaddress.cache.ttl=30并使用RDS Proxy加速无感切换",
+      "fixEn": "Set JVM DNS TTL <= 30s and front RDS with RDS Proxy"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_db_instance\" \"lab_pg\" {\n  identifier          = \"demo-lab-postgres\"\n  engine              = \"postgres\"\n  engine_version      = \"16.4\"\n  instance_class      = \"db.t4g.micro\"\n  allocated_storage   = 20\n  multi_az            = true\n  publicly_accessible = false\n  storage_encrypted   = true\n  username            = \"labadmin\"\n  manage_master_user_password = true\n  skip_final_snapshot = true\n}",
+    "preconditionsZh": "需先创建覆盖多AZ私有子网的aws_db_subnet_group与数据库安全组。",
+    "preconditionsEn": "Requires Multi-AZ private aws_db_subnet_group and database Security Group.",
+    "costNoteZh": "注意费用：Multi-AZ双实例按双倍小时费计收(db.t4g.micro Multi-AZ约$0.032-$0.04/h)加存储费。",
+    "costNoteEn": "Cost warning: Multi-AZ bills ~2x single-AZ instance hours plus replicated storage."
+  },
+  "cliExample": {
+    "code": "aws rds reboot-db-instance --db-instance-identifier demo-lab-postgres --force-failover",
+    "preconditionsZh": "仅在演练环境执行--force-failover以验证Multi-AZ自动故障转移。",
+    "preconditionsEn": "Use --force-failover in lab environments to verify Multi-AZ failover behavior.",
+    "costNoteZh": "演练API无额外费用。",
+    "costNoteEn": "No extra API charge."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-sql",
+    "gcp": "gcp-cloud-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "RDS Multi-AZ Standby和Read Replica的根本区别是什么？",
+      "questionEn": "What is the fundamental difference between RDS Multi-AZ Standby and Read Replicas?",
+      "answerZh": "Multi-AZ Standby是同Region同步复制、专用于高可用自动故障转移且不可读；Read Replica是异步复制、可承接读流量并支持跨Region部署。",
+      "answerEn": "Multi-AZ Standby uses synchronous replication strictly for HA failover and is unreadable; Read Replicas use async replication for read scaling and cross-Region DR."
+    }
+  ],
+  "speechZh": "Amazon RDS Multi-AZ在两个可用区之间同步复制数据库事务。主节点或主可用区宕机时，系统自动将备库提升为主库并更新DNS记录，保障核心关系型数据零丢失。",
+  "speechEn": "Amazon RDS Multi-AZ replicates transactions synchronously to a standby in another AZ, automatically promoting it and updating DNS on failure for RPO-zero relational high availability.",
+  "speechJa": "Amazon RDS Multi-AZは別AZへ同期レプリケーションを行い、障害時に自動フェイルオーバーします。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,152 @@
+{
+  "id": "aws-ecs",
+  "platform": "aws",
+  "nameEn": "Amazon ECS & Fargate",
+  "nameZh": "弹性容器服务 (ECS & Fargate)",
+  "nameJa": "Amazon ECS / Fargate",
+  "category": "Containers & Orchestration",
+  "modelType": "k8s-container",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "AWS原生轻量化容器编排服务，深度集成IAM、ALB与CloudWatch；搭配AWS Fargate可完全免除底层EC2节点运维，实现无服务器容器运行。",
+    "en": "AWS’s native, low-overhead container orchestrator deeply integrated with IAM, ALB, and CloudWatch; paired with AWS Fargate it runs containers serverlessly without managing EC2 hosts."
+  },
+  "workingPrinciple": {
+    "zh": "通过Task Definition声明镜像、CPU/内存、Task Role与日志配置。Service调度器按期望副本数在Fargate隔离微虚拟机或EC2 Capacity Provider上启动Task，并自动在awsvpc网络模式下将ENI注册到ALB Target Group。",
+    "en": "Task Definitions declare container specs and IAM Task Roles. ECS Services maintain desired replica counts on Fargate microVMs or EC2 Capacity Providers, attaching per-task ENIs in awsvpc mode to ALB Target Groups."
+  },
+  "internalStructure": {
+    "zh": "ECS Cluster、Task Definition、ECS Service、Capacity Provider(Fargate / Fargate Spot / EC2)、Task Execution Role与Application Task Role。",
+    "en": "ECS Cluster, Task Definition, ECS Service, Capacity Providers, Task Execution Role, and Task Role."
+  },
+  "keyFeatures": {
+    "zh": [
+      "控制平面完全免费，学习与运维门槛远低于Kubernetes",
+      "awsvpc模式让每个Task拥有独立ENI与Security Group",
+      "原生支持Blue/Green部署、Service Connect与Fargate Spot省70%费用"
+    ],
+    "en": [
+      "Zero control-plane fee and far simpler operations than K8s",
+      "awsvpc networking grants each Task its own ENI and Security Group",
+      "Native Service Connect and Fargate Spot up to 70% savings"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "不希望维护K8s复杂生态的中大型AWS原生微服务团队",
+      "无服务器后台定时批处理与异步队列消费者",
+      "快速容器化迁移传统单体与Web API应用"
+    ],
+    "en": [
+      "AWS-native microservice teams wanting lower operational overhead than K8s",
+      "Serverless batch jobs and SQS queue consumers",
+      "Containerizing legacy web APIs rapidly"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-eks",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTPS/HTTP",
+    "gRPC",
+    "awsvpc ENI"
+  ],
+  "securityPermissions": {
+    "zh": "明确区分Task Execution Role(拉取ECR镜像/写日志)与Task Role(业务代码访问S3/DynamoDB权限)；启用只读根文件系统。",
+    "en": "Separate Task Execution Role (ECR pull/logs) from Task Role (app permissions) and enable readonlyRootFilesystem."
+  },
+  "configParameters": [
+    {
+      "name": "launch_type",
+      "example": "FARGATE",
+      "descZh": "运行引擎(FARGATE或EC2)",
+      "descEn": "Compute engine (FARGATE or EC2)"
+    },
+    {
+      "name": "network_mode",
+      "example": "awsvpc",
+      "descZh": "每Task独立ENI网络模式",
+      "descEn": "Dedicated per-task ENI mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ私有子网运行多副本Service，结合Deployment Circuit Breaker在发布异常时自动回滚。",
+    "en": "Run multi-AZ tasks with Deployment Circuit Breaker enabled for automatic rollback on failed rollouts."
+  },
+  "commonErrors": {
+    "zh": [
+      "私有子网Fargate无NAT或ECR/S3 VPC Endpoint导致CannotPullContainerError",
+      "Task Execution Role缺少secretsmanager:GetSecretValue权限"
+    ],
+    "en": [
+      "CannotPullContainerError in private subnet missing NAT or ECR/S3 Endpoints",
+      "Missing secretsmanager permission on Task Execution Role"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "ECS Task启动失败报ResourceInitializationError: unable to pull secrets or registry auth",
+      "symptomEn": "ECS Task fails with ResourceInitializationError pulling ECR image",
+      "causeZh": "私有子网无法访问ECR API、ECR DKR和S3镜像层存储，或Execution Role权限不足",
+      "causeEn": "Private subnet lacks route to ECR API/DKR and S3 layers, or Execution Role lacks permissions",
+      "fixZh": "配置NAT Gateway或创建ecr.api、ecr.dkr、logs三个Interface Endpoint加S3 Gateway Endpoint",
+      "fixEn": "Attach NAT Gateway or provision ecr.api, ecr.dkr, logs Interface Endpoints plus S3 Gateway Endpoint"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_ecs_cluster\" \"lab_ecs\" {\n  name = \"demo-fargate-cluster\"\n  setting {\n    name  = \"containerInsights\"\n    value = \"enabled\"\n  }\n}",
+    "preconditionsZh": "需先具备ecs:CreateCluster权限，随后定义Task Definition与Service。",
+    "preconditionsEn": "Requires ecs:CreateCluster; follow up with Task Definition and Service.",
+    "costNoteZh": "ECS控制平面免费；Fargate按实际请求的vCPU与内存GB按秒计费。",
+    "costNoteEn": "ECS control plane is free; Fargate bills per second of vCPU and memory allocated."
+  },
+  "cliExample": {
+    "code": "aws ecs describe-services --cluster demo-fargate-cluster --services demo-api-svc",
+    "preconditionsZh": "需具备ecs:DescribeServices权限。",
+    "preconditionsEn": "Requires ecs:DescribeServices permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-aks",
+    "gcp": "gcp-cloud-run",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-deployment"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "ECS的Task Execution Role和Task Role有何区别？",
+      "questionEn": "What is the difference between ECS Task Execution Role and Task Role?",
+      "answerZh": "Task Execution Role供ECS Agent拉取ECR镜像、读取Secrets注入容器和推送CloudWatch日志；Task Role供容器内业务代码调用AWS SDK。",
+      "answerEn": "Task Execution Role is used by the ECS agent to pull images and push logs; Task Role is assumed by your application code inside the container."
+    }
+  ],
+  "speechZh": "Amazon ECS搭配Fargate提供免节点运维的无服务器容器编排，控制平面完全免费。配置时要分清拉镜像用的Execution Role和业务代码用的Task Role。",
+  "speechEn": "Amazon ECS with Fargate delivers serverless container orchestration with zero control-plane fees. Keep Task Execution Roles strictly separate from application Task Roles.",
+  "speechJa": "Amazon ECSとFargateはサーバー管理不要でコンテナを実行できるAWSネイティブなオーケストレーターです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html",
+  "verifiedDate": "2026-12-01"
+}

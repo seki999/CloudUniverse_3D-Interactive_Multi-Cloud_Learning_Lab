@@ -1,0 +1,141 @@
+{
+  "id": "k8s-daemonset",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes DaemonSet",
+  "nameZh": "节点守护集 (DaemonSet)",
+  "nameJa": "DaemonSet",
+  "category": "Workloads",
+  "modelType": "k8s-pod",
+  "layer": 9,
+  "crossCutting": [
+    "observability",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "确保集群中每一台(或匹配特定NodeSelector的)Worker Node上精确运行一个Pod副本的控制器；新节点扩容加入时自动部署，节点销毁时自动回收。",
+    "en": "A workload controller ensuring exactly one Pod replica runs on every (or label-matched) Worker Node automatically as nodes scale up or down."
+  },
+  "workingPrinciple": {
+    "zh": "DaemonSet Controller直接为每个目标节点创建带nodeAffinity绑定该节点名的Pod，跳过普通副本数概念，天然适合节点级基础设施守护进程(CNI插件、CSI驱动、Fluent Bit日志采集、Node Exporter/SNMP代理)。",
+    "en": "Places one Pod per matching node automatically via node affinity, making it ideal for cluster-wide node daemons like CNI agents, CSI node plugins, Fluent Bit, and Prometheus Node Exporter."
+  },
+  "internalStructure": {
+    "zh": "DaemonSet Spec、NodeSelector/Tolerations(支持容忍Control Plane或GPU污点)、UpdateStrategy(RollingUpdate/OnDelete)与HostPath/HostNetwork只读挂载。",
+    "en": "DaemonSet Spec, NodeSelector/Tolerations, RollingUpdate strategy, and controlled HostPath mounts."
+  },
+  "keyFeatures": {
+    "zh": [
+      "自动跟随Cluster Autoscaler/Karpenter新扩节点即时拉起监控与网络代理",
+      "无需手动调整replicas数量，天然与节点规模1:1同步",
+      "是CNI(Cilium/AWS VPC CNI)、日志采集与安全运行时检测的唯一标准形态"
+    ],
+    "en": [
+      "Auto-deploys on newly autoscaled nodes instantaneously",
+      "1:1 parity with node count without manual replica tuning",
+      "Standard deployment pattern for CNI, CSI, log shippers, and security agents"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "每台节点运行Fluent Bit / OpenTelemetry Collector收集容器与Syslog日志",
+      "部署Prometheus Node Exporter与Falco运行时安全探针",
+      "运行CNI网络守护进程(Cilium/Calico/AWS VPC CNI)与CSI节点插件"
+    ],
+    "en": [
+      "Node-level log collectors (Fluent Bit / OTel Collector)",
+      "Prometheus Node Exporter and Falco runtime threat sensors",
+      "CNI networking and CSI storage node plugins"
+    ]
+  },
+  "dependencies": [
+    "k8s-controller-manager",
+    "k8s-node"
+  ],
+  "relatedServices": [
+    "k8s-kube-proxy",
+    "mc-otel-pipeline",
+    "mc-syslog-collector"
+  ],
+  "networkProtocols": [
+    "Node Local IPC / Host Metrics"
+  ],
+  "securityPermissions": {
+    "zh": "严格审查DaemonSet的hostPath挂载(仅只读挂载/var/log)与Capabilities，防止日志采集容器拥有过高宿主机特权引发提权漏洞。",
+    "en": "Audit DaemonSet hostPath mounts (read-only /var/log) and minimize Linux capabilities to prevent node-level privilege escalation."
+  },
+  "configParameters": [
+    {
+      "name": "tolerations",
+      "example": "operator: Exists",
+      "descZh": "容忍GPU/Spot节点污点确保监控无盲区",
+      "descEn": "Tolerate node taints so telemetry covers GPU/Spot nodes too"
+    }
+  ],
+  "highAvailability": {
+    "zh": "每节点自动1副本运行，建议设置system-node-critical PriorityClass防止关键CNI/日志DaemonSet被业务Pod挤出。",
+    "en": "Assign system-node-critical PriorityClass to critical networking and telemetry DaemonSets."
+  },
+  "commonErrors": {
+    "zh": [
+      "DaemonSet漏加GPU/Spot节点污点容忍(Tolerations)导致特殊节点失去监控和日志采集",
+      "DaemonSet资源Requests过高“吃光”小规格节点大量内存(DaemonSet Tax)"
+    ],
+    "en": [
+      "Missing Tolerations leaves GPU/Spot nodes unmonitored",
+      "Bloated DaemonSet resource requests impose a heavy \"DaemonSet Tax\" on small nodes"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "新增的GPU节点或Spot节点上没有运行Fluent Bit日志收集Pod",
+      "symptomEn": "Fluent Bit DaemonSet Pod missing on newly added GPU/Spot nodes",
+      "causeZh": "GPU/Spot节点带有NoSchedule Taint，而DaemonSet未配置对应Toleration",
+      "causeEn": "Node carries a NoSchedule taint not tolerated by the DaemonSet",
+      "fixZh": "在DaemonSet Pod模板中添加匹配该污点(或operator: Exists)的tolerations",
+      "fixEn": "Add matching tolerations (or operator: Exists) to the DaemonSet Pod spec"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_daemon_set_v1\" \"lab_node_agent\" {\n  metadata { name = \"demo-telemetry-agent\", namespace = \"kube-system\" }\n  spec {\n    selector { match_labels = { app = \"demo-telemetry-agent\" } }\n    template {\n      metadata { labels = { app = \"demo-telemetry-agent\" } }\n      spec { container { name = \"agent\", image = \"otel/opentelemetry-collector:0.114.0\" } }\n    }\n  }\n}",
+    "preconditionsZh": "生产请追加最小权限ServiceAccount、资源限额与只读日志卷挂载。",
+    "preconditionsEn": "Add least-privilege ServiceAccount, resource limits, and read-only log mounts in production.",
+    "costNoteZh": "注意精简DaemonSet内存开销，因它会在集群每一台节点各消耗一份配额。",
+    "costNoteEn": "Keep DaemonSet requests lean since they multiply across every node in the fleet."
+  },
+  "cliExample": {
+    "code": "kubectl get ds -A -o wide",
+    "preconditionsZh": "查看全集群系统与监控DaemonSet的DESIRED/READY对齐情况。",
+    "preconditionsEn": "Checks DESIRED vs READY counts for all DaemonSets.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "什么是Kubernetes架构评审中常说的“DaemonSet Tax(守护集税)”？",
+      "questionEn": "What is the \"DaemonSet Tax\" in Kubernetes cluster sizing?",
+      "answerZh": "每台Node必跑CNI、日志、监控、安全多个DaemonSet，若选用极小机型(如2vCPU/4GB)，DaemonSet就会吞掉40%以上可分配资源；选用适中大节点(如8vCPU/32GB)可大幅摊薄比例。",
+      "answerEn": "Every node pays fixed CPU/RAM overhead for CNI/logging/monitoring DaemonSets; using medium-to-large nodes amortizes that overhead far better than tiny nodes."
+    }
+  ],
+  "speechZh": "DaemonSet确保集群里每一台工作节点都精确运行一个守护进程Pod，新节点扩容加入即自动部署，是运行CNI网络插件、Fluent Bit日志收集和节点监控探针的标准方式。",
+  "speechEn": "DaemonSet guarantees exactly one Pod runs on every matching Worker Node automatically, powering CNI networking, log shippers, and node telemetry agents.",
+  "speechJa": "DaemonSetは全ノードに1つずつPodを自動配置し、CNIやログ収集・監視エージェントの基盤となります。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/",
+  "verifiedDate": "2026-12-01"
+}

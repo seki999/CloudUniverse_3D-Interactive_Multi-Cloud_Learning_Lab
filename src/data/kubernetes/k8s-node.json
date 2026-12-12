@@ -1,0 +1,145 @@
+{
+  "id": "k8s-node",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes Worker Node",
+  "nameZh": "工作节点 (Worker Node)",
+  "nameJa": "ワーカーノード",
+  "category": "Nodes & Runtime",
+  "modelType": "k8s-node",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    2,
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "Kubernetes数据平面承载实际容器Pod运行的物理机或云虚拟机(EC2/VM/GCE/OCI Compute)，内部运行kubelet、kube-proxy、containerd容器运行时与CNI网络插件。",
+    "en": "A physical or virtual machine (EC2/Azure VM/GCE/OCI Compute) in the Kubernetes data plane hosting Pods via kubelet, kube-proxy, containerd runtime, and CNI networking."
+  },
+  "workingPrinciple": {
+    "zh": "Node向API Server汇报Capacity总资源与Allocatable可分配资源(扣除OS与kube-reserved预留开销)以及Ready/MemoryPressure/DiskPressure/PIDPressure状态条件。通过kubectl cordon/drain可安全排空节点执行零停机内核升级。",
+    "en": "Reports Capacity, Allocatable resources, and Node Conditions (Ready, MemoryPressure, DiskPressure) to kube-apiserver; supports graceful cordon/drain for zero-downtime OS upgrades."
+  },
+  "internalStructure": {
+    "zh": "Linux内核(Namespaces/cgroups v2/eBPF)、kubelet代理、containerd CRI运行时、kube-proxy(或Cilium eBPF)、CNI/CSI节点插件与承载的多个Pods。",
+    "en": "Linux kernel (namespaces/cgroups v2/eBPF), kubelet, containerd, kube-proxy/Cilium, CNI/CSI plugins, and running Pods."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持多架构(x86_64 + ARM64 Graviton/Ampere)混合节点池降本增效",
+      "cordon(禁止新调度)与drain(遵守PDB平滑驱逐)保障维护零中断",
+      "结合Cluster Autoscaler或Karpenter按Pending Pod自动秒级弹性增删节点"
+    ],
+    "en": [
+      "Supports mixed x86_64 and ARM64 node pools for cost savings",
+      "cordon and PDB-aware drain enable zero-downtime maintenance",
+      "Auto-scales dynamically via Cluster Autoscaler or Karpenter"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "按业务特性划分通用节点池、Spot高性价比节点池与GPU AI推理节点池",
+      "跨多个AZ/FD均匀分布承载高可用微服务Pods"
+    ],
+    "en": [
+      "Segmented General, Spot, and GPU node pools",
+      "Multi-AZ data-plane compute for microservices"
+    ]
+  },
+  "dependencies": [
+    "k8s-cluster"
+  ],
+  "relatedServices": [
+    "k8s-kubelet",
+    "k8s-kube-proxy",
+    "k8s-container-runtime",
+    "k8s-pod"
+  ],
+  "networkProtocols": [
+    "HTTPS to API Server",
+    "kubelet API (TCP/10250)",
+    "CNI IPv4/IPv6"
+  ],
+  "securityPermissions": {
+    "zh": "选用最小化不可变容器专用OS(Bottlerocket/Flatcar/COS)、不分配公网IP、关闭无用端口并通过CIS Node基线加固。",
+    "en": "Use minimal immutable container OSes (Bottlerocket/COS), omit public IPs, and harden per CIS Worker Node Benchmark."
+  },
+  "configParameters": [
+    {
+      "name": "allocatable",
+      "example": "3920m CPU / 14.5Gi RAM",
+      "descZh": "扣除系统预留后真正可供Pod调度的资源",
+      "descEn": "Actual resource capacity available for Pod scheduling"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨至少2-3个AZ/FD部署多台工作节点，避免单节点负载过高触发级联雪崩。",
+    "en": "Spread worker nodes across 2–3 AZs/FDs with headroom for node loss."
+  },
+  "commonErrors": {
+    "zh": [
+      "容器日志未轮转或无用镜像堆满根磁盘导致节点进入DiskPressure并驱逐全部Pod",
+      "单个未设limits的内存泄漏Pod耗尽宿主机内存触发内核OOM Killer宕机"
+    ],
+    "en": [
+      "Unbounded logs/images fill root disk causing DiskPressure Pod evictions",
+      "Unbounded container memory leak stalls node into NotReady"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "节点状态变为NotReady或频繁出现Evicted Pod",
+      "symptomEn": "Node transitions to NotReady or Pods get Evicted",
+      "causeZh": "根磁盘超85%触发DiskPressure、内存耗尽、或kubelet/containerd进程异常断开API心跳",
+      "causeEn": "DiskPressure (>85%), MemoryPressure, or stopped kubelet/containerd daemon",
+      "fixZh": "执行kubectl describe node查看Conditions详情，清理磁盘/扩卷或drain后由节点组替换新节点",
+      "fixEn": "Inspect Conditions via kubectl describe node, expand disk or cordon/drain and replace the node"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Node Pool example tainting GPU nodes so normal apps do not consume GPUs\n# taint {\n#   key    = \"nvidia.com/gpu\"\n#   value  = \"present\"\n#   effect = \"NO_SCHEDULE\"\n# }",
+    "preconditionsZh": "在EKS/AKS/GKE/OKE托管节点组配置中定义Taints与Labels。",
+    "preconditionsEn": "Configure node taints and labels in your cloud managed node group resource.",
+    "costNoteZh": "Node计算实例通常是Kubernetes集群最大成本项，优先利用ARM与Spot优化。",
+    "costNoteEn": "Worker nodes represent the majority of K8s cost; optimize with ARM and Spot."
+  },
+  "cliExample": {
+    "code": "kubectl top nodes && kubectl describe node <node-name> | grep -A 8 Conditions",
+    "preconditionsZh": "需安装metrics-server以使用kubectl top。",
+    "preconditionsEn": "Requires metrics-server for kubectl top.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ec2",
+    "azure": "azure-vm",
+    "gcp": "gcp-compute-engine",
+    "oci": "oci-compute"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "kubectl describe node里的Capacity和Allocatable为何总是不相等？",
+      "questionEn": "Why is Node Allocatable always smaller than Node Capacity?",
+      "answerZh": "Allocatable = Capacity - kube-reserved(kubelet/containerd开销) - system-reserved(OS内核开销) - eviction-threshold(驱逐缓冲)，保护宿主机不被业务Pod挤死。",
+      "answerEn": "Allocatable subtracts kube-reserved, system-reserved, and eviction thresholds from Capacity to keep the host OS and kubelet alive."
+    }
+  ],
+  "speechZh": "Worker Node是真正运行容器Pod的数据平面主机，内置kubelet、containerd和网络插件。运维升级时应通过cordon禁止新调度并drain优雅排空，并优先选用轻量不可变容器操作系统。",
+  "speechEn": "A Kubernetes Worker Node hosts Pods using kubelet, containerd, and CNI plugins. Always cordon and PDB-aware drain nodes before maintenance.",
+  "speechJa": "ワーカーノードはkubelet・containerd・CNIでPodを実行するデータプレーンホストです。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/architecture/nodes/",
+  "verifiedDate": "2026-12-01"
+}

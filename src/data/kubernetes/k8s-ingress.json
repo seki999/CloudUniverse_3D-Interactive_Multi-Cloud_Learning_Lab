@@ -1,0 +1,145 @@
+{
+  "id": "k8s-ingress",
+  "platform": "kubernetes",
+  "nameEn": "Ingress & Gateway API",
+  "nameZh": "七层入口路由 (Ingress / Gateway API)",
+  "nameJa": "Ingress / Gateway API",
+  "category": "Networking & Services",
+  "modelType": "load-balancer",
+  "layer": 9,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "管理集群外部HTTP/HTTPS七层流量的标准API规范：传统Ingress提供基于Host域名与URL Path的单入口路由与TLS终结；新一代Gateway API进一步支持角色分离、跨命名空间路由、加权金丝雀切流与gRPC/TCP。",
+    "en": "Kubernetes L7 external traffic APIs: classic Ingress provides host/path HTTP routing and TLS termination, while modern Gateway API adds role separation, cross-namespace routes, weighted canary splits, and gRPC/TCP."
+  },
+  "workingPrinciple": {
+    "zh": "Ingress/Gateway本身只是声明式YAML规则，必须由集群内安装的Ingress/Gateway Controller(如AWS Load Balancer Controller、NGINX、Envoy Gateway、Cilium或GKE Gateway)实时监听翻译为底层的云ALB或Envoy代理配置，一个公网LB即可托管几十个微服务大幅省费。",
+    "en": "Declarative Ingress/HTTPRoute specs are reconciled by Controllers (AWS LB Controller, NGINX, Envoy Gateway, Cilium, GKE Gateway) into cloud ALBs or Envoy proxies, sharing one external LB across dozens of Services."
+  },
+  "internalStructure": {
+    "zh": "IngressClass / GatewayClass、Gateway(基础设施团队管理监听器与TLS)、HTTPRoute/GRPCRoute(应用团队管理路径与权重)、TLS Secret/cert-manager与WAF注解。",
+    "en": "IngressClass/GatewayClass, Gateway listeners, HTTPRoute/GRPCRoute rules, cert-manager TLS Secrets, and WAF policies."
+  },
+  "keyFeatures": {
+    "zh": [
+      "几十个微服务共享单个云ALB/Envoy公网入口，大幅节省公网IP与LB月费",
+      "新一代Gateway API天然支持金丝雀流量百分比切分与Header灰度路由无需繁杂厂商注解",
+      "搭配cert-manager自动通过Let’s Encrypt或ACM签发并续期TLS证书"
+    ],
+    "en": [
+      "Consolidates dozens of Services behind one LB to save cost",
+      "Gateway API standardizes canary weights and header routing without vendor annotations",
+      "Pairs with cert-manager for hands-free TLS automation"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公网HTTPS统一路由：/api/orders -> orders-svc，/api/ai -> rag-svc",
+      "金丝雀发布按90%/10%权重向新版本HTTPRoute分流验证",
+      "配合AWS ALB/Azure AGIC/GKE Gateway直接路由至Pod IP降低延迟"
+    ],
+    "en": [
+      "Path and host routing across microservices over HTTPS",
+      "Weighted 90/10 canary rollouts via Gateway API HTTPRoute",
+      "Direct-to-Pod L7 routing via AWS ALB / GKE Gateway / AGIC"
+    ]
+  },
+  "dependencies": [
+    "k8s-service"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "azure-app-gateway",
+    "gcp-cloud-lb",
+    "oci-load-balancer"
+  ],
+  "networkProtocols": [
+    "HTTP/1.1",
+    "HTTP/2",
+    "gRPC",
+    "HTTPS TLS 1.3 (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "强制HTTP 80跳转HTTPS 443、配置TLS 1.3策略、挂载云WAF(AWS WAF/Cloud Armor)并限制Ingress注解注入攻击。",
+    "en": "Enforce HTTPS redirects, TLS 1.3, cloud WAF attachment, and restrict untrusted snippet annotations."
+  },
+  "configParameters": [
+    {
+      "name": "ingressClassName",
+      "example": "alb / nginx / cilium",
+      "descZh": "指定接管该规则的控制器类别",
+      "descEn": "Controller class reconciling this route"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Ingress Controller本身(如NGINX/Envoy)应跨多AZ部署>=2副本并配HPA与PDB；云原生ALB/GKE Gateway天然多AZ托管。",
+    "en": "Run >=2 Multi-AZ Controller replicas with PDBs or use managed cloud ALBs/Gateways."
+  },
+  "commonErrors": {
+    "zh": [
+      "只提交了Ingress YAML却忘记集群还没装Ingress Controller导致ADDRESS永远为空",
+      "pathType(Prefix vs Exact)或重写正则写错导致后端收到404 Not Found"
+    ],
+    "en": [
+      "Applying Ingress without an installed Controller leaves ADDRESS blank",
+      "Wrong pathType or missing path rewrite sends 404 to backend"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Ingress访问返回404 Not Found或503 Service Temporarily Unavailable",
+      "symptomEn": "Ingress returns 404 or 503",
+      "causeZh": "404常因Host/Path规则不匹配或IngressClass名称填错；503因对应Service的Endpoints为空(无Ready Pod)",
+      "causeEn": "404 means Host/Path/Class mismatch; 503 means backend Service has zero Ready Endpoints",
+      "fixZh": "核对kubectl describe ingress的Class/Rules/Backends，检查目标Service Endpoints并查看Ingress Controller日志",
+      "fixEn": "Inspect Ingress Class/Rules/Backends, check Service Endpoints, and tail Controller logs"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_ingress_v1\" \"lab_ing\" {\n  metadata { name = \"demo-api-ingress\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    ingress_class_name = \"nginx\"\n    rule {\n      host = \"api.demo-cloudlab.example\"\n      http {\n        path {\n          path      = \"/v1\"\n          path_type = \"Prefix\"\n          backend { service { name = \"demo-api-svc\", port { number = 80 } } }\n        }\n      }\n    }\n  }\n}",
+    "preconditionsZh": "需集群已安装对应ingress_class_name的Controller并配置TLS证书Secret。",
+    "preconditionsEn": "Requires matching Ingress Controller installed plus TLS Secret.",
+    "costNoteZh": "Ingress资源免费，仅需为底层共享的1个云LB付费。",
+    "costNoteEn": "Ingress YAML is free; pay only for the single shared cloud LB."
+  },
+  "cliExample": {
+    "code": "kubectl get ingress,httproute -A",
+    "preconditionsZh": "查看所有Ingress与Gateway API HTTPRoute的入口地址与绑定状态。",
+    "preconditionsEn": "Lists Ingresses and Gateway API HTTPRoutes.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-alb",
+    "azure": "azure-app-gateway",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Kubernetes社区推出Gateway API作为Ingress的下一代演进标准？",
+      "questionEn": "Why did the Kubernetes community introduce Gateway API to succeed Ingress?",
+      "answerZh": "Ingress标准过于简陋，导致金丝雀权重、Header匹配、超时重试全靠各家五花八门的脆弱Annotations；Gateway API将这些能力原生标准化，并清晰拆分运维(Gateway)与开发(HTTPRoute)权限。",
+      "answerEn": "Gateway API replaces fragmented vendor annotations with native canary splits, header routing, gRPC/TCP support, and clean Ops vs Dev role separation."
+    }
+  ],
+  "speechZh": "Ingress与新一代Gateway API负责把集群外部HTTPS流量按域名和路径精准路由到内部多个微服务，共享单个负载均衡器大幅降本。记住必须安装对应的Controller规则才会真正生效。",
+  "speechEn": "Ingress and modern Gateway API route external HTTPS traffic by host, path, and canary weights across internal Services behind a single shared load balancer.",
+  "speechJa": "Ingressと次世代Gateway APIはホスト・パス単位のL7ルーティングとTLS終端を統合管理します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/services-networking/ingress/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,140 @@
+{
+  "id": "azure-cosmos-db",
+  "platform": "azure",
+  "nameEn": "Azure Cosmos DB",
+  "nameZh": "全球分布式多模数据库 (Cosmos DB)",
+  "nameJa": "Azure Cosmos DB",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全球分布式、低延迟(<10ms 99分位SLA)、支持多区域多主写入(Active-Active)与5种可调一致性级别的全托管NoSQL及PostgreSQL/向量数据库。",
+    "en": "A globally distributed, multi-model database delivering SLA-backed <10ms P99 latency, turnkey multi-Region active-active writes, 5 tunable consistency levels, and native vector search."
+  },
+  "workingPrinciple": {
+    "zh": "数据按Partition Key自动水平分片至物理分区，由Request Units(RU/s)统一度量读写算力。提供Strong、Bounded Staleness、Session(默认最优平衡)、Consistent Prefix与Eventual五种一致性模型，并通过Change Feed驱动无服务器事件流水线。",
+    "en": "Auto-shards data by Partition Key with throughput governed in Request Units (RU/s), offering 5 consistency models (Strong to Eventual) and an ordered Change Feed into Azure Functions."
+  },
+  "internalStructure": {
+    "zh": "Cosmos Account、API模式(NoSQL/MongoDB/Cassandra/Gremlin/PostgreSQL)、Containers & Partition Keys、RU/s(Autoscale/Serverless)、Multi-Region Writes与DiskANN Vector Index。",
+    "en": "Account, Multi-Model APIs, Partitioned Containers, RU/s capacity, Multi-Region Writes, and DiskANN Vector Indexing."
+  },
+  "keyFeatures": {
+    "zh": [
+      "全球多Region多主写入+99.999%可用性SLA",
+      "5级精细一致性模型让架构师在延迟与强一致之间精准权衡",
+      "内置DiskANN高精度向量检索，适合AI Agent记忆与RAG知识存储"
+    ],
+    "en": [
+      "Turnkey multi-Region active-active writes with 99.999% SLA",
+      "5 tunable consistency levels balancing latency vs strict consistency",
+      "Native DiskANN vector search for RAG and AI Agent memory"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "全球化电商目录、购物车、实时游戏与IoT海量吞吐写入",
+      "AI Agent会话上下文与向量语义检索存储",
+      "通过Change Feed触发Azure Functions实时事件处理"
+    ],
+    "en": [
+      "Global e-commerce, gaming, and IoT telemetry",
+      "AI Agent memory and DiskANN vector search",
+      "Event-driven Change Feed pipelines"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-functions",
+    "azure-sql",
+    "mc-vector-db"
+  ],
+  "networkProtocols": [
+    "HTTPS REST / Direct TCP SDK",
+    "MongoDB/PostgreSQL Wire"
+  ],
+  "securityPermissions": {
+    "zh": "禁用本地Account Key改用Entra ID RBAC数据面权限；通过Private Endpoint接入VNet；支持Key Vault CMK加密。",
+    "en": "Disable local keys in favor of Entra ID RBAC, isolate via Private Endpoint, and optionally encrypt with Key Vault CMK."
+  },
+  "configParameters": [
+    {
+      "name": "consistency_level",
+      "example": "Session",
+      "descZh": "默认会话一致性(单用户读写强一致且低延迟)",
+      "descEn": "Default Session consistency balances latency and read-your-writes"
+    }
+  ],
+  "highAvailability": {
+    "zh": "启用Zone-Redundant并配置多Region复制或Multi-Region Writes达99.999% SLA。",
+    "en": "Enable Zone Redundancy and multi-Region writes for 99.999% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "低基数Partition Key导致单个20GB逻辑分区写满或热分区报429 TooManyRequests",
+      "未采用Hierarchical Partition Keys导致跨分区Fan-out查询消耗海量RU"
+    ],
+    "en": [
+      "Poor Partition Key triggers 429 hot-partition throttling or 20 GB limit",
+      "Cross-partition queries consume excessive RU/s"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Cosmos DB频繁返回HTTP 429 Request rate is large",
+      "symptomEn": "Frequent HTTP 429 throttling from Cosmos DB",
+      "causeZh": "预置RU/s不足或Partition Key不均匀导致单个物理分区过载",
+      "causeEn": "Insufficient RU/s or skewed hot Partition Key saturating one physical partition",
+      "fixZh": "检查Normalized RU Consumption指标识别热分区，启用Autoscale RU/s并采用高基数或层次化Partition Key",
+      "fixEn": "Inspect Normalized RU Consumption per partition, enable Autoscale, and redesign with high-cardinality or hierarchical Partition Keys"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_cosmosdb_account\" \"lab_cosmos\" {\n  name                = \"demo-cloudlab-cosmos-001\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  offer_type          = \"Standard\"\n  kind                = \"GlobalDocumentDB\"\n  capabilities { name = \"EnableServerless\" }\n  consistency_policy { consistency_level = \"Session\" }\n  geo_location { location = azurerm_resource_group.lab_rg.location, failover_priority = 0 }\n}",
+    "preconditionsZh": "Account名称需全球唯一；实验首选EnableServerless按量付费零底价。",
+    "preconditionsEn": "Globally unique name; EnableServerless avoids minimum hourly RU charges in labs.",
+    "costNoteZh": "Serverless约$0.25/百万RU加存储费；永久免费层每订阅含1,000 RU/s+25GB。",
+    "costNoteEn": "Serverless ~$0.25/million RUs; Free Tier grants 1,000 RU/s + 25 GB."
+  },
+  "cliExample": {
+    "code": "az cosmosdb list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-dynamodb",
+    "gcp": "gcp-spanner",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Cosmos DB的Session一致性被称为绝大多数Web应用的最佳默认选择？",
+      "questionEn": "Why is Session consistency the ideal default for most Cosmos DB apps?",
+      "answerZh": "它在提供单用户“读己之所写(Read Your Own Writes)”直观体验的同时，免去了Strong一致性的跨区域同步写RTT惩罚，吞吐高且成本减半。",
+      "answerEn": "It guarantees read-your-own-writes per user session without the cross-Region write latency and double-RU cost of Strong consistency."
+    }
+  ],
+  "speechZh": "Azure Cosmos DB是全球分布式多模型数据库，提供十毫秒以内的SLA保障、一键跨区多主写入、五种可调一致性级别以及原生向量索引能力。",
+  "speechEn": "Azure Cosmos DB is a globally distributed multi-model database offering sub-10ms SLA latency, multi-Region active-active writes, 5 consistency models, and native vector search.",
+  "speechJa": "Azure Cosmos DBは5段階の一貫性モデルとグローバルマルチマスター書き込みを提供するNoSQL基盤です。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/cosmos-db/introduction",
+  "verifiedDate": "2026-12-01"
+}

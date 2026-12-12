@@ -1,0 +1,140 @@
+{
+  "id": "k8s-etcd",
+  "platform": "kubernetes",
+  "nameEn": "etcd Distributed KV Store",
+  "nameZh": "分布式键值存储 (etcd)",
+  "nameJa": "etcd",
+  "category": "Cluster & Control Plane",
+  "modelType": "database",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "基于Raft强一致性共识算法的分布式Key-Value数据库，是Kubernetes集群全部状态、配置、Secrets与拓扑信息的唯一可信数据源(Single Source of Truth)。",
+    "en": "A strongly consistent Raft-based distributed key-value store serving as the single source of truth for all Kubernetes cluster state, configurations, and Secrets."
+  },
+  "workingPrinciple": {
+    "zh": "采用奇数节点(3或5节点)组成Raft集群，选出Leader处理所有写入并通过多数派仲裁(Quorum = N/2 + 1)同步日志到高速SSD(极度敏感于fsync磁盘延迟)，同时通过MVCC多版本并发控制支撑API Server的高效Watch机制。",
+    "en": "Runs an odd-sized Raft cluster (3 or 5 nodes) requiring Quorum (N/2 + 1) synchronous SSD writes (fsync-latency sensitive) and powering API Server Watch streams via MVCC revisions."
+  },
+  "internalStructure": {
+    "zh": "Raft Leader & Followers、WAL预写日志、BoltDB本地B+树文件、MVCC Revision索引、Peer/Client mTLS双向证书与定期Snapshot备份。",
+    "en": "Raft Leader/Followers, WAL, BoltDB storage, MVCC revisions, mTLS client/peer certs, and automated Snapshots."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Raft强一致性算法确保控制面绝不出现脑裂脏读",
+      "MVCC历史版本机制让所有Controller低开销增量Watch事件而非高频全量轮询",
+      "支持KMS v2信封加密静态保护etcd中的Kubernetes Secrets"
+    ],
+    "en": [
+      "Raft consensus guarantees strict linearizable control-plane state",
+      "MVCC powers efficient incremental Watch streams for controllers",
+      "KMS v2 envelope encryption secures Secrets stored at rest"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "持久化全部Deployment、Pod、Service、ConfigMap、Secret与RBAC对象",
+      "自建K8s集群灾备的核心对象(定时etcdctl snapshot save至异地对象存储)",
+      "托管K8s(EKS/AKS/GKE/OKE)后台由云厂商自动3-AZ运维"
+    ],
+    "en": [
+      "Storing all Kubernetes cluster objects and RBAC rules",
+      "Disaster recovery source via etcdctl snapshots in self-managed clusters",
+      "Managed behind the scenes in EKS, AKS, GKE, and OKE"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "k8s-apiserver",
+    "k8s-secret",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "gRPC over mTLS (Client TCP/2379, Peer TCP/2380)"
+  ],
+  "securityPermissions": {
+    "zh": "绝不将2379/2380暴露于不可信网络；强制Client与Peer双向mTLS认证，并在API Server配置EncryptionConfiguration(KMS v2)加密Secret落盘。",
+    "en": "Lock ports 2379/2380 strictly to control-plane peers with mTLS and enable KMS v2 EncryptionConfiguration for Secrets."
+  },
+  "configParameters": [
+    {
+      "name": "quota-backend-bytes",
+      "example": "8589934592",
+      "descZh": "etcd最大数据库体积上限(建议8GB，默认仅2GB)",
+      "descEn": "Max BoltDB backend size (default 2 GB, max recommended 8 GB)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "3节点容忍1台宕机，5节点容忍2台宕机；绝不部署偶数节点(4节点容错率同3节点但写延迟更高)。",
+    "en": "3 nodes tolerate 1 failure, 5 nodes tolerate 2; never run even sizes."
+  },
+  "commonErrors": {
+    "zh": [
+      "磁盘fsync延迟>10ms导致Raft心跳超时频繁选主触发集群雪崩",
+      "未做自动Compaction与Defrag导致etcd触及2GB默认上限进入只读NOSPACE状态"
+    ],
+    "en": [
+      "Slow disk fsync (>10ms) causes Raft leader election storms",
+      "Exceeding default 2 GB quota triggers etcdserver: mvcc: database space exceeded"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "所有kubectl写操作报错etcdserver: mvcc: database space exceeded",
+      "symptomEn": "Cluster writes fail with etcdserver: mvcc: database space exceeded",
+      "causeZh": "大量历史MVCC版本或超大ConfigMap/CRD占满etcd默认2GB配额，触发NOSPACE告警只读锁定",
+      "causeEn": "Uncompacted MVCC revisions filled BoltDB quota, raising NOSPACE read-only alarm",
+      "fixZh": "依次执行etcdctl compact <rev> -> etcdctl defrag -> etcdctl alarm disarm恢复写入，并调大配额与自动压缩",
+      "fixEn": "Run etcdctl compact, etcdctl defrag, and etcdctl alarm disarm, then enable auto-compaction"
+    }
+  ],
+  "terraformExample": {
+    "code": "# In managed K8s (EKS example), enable KMS envelope encryption for etcd Secrets:\nresource \"aws_eks_cluster\" \"lab_etcd_kms_example\" {\n  name     = \"demo-encrypted-etcd-eks\"\n  role_arn = aws_iam_role.lab_eks_cluster.arn\n  vpc_config { subnet_ids = [aws_subnet.lab_private_a.id, aws_subnet.lab_private_b.id] }\n  encryption_config {\n    provider { key_arn = aws_kms_key.lab_cmk.arn }\n    resources = [\"secrets\"]\n  }\n}",
+    "preconditionsZh": "托管集群(EKS/GKE/OKE)由云厂商管理etcd硬件，用户负责开启Secrets KMS静态加密。",
+    "preconditionsEn": "Managed K8s hosts etcd; configure KMS Secrets encryption at rest.",
+    "costNoteZh": "开启Secrets KMS加密仅增加极少量KMS API费用。",
+    "costNoteEn": "Minimal KMS API charges for Secrets envelope encryption."
+  },
+  "cliExample": {
+    "code": "ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 endpoint status --write-out=table",
+    "preconditionsZh": "仅适用于自建控制平面节点(托管K8s不直接暴露etcd)。",
+    "preconditionsEn": "Applicable to self-managed control-plane nodes only.",
+    "costNoteZh": "开源免费。",
+    "costNoteEn": "Open-source (free)."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Kubernetes etcd集群节点数必须是奇数(3或5)而不是4或6？",
+      "questionEn": "Why must etcd clusters use an odd number of nodes (3 or 5) instead of 4?",
+      "answerZh": "Raft仲裁要求严格超过半数(N/2+1)：3节点与4节点都最多只容忍1台宕机，但4节点网络复制开销更大且更容易网络分区时陷入2对2双边失仲裁僵局。",
+      "answerEn": "Both 3 and 4 nodes tolerate only 1 failure, yet 4 nodes add write overhead and can split 2-vs-2 without quorum during network partitions."
+    }
+  ],
+  "speechZh": "etcd是Kubernetes集群的唯一状态数据库，依托Raft共识算法保证控制面强一致。它对磁盘写入延迟极其敏感，集群节点必须采用奇数配置，并且务必对Secret开启KMS静态加密。",
+  "speechEn": "etcd is the Raft-backed single source of truth for Kubernetes state, sensitive to SSD fsync latency and requiring odd node counts plus KMS encryption for Secrets.",
+  "speechJa": "etcdはRaft合意アルゴリズムでクラスター全状態を保持する分散KVSです。",
+  "officialDocsUrl": "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,162 @@
+{
+  "id": "aws-direct-connect",
+  "platform": "aws",
+  "nameEn": "AWS Direct Connect (DX)",
+  "nameZh": "物理专线 (AWS Direct Connect)",
+  "nameJa": "AWS Direct Connect",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "carrier",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "绕开公共互联网，通过专用物理光纤(Dedicated 1G/10G/100G/400G或Partner Hosted)将本地数据中心或对端云运营商直接接入AWS Direct Connect Location的企业级专线服务。",
+    "en": "A dedicated private fiber network connection bypassing the public Internet to link on-premises data centers or carrier interconnects directly to AWS Direct Connect Locations."
+  },
+  "workingPrinciple": {
+    "zh": "物理层通过单模光纤交叉连接(LOA-CFA)接入AWS边缘路由器，数据链路层以IEEE 802.1Q VLAN划分多个虚拟接口(Private VIF、Public VIF、Transit VIF)，网络层在每个VIF上运行eBGP交换路由前缀。支持MACsec(L2)或叠加IPSec加密。",
+    "en": "Uses single-mode fiber cross-connects (LOA-CFA) at L1, IEEE 802.1Q VLAN tagging at L2 to carve Private/Public/Transit VIFs, and eBGP at L3 for dynamic route exchange, with optional MACsec or IPSec encryption."
+  },
+  "internalStructure": {
+    "zh": "物理光纤端口(Port)或LAG链路聚合组、802.1Q VLAN虚拟接口(VIF)、eBGP会话(MD5鉴权)、BFD快速故障检测(300ms级别)及MACsec加密。",
+    "en": "Physical optical port or LAG, 802.1Q VLAN Virtual Interfaces (VIFs), MD5-authenticated eBGP sessions, BFD fast failover, and optional MACsec."
+  },
+  "keyFeatures": {
+    "zh": [
+      "稳定低抖动延迟，完全绕开公网拥塞与BGP劫持风险",
+      "出站流量单价远低于公网互联网出站费",
+      "严格区分物理连接(L1/L2)、VIF(VLAN+BGP)与DXGW(全局L3)三层职责"
+    ],
+    "en": [
+      "Predictable low latency and jitter bypassing public Internet",
+      "Significantly lower egress rates than Internet Data Transfer Out",
+      "Clean separation of Physical Port, 802.1Q VIF, and global DXGW"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS与OCI通过运营商骨干网打通高速私有跨云通道",
+      "金融核心交易与大型数据库混合云低延迟同步",
+      "每日TB级监控、日志与数据湖向云端稳定传输"
+    ],
+    "en": [
+      "High-speed private AWS-to-OCI multi-cloud interconnect via carrier",
+      "Low-latency hybrid financial and database workloads",
+      "Consistent multi-terabyte data ingestion and cross-cloud telemetry"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-dxgw",
+    "aws-vgw",
+    "oci-fastconnect",
+    "mc-carrier-backbone",
+    "mc-vlan-8021q"
+  ],
+  "networkProtocols": [
+    "10G/100GBASE-LR Optical",
+    "IEEE 802.1Q VLAN",
+    "eBGP (TCP/179)",
+    "BFD",
+    "MACsec"
+  ],
+  "securityPermissions": {
+    "zh": "Direct Connect物理链路默认不自带端到端IP加密；高合规要求需启用10G/100G MACsec或在Private VIF上叠加IPSec VPN。",
+    "en": "Direct Connect is private fiber but not encrypted by default; enable MACsec (10G/100G) or overlay IPSec for encrypted transit."
+  },
+  "configParameters": [
+    {
+      "name": "bandwidth",
+      "example": "10Gbps",
+      "descZh": "物理端口速率(1G/10G/100G)",
+      "descEn": "Physical port speed"
+    },
+    {
+      "name": "vlan",
+      "example": "101",
+      "descZh": "VIF对应的802.1Q VLAN ID",
+      "descEn": "802.1Q VLAN tag for VIF"
+    },
+    {
+      "name": "bgp_asn",
+      "example": "65001",
+      "descZh": "对端运营商或客户BGP ASN",
+      "descEn": "Peer carrier or customer BGP ASN"
+    }
+  ],
+  "highAvailability": {
+    "zh": "AWS最大弹性模型要求在两个不同Direct Connect Location各部署双条物理连接(共4条)并开启BFD实现亚秒级切换。",
+    "en": "Maximum Resiliency uses dual connections across two distinct DX Locations with BFD enabled for sub-second failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "物理光模块Up但VLAN ID不匹配导致BGP停留在Active/Connect",
+      "Private VIF单会话超过100条路由前缀触发BGP会话重置"
+    ],
+    "en": [
+      "VLAN tag mismatch keeps BGP stuck in Idle/Connect despite L1 link up",
+      "Advertising over 100 BGP prefixes on a Private VIF resets the session"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Direct Connect VIF状态Down，监控断流且BGP无路由",
+      "symptomEn": "Direct Connect VIF Down and BGP routes withdrawn",
+      "causeZh": "物理光纤中断、802.1Q VLAN编号两端不一致、或BGP MD5密钥错误",
+      "causeEn": "Fiber cut, 802.1Q VLAN mismatch, or BGP MD5 auth key mismatch",
+      "fixZh": "依次排查L1光功率(Optical Light Level) -> L2 VLAN Tag -> L3互联/30 IP与BGP ASN/MD5配置",
+      "fixEn": "Check L1 optical power, L2 802.1Q VLAN tag match, and L3 /30 peering IP + BGP ASN/MD5 key"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_dx_private_virtual_interface\" \"lab_priv_vif\" {\n  connection_id  = \"dxcon-demo123456\" # Fictional DX connection ID\n  dx_gateway_id  = aws_dx_gateway.lab_dxgw.id\n  name           = \"demo-aws-oci-vif\"\n  vlan           = 101\n  address_family = \"ipv4\"\n  bgp_asn        = 65001\n  amazon_address = \"169.254.101.1/30\"\n  customer_address = \"169.254.101.2/30\"\n}",
+    "preconditionsZh": "需先由运营商或Equinix/Megaport交付已激活的物理/Hosted Direct Connect连接ID。",
+    "preconditionsEn": "Requires an active Dedicated or Hosted Direct Connect connection ID.",
+    "costNoteZh": "注意费用：端口费按速率与小时计费(1Gbps约$0.30/h，10Gbps约$2.25/h)另加运营商交叉连接与出站流量费。",
+    "costNoteEn": "Cost warning: billed per port-hour (1G ~$0.30/hr, 10G ~$2.25/hr) plus carrier cross-connect and egress."
+  },
+  "cliExample": {
+    "code": "aws directconnect describe-virtual-interfaces --connection-id dxcon-demo123456",
+    "preconditionsZh": "需具备directconnect:DescribeVirtualInterfaces权限。",
+    "preconditionsEn": "Requires directconnect:DescribeVirtualInterfaces permission.",
+    "costNoteZh": "只读查询无费用。",
+    "costNoteEn": "Read-only query is free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-interconnect",
+    "oci": "oci-fastconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么排查Direct Connect中断要严格按OSI L1->L2->L3分层检查？",
+      "questionEn": "Why troubleshoot Direct Connect outages strictly bottom-up across OSI L1->L2->L3?",
+      "answerZh": "先看L1光纤光功率与端口状态，再看L2 802.1Q VLAN是否一致，再看L3互联/30网段Ping与TCP 179 BGP邻居及前缀数限制，才能快速定位是物理层、运营商链路层还是路由配置故障。",
+      "answerEn": "Checking L1 optical levels, L2 VLAN tags, then L3 /30 reachability and BGP prefix limits isolates physical vs carrier vs routing faults systematically."
+    }
+  ],
+  "speechZh": "AWS Direct Connect提供绕过公网的物理光纤专线。在架构上必须清晰区分三层：底层物理端口负责光信号传输，802.1Q虚拟接口VIF负责划分逻辑VLAN并建立BGP会话，上层DXGW则实现跨区域的VPC路由汇聚。",
+  "speechEn": "AWS Direct Connect establishes dedicated private fiber bypassing the public Internet. Architecturally separate the L1 optical port, the L2/L3 802.1Q VLAN Virtual Interface running BGP, and the global DXGW.",
+  "speechJa": "AWS Direct Connectはインターネットを経由しない専用線接続であり、物理ポート、802.1Q VIF、DXGWの3層で構成されます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/directconnect/latest/UserGuide/Welcome.html",
+  "verifiedDate": "2026-12-01"
+}

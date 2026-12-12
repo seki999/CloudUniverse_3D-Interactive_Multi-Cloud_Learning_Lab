@@ -1,0 +1,141 @@
+{
+  "id": "gcp-cloud-storage",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Storage (GCS)",
+  "nameZh": "对象存储 (Cloud Storage / GCS)",
+  "nameJa": "Cloud Storage",
+  "category": "Storage",
+  "modelType": "object-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全球统一强一致性的高持久性(11个9)对象存储服务，支持Regional、Dual-Region(如东京+大阪双活同步)与Multi-Region位置类型，并提供Autoclass全自动冷热分层。",
+    "en": "Globally consistent 11-nines object storage supporting Regional, Dual-Region (e.g., Tokyo + Osaka), and Multi-Region topologies with Autoclass automatic storage tiering."
+  },
+  "workingPrinciple": {
+    "zh": "所有存储类别(Standard/Nearline/Coldline/Archive)均提供毫秒级即时读取(无需像S3 Glacier等待数小时解冻！)，且全面统一使用Uniform Bucket-Level IAM访问控制与强写后读一致性。",
+    "en": "All storage classes (Standard, Nearline, Coldline, Archive) deliver millisecond instant retrieval without glacier-style rehydration waits, governed by Uniform Bucket-Level IAM."
+  },
+  "internalStructure": {
+    "zh": "Global Bucket Name、Location Type(Region/Dual-Region/Multi-Region)、Storage Class(含Autoclass)、Uniform Bucket-Level Access、Object Versioning、Bucket Lock(WORM)与Soft Delete。",
+    "en": "Bucket, Location Type, Storage Classes + Autoclass, Uniform IAM Access, Versioning, WORM Bucket Lock, and Soft Delete."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Archive极低价归档层依然支持毫秒级即时读取无需解冻等待",
+      "Dual-Region Turbo Replication保证跨两个Region在15分钟RPO内异步同步",
+      "Autoclass自动监控访问热度在Standard/Nearline/Coldline/Archive间零人工切换"
+    ],
+    "en": [
+      "Instant millisecond access even on the lowest-cost Archive class",
+      "Dual-Region Turbo Replication targets 15-minute cross-Region RPO",
+      "Autoclass automates tier transitions with zero lifecycle guesswork"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "BigQuery与Vertex AI分布式训练的高吞吐数据湖底座",
+      "全球静态网站与Cloud CDN源站",
+      "合规不可变日志归档(Bucket Lock)与Terraform远程状态存储"
+    ],
+    "en": [
+      "High-throughput data lake for BigQuery and Vertex AI",
+      "Origin for Cloud CDN static sites",
+      "WORM compliance archives and Terraform remote state"
+    ]
+  },
+  "dependencies": [
+    "gcp-region"
+  ],
+  "relatedServices": [
+    "gcp-bigquery",
+    "gcp-vertex-ai",
+    "gcp-cloud-kms"
+  ],
+  "networkProtocols": [
+    "HTTPS JSON/XML REST API (TCP/443)",
+    "gRPC (high throughput)"
+  ],
+  "securityPermissions": {
+    "zh": "强制开启uniform_bucket_level_access=true与public_access_prevention=\"enforced\"；高敏数据启用Cloud KMS CMEK加密。",
+    "en": "Enforce uniform_bucket_level_access and public_access_prevention=\"enforced\", with CMEK for regulated data."
+  },
+  "configParameters": [
+    {
+      "name": "uniform_bucket_level_access",
+      "example": "true",
+      "descZh": "禁用老旧对象ACL统一使用IAM授权",
+      "descEn": "Disable legacy per-object ACLs in favor of IAM"
+    }
+  ],
+  "highAvailability": {
+    "zh": "关键业务选用Dual-Region(如asia-northeast1+asia-northeast2)实现跨Region容灾。",
+    "en": "Select Dual-Region (e.g., Tokyo + Osaka) for active multi-Region resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "在Nearline/Coldline/Archive上频繁删除不满30/90/365天的小文件触发高额提前删除罚金",
+      "误关闭Soft Delete或默认7天Soft Delete导致测试桶临时大文件短期多计费"
+    ],
+    "en": [
+      "Early deletion fees apply when removing Nearline/Archive objects before minimum retention",
+      "Unexpected storage charges from Soft Delete retention on transient scratch buckets"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "上传对象至Archive桶很快又覆盖/删除导致账单出现Early Deletion费用",
+      "symptomEn": "Unexpected Early Deletion charges on Archive/Coldline bucket",
+      "causeZh": "Archive存储类有365天最短计费期，提前覆盖或删除仍按365天扣费",
+      "causeEn": "Archive class carries a 365-day minimum storage duration",
+      "fixZh": "对访问频率不确定的桶开启Autoclass，对短期临时数据仅使用Standard类别",
+      "fixEn": "Enable Autoclass for mixed workloads and keep short-lived scratch files in Standard class"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_storage_bucket\" \"lab_lake\" {\n  name                        = \"demo-cloudlab-gcs-001\"\n  location                    = \"ASIA-NORTHEAST1\"\n  uniform_bucket_level_access = true\n  public_access_prevention    = \"enforced\"\n  autoclass { enabled = true }\n}",
+    "preconditionsZh": "GCS桶名全球唯一，部署前请修改示例名称。",
+    "preconditionsEn": "Bucket names are globally unique; replace the example name.",
+    "costNoteZh": "Standard约$0.023/GB·月，Archive极低至约$0.0012-$0.0025/GB·月(另收读取操作费)。",
+    "costNoteEn": "Standard ~$0.023/GB-mo; Archive ~$0.0012–$0.0025/GB-mo plus retrieval fee."
+  },
+  "cliExample": {
+    "code": "gcloud storage ls gs://demo-cloudlab-gcs-001/",
+    "preconditionsZh": "需具备roles/storage.objectViewer角色。",
+    "preconditionsEn": "Requires roles/storage.objectViewer.",
+    "costNoteZh": "极微API费。",
+    "costNoteEn": "Minimal API fee."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-s3",
+    "azure": "azure-blob-storage",
+    "oci": "oci-object-storage"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "GCS的Archive归档存储与AWS S3 Glacier Deep Archive最大的体验差异是什么？",
+      "questionEn": "How does GCS Archive differ operationally from AWS S3 Glacier Deep Archive?",
+      "answerZh": "S3 Glacier Deep Archive读取前必须先发起Restore解冻请求等待12-48小时；GCS Archive像Standard一样毫秒级即时读取(仅按读取GB收取较高Retrieval费)。",
+      "answerEn": "GCS Archive offers instant millisecond retrieval (charging a higher per-GB retrieval fee) with no 12–48 hour Glacier restore wait."
+    }
+  ],
+  "speechZh": "Google Cloud Storage是具备十一个九持久性的对象存储，其最大亮点是连最便宜的Archive归档层也支持毫秒级即时读取无需漫长解冻，且支持东京大阪双区容灾与Autoclass自动分层。",
+  "speechEn": "Google Cloud Storage delivers 11 nines durability, Regional/Dual-Region resilience, Autoclass tiering, and instant millisecond reads even on Archive storage.",
+  "speechJa": "Cloud StorageはArchiveクラスでも即座にミリ秒読み出しができ、Autoclassによる自動最適化に対応します。",
+  "officialDocsUrl": "https://cloud.google.com/storage/docs/introduction",
+  "verifiedDate": "2026-12-01"
+}

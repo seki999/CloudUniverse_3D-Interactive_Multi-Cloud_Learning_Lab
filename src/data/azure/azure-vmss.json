@@ -1,0 +1,145 @@
+{
+  "id": "azure-vmss",
+  "platform": "azure",
+  "nameEn": "Virtual Machine Scale Sets (VMSS)",
+  "nameZh": "虚拟机规模集 (VMSS)",
+  "nameJa": "仮想マシンスケールセット",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "自动跨可用区编排、弹性伸缩与自愈大规模同构或异构Azure VM集群的弹性计算服务，提供Flexible与Uniform两种编排模式，也是AKS工作节点池的底层引擎。",
+    "en": "An elastic compute orchestrator automatically scaling, zone-balancing, and self-healing fleets of Azure VMs in Flexible or Uniform modes—also powering AKS node pools."
+  },
+  "workingPrinciple": {
+    "zh": "依据Azure Monitor CPU/内存/队列深度指标或预测算法自动增减VM实例，自动注册到Load Balancer或Application Gateway后端池，并通过Automatic Instance Repairs自动替换不健康节点。",
+    "en": "Scales VM counts horizontally via Azure Monitor metrics, registers instances automatically into Load Balancers/App Gateway, and replaces failed VMs via Automatic Instance Repairs."
+  },
+  "internalStructure": {
+    "zh": "Flexible Orchestration(推荐)、VM Profile模板、Autoscale Rules、Health Extension、Rolling Upgrade Policy与Zone Balancing。",
+    "en": "Flexible Orchestration, VM Profile, Autoscale Rules, Application Health Extension, and Rolling Upgrade Policy."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Flexible模式支持混合Spot与按需VM以及不同规格族",
+      "原生跨3 AZ均匀铺开并自动修复异常节点",
+      "支持Rolling Upgrade按批次无停机滚动更新镜像"
+    ],
+    "en": [
+      "Flexible mode mixes On-Demand and Spot SKUs seamlessly",
+      "Automatic 3-AZ zone balancing and instance self-healing",
+      "Zero-downtime Rolling Upgrades with health gating"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "弹性Web/API无状态计算集群",
+      "AKS托管节点池的底层自动扩缩容底座",
+      "大规模Spot批处理渲染与CI构建农场"
+    ],
+    "en": [
+      "Autoscaling stateless web and API tiers",
+      "Underlying node-pool engine for AKS",
+      "Spot-optimized batch rendering and CI runners"
+    ]
+  },
+  "dependencies": [
+    "azure-subnet",
+    "azure-monitor"
+  ],
+  "relatedServices": [
+    "azure-vm",
+    "azure-load-balancer",
+    "azure-app-gateway",
+    "azure-aks"
+  ],
+  "networkProtocols": [
+    "ARM Control Plane API (HTTPS/443)"
+  ],
+  "securityPermissions": {
+    "zh": "结合Azure Compute Gallery托管加固Golden Image，禁用密码仅用SSH密钥与Managed Identity。",
+    "en": "Bake hardened Golden Images in Azure Compute Gallery and disable password auth."
+  },
+  "configParameters": [
+    {
+      "name": "orchestration_mode",
+      "example": "Flexible",
+      "descZh": "现代推荐的Flexible编排模式",
+      "descEn": "Recommended Flexible orchestration mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "配置zones=[\"1\",\"2\",\"3\"]并开启automatic_instance_repair实现跨AZ自愈。",
+    "en": "Distribute across zones 1, 2, 3 with automatic instance repair."
+  },
+  "commonErrors": {
+    "zh": [
+      "扩容指标冷却期(Cooldown)过短导致反复扩缩震荡",
+      "未装Application Health Extension导致应用假死但VM活着未被自动修复"
+    ],
+    "en": [
+      "Short cooldown causes scaling flapping",
+      "Missing Health Extension fails to replace hung application processes"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "高负载下VMSS未触发自动扩容",
+      "symptomEn": "VMSS fails to scale out under high load",
+      "causeZh": "达到Maximum实例上限、订阅vCPU配额耗尽，或Autoscale指标名称绑定错误",
+      "causeEn": "Max instance limit or subscription vCPU quota hit, or wrong metric rule",
+      "fixZh": "检查Activity Log与Autoscale Run History定位Quota错误并调整配额与上限",
+      "fixEn": "Review Activity Log and Autoscale Run History for quota limits and adjust thresholds"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_orchestrated_virtual_machine_scale_set\" \"lab_vmss\" {\n  name                = \"demo-web-vmss\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  platform_fault_domain_count = 1\n  zones               = [\"1\", \"2\", \"3\"]\n}",
+    "preconditionsZh": "完整部署需配置source_image、network_interface与azurerm_monitor_autoscale_setting。",
+    "preconditionsEn": "Add source_image, network_interface, and autoscale setting for full fleet.",
+    "costNoteZh": "VMSS编排服务本身免费，仅按实际运行的VM与磁盘收费。",
+    "costNoteEn": "VMSS orchestration is free; pay only for running VMs and disks."
+  },
+  "cliExample": {
+    "code": "az vmss list-instances -g demo-cloudlab-rg -n demo-web-vmss -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-auto-scaling",
+    "gcp": "gcp-mig",
+    "oci": "oci-compute",
+    "kubernetes": "k8s-hpa"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure VMSS Flexible模式相比传统Uniform模式的核心优势是什么？",
+      "questionEn": "Why prefer VMSS Flexible over Uniform orchestration?",
+      "answerZh": "Flexible支持跨可用区高达1000台实例、支持标准VM API管理与混部不同机型/Spot实例，是微软当前官方推荐默认模式。",
+      "answerEn": "Flexible supports standard VM APIs, mixed VM sizes/Spot instances, and up to 1,000 zone-balanced VMs."
+    }
+  ],
+  "speechZh": "Azure虚拟机规模集VMSS能依据监控指标自动跨三可用区弹性扩缩与自愈，采用Flexible编排模式还能灵活混部按需与Spot实例大幅降本。",
+  "speechEn": "Azure Virtual Machine Scale Sets elastically scale and self-heal VM fleets across Availability Zones, supporting mixed Spot and On-Demand capacities in Flexible mode.",
+  "speechJa": "Azure VMSSはメトリクスに応じて複数AZ間で仮想マシンを自動スケール・修復します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-machine-scale-sets/overview",
+  "verifiedDate": "2026-12-01"
+}

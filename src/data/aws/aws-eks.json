@@ -1,0 +1,157 @@
+{
+  "id": "aws-eks",
+  "platform": "aws",
+  "nameEn": "Amazon EKS",
+  "nameZh": "托管 Kubernetes (Amazon EKS)",
+  "nameJa": "Amazon EKS",
+  "category": "Containers & Orchestration",
+  "modelType": "k8s-cluster",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "AWS完全托管的CNCF认证Kubernetes控制平面服务，跨3个可用区自动运行高可用kube-apiserver与etcd，数据平面支持EC2托管节点组、Karpenter和无服务器Fargate。",
+    "en": "AWS’s managed CNCF-conformant Kubernetes service running a 3-AZ HA control plane (API Server & etcd) paired with Managed Node Groups, Karpenter, or serverless Fargate data planes."
+  },
+  "workingPrinciple": {
+    "zh": "EKS控制平面位于AWS托管VPC，通过跨账户ENI(Cluster Endpoint)连接用户VPC内的工作节点。默认AWS VPC CNI插件直接为每个Pod分配真实的VPC子网私有IP，实现与RDS、ALB的无覆盖层原生高速互通。",
+    "en": "Runs the control plane in an AWS-managed VPC bridged via cross-account ENIs to worker nodes in your VPC. The AWS VPC CNI assigns real VPC subnet IPs directly to Pods for flat, high-speed networking."
+  },
+  "internalStructure": {
+    "zh": "3-AZ托管Control Plane(API Server/etcd/Controller/Scheduler)、EKS Access Entries/OIDC(IRSA & Pod Identity)、VPC CNI插件、CoreDNS、Managed Node Group/Karpenter/Fargate。",
+    "en": "3-AZ managed Control Plane, EKS Access Entries/Pod Identity, VPC CNI, CoreDNS, and Node Groups/Karpenter/Fargate."
+  },
+  "keyFeatures": {
+    "zh": [
+      "托管控制平面跨3 AZ运行并自动补丁升级与故障替换",
+      "支持EKS Pod Identity与IRSA为单个Pod授予细粒度IAM角色",
+      "配合AWS VPC CNI实现Pod原生VPC IP路由与Security Group for Pods"
+    ],
+    "en": [
+      "3-AZ managed control plane with automated patching",
+      "Pod-level least-privilege AWS IAM via EKS Pod Identity / IRSA",
+      "Native VPC IP per Pod via AWS VPC CNI"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业大规模微服务容器编排平台",
+      "结合Karpenter按秒级精准调度GPU/Graviton Spot节点降本",
+      "跨云Kubernetes统一可移植工作负载底座"
+    ],
+    "en": [
+      "Enterprise microservice container orchestration",
+      "Cost-optimized GPU/Spot scheduling with Karpenter",
+      "Portable multi-cloud Kubernetes foundation"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-ec2",
+    "aws-alb",
+    "k8s-cluster",
+    "oci-oke"
+  ],
+  "networkProtocols": [
+    "Kubernetes API (HTTPS/443)",
+    "VPC CNI IPv4/IPv6",
+    "gRPC"
+  ],
+  "securityPermissions": {
+    "zh": "生产集群应关闭公网API Endpoint或严格白名单CIDR；使用EKS Pod Identity替代节点级宽泛IAM权限；启用Secrets KMS信封加密。",
+    "en": "Restrict cluster API endpoint to private/allowlisted CIDRs, use EKS Pod Identity instead of node-wide IAM roles, and enable KMS envelope encryption for Secrets."
+  },
+  "configParameters": [
+    {
+      "name": "cluster_version",
+      "example": "1.31",
+      "descZh": "Kubernetes控制面版本",
+      "descEn": "Kubernetes version"
+    },
+    {
+      "name": "endpoint_private_access",
+      "example": "true",
+      "descZh": "允许VPC内网私有访问API Server",
+      "descEn": "Enable private VPC access to API Server"
+    }
+  ],
+  "highAvailability": {
+    "zh": "控制平面默认3-AZ高可用；数据平面跨多AZ分布节点并配置PodDisruptionBudget(PDB)与TopologySpreadConstraints。",
+    "en": "Control plane is 3-AZ HA by default; spread worker nodes across AZs with PDBs and TopologySpreadConstraints."
+  },
+  "commonErrors": {
+    "zh": [
+      "VPC子网剩余IP不足导致新Pod卡在ContainerCreating(VPC CNI IP耗尽)",
+      "缺少IAM OIDC/Pod Identity导致Pod访问S3报AccessDenied"
+    ],
+    "en": [
+      "Subnet IP exhaustion leaves Pods stuck in ContainerCreating",
+      "Missing IRSA/Pod Identity causes AccessDenied calling AWS APIs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod长时间处于ContainerCreating，事件报Failed to assign an IP address",
+      "symptomEn": "Pods stuck in ContainerCreating with Failed to assign an IP address",
+      "causeZh": "节点ENI数量达上限或所在私有子网IP地址已耗尽",
+      "causeEn": "Node ENI limit reached or private subnet IP pool exhausted",
+      "fixZh": "启用VPC CNI Prefix Delegation(/28前缀委派)或为EKS挂载二级非路由100.64.0.0/16 CIDR",
+      "fixEn": "Enable VPC CNI Prefix Delegation or add a secondary 100.64.0.0/16 CIDR for Pods"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_eks_cluster\" \"lab_eks\" {\n  name     = \"demo-eks-cluster\"\n  role_arn = aws_iam_role.lab_eks_cluster.arn\n  version  = \"1.31\"\n  vpc_config {\n    subnet_ids              = [aws_subnet.lab_private_a.id, aws_subnet.lab_private_b.id]\n    endpoint_private_access = true\n    endpoint_public_access  = false\n  }\n}",
+    "preconditionsZh": "需先创建EKS Cluster IAM Role及带kubernetes.io标签的多AZ子网。",
+    "preconditionsEn": "Requires EKS Cluster IAM Role and tagged Multi-AZ subnets.",
+    "costNoteZh": "注意费用：每个EKS控制平面按小时收费($0.10/小时，约$73/月)，另加EC2/Fargate节点与EBS费用。",
+    "costNoteEn": "Cost warning: $0.10/hr (~$73/mo) per control plane plus worker node compute and storage."
+  },
+  "cliExample": {
+    "code": "aws eks update-kubeconfig --region ap-northeast-1 --name demo-eks-cluster",
+    "preconditionsZh": "需具备eks:DescribeCluster权限且已在EKS Access Entries授权当前IAM主体。",
+    "preconditionsEn": "Requires eks:DescribeCluster and cluster Access Entry mapping.",
+    "costNoteZh": "配置kubeconfig免费。",
+    "costNoteEn": "Updating kubeconfig is free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-cluster"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "AWS VPC CNI相比传统Flannel/Calico VXLAN有什么优缺点？",
+      "questionEn": "What are the trade-offs of AWS VPC CNI versus VXLAN overlays?",
+      "answerZh": "优点是Pod直接使用VPC原生IP无封包开销、性能接近线速且可直接对接ALB IP模式；缺点是消耗大量子网IP，需要Prefix Delegation或二级CIDR缓解。",
+      "answerEn": "Pros: zero encapsulation overhead and native ALB IP routing; Con: high VPC IP consumption mitigated by Prefix Delegation or secondary CIDRs."
+    }
+  ],
+  "speechZh": "Amazon EKS是AWS托管的Kubernetes服务，控制平面自动跨三个可用区高可用运行。它的VPC CNI网络插件直接为每个Pod分配真实的VPC私有IP，带来接近原生网络的高性能。",
+  "speechEn": "Amazon EKS runs a managed 3-AZ Kubernetes control plane. Its AWS VPC CNI assigns native VPC private IPs directly to Pods for flat, high-throughput cloud networking.",
+  "speechJa": "Amazon EKSは3つのAZにまたがるマネージドKubernetesコントロールプレーンを提供します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html",
+  "verifiedDate": "2026-12-01"
+}

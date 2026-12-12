@@ -1,0 +1,142 @@
+{
+  "id": "aws-vgw",
+  "platform": "aws",
+  "nameEn": "Virtual Private Gateway (VGW)",
+  "nameZh": "虚拟私有网关 (VGW)",
+  "nameJa": "仮想プライベートゲートウェイ",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "挂载在单个VPC边界的AWS侧VPN与专线汇聚网关，负责终结Site-to-Site IPSec VPN隧道以及对接Direct Connect Gateway(DXGW)实现私有网段BGP路由交换。",
+    "en": "The AWS-side VPN and hybrid concentrator attached to a single VPC, terminating Site-to-Site IPSec tunnels and associating with Direct Connect Gateways for BGP route exchange."
+  },
+  "workingPrinciple": {
+    "zh": "一个VPC最多挂载一个VGW。当通过DXGW对接AWS Direct Connect Private VIF时，VGW与远端BGP路由交互，并通过Route Propagation将学习到的跨云/内网前缀自动写入VPC路由表。",
+    "en": "Attached 1:1 to a VPC. When associated with a Direct Connect Gateway over a Private VIF or terminating IPSec VPNs, VGW exchanges BGP prefixes and propagates learned routes into VPC Route Tables."
+  },
+  "internalStructure": {
+    "zh": "双活托管VPN/专线终结点、Amazon侧BGP ASN、VPC 1:1挂载关系、DXGW关联接口与VPC路由传播通道。",
+    "en": "Redundant managed gateway endpoints, Amazon-side BGP ASN, 1:1 VPC attachment, DXGW association, and route propagation channel."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Site-to-Site VPN双隧道自动故障切换",
+      "通过DXGW把单一物理Direct Connect连接到全球多个VPC的VGW",
+      "支持VPC路由表自动Route Propagation减少手工维护"
+    ],
+    "en": [
+      "Dual-tunnel IPSec VPN high availability",
+      "Connects to Direct Connect Gateway for global private VPC reachability",
+      "Automatic BGP route propagation into VPC route tables"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC → VGW → DXGW → Direct Connect → OCI FastConnect跨云架构",
+      "中小企业单VPC对接本地数据中心IPSec VPN",
+      "Direct Connect主链路搭配VGW VPN备份链路"
+    ],
+    "en": [
+      "AWS VPC -> VGW -> DXGW -> Direct Connect -> OCI cross-cloud topology",
+      "Single-VPC IPSec VPN to on-premises data center",
+      "IPSec VPN failover backup for Direct Connect"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-dxgw",
+    "aws-direct-connect",
+    "aws-site-to-site-vpn",
+    "aws-route-table"
+  ],
+  "networkProtocols": [
+    "eBGP (TCP/179)",
+    "IPSec ESP / IKEv2"
+  ],
+  "securityPermissions": {
+    "zh": "仅向VPC路由表传播已审核前缀，避免默认路由0.0.0.0/0意外注入导致全网断流。",
+    "en": "Filter advertised prefixes carefully to avoid accidental 0.0.0.0/0 route hijacking into your VPC."
+  },
+  "configParameters": [
+    {
+      "name": "amazon_side_asn",
+      "example": "64512",
+      "descZh": "VGW侧私有BGP ASN",
+      "descEn": "Amazon-side private BGP ASN"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由AWS在区域内自动跨两个物理端点部署双活。",
+    "en": "Managed by AWS across two redundant endpoints per Region."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记在VPC路由表开启VGW Route Propagation导致BGP虽Established但数据包发不出去",
+      "VGW ASN与对端DXGW/客户ASN冲突导致BGP无法建邻"
+    ],
+    "en": [
+      "VGW route propagation disabled in VPC RT leaves BGP prefixes unused",
+      "ASN collision prevents BGP session establishment"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Direct Connect BGP已UP，但AWS EC2发往OCI的流量不通",
+      "symptomEn": "Direct Connect BGP is UP, yet AWS EC2 cannot reach OCI CIDR",
+      "causeZh": "VPC子网路由表未启用VGW路由传播且无静态路由指向VGW",
+      "causeEn": "Route propagation from VGW is disabled on the subnet Route Table",
+      "fixZh": "在私有子网Route Table开启vgw-xxxx路由传播，确认OCI网段出现在路由表中",
+      "fixEn": "Enable VGW route propagation on the subnet Route Table and confirm OCI CIDR appears"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_vpn_gateway\" \"lab_vgw\" {\n  vpc_id          = aws_vpc.lab_vpc.id\n  amazon_side_asn = 64512\n  tags            = { Name = \"demo-lab-vgw\" }\n}",
+    "preconditionsZh": "需先创建目标VPC，且ASN不可与对端运营商/OCI DRG ASN冲突。",
+    "preconditionsEn": "Requires existing VPC and unique BGP ASN.",
+    "costNoteZh": "VGW资源本身免费；关联的VPN连接或Direct Connect流量会产生费用。",
+    "costNoteEn": "VGW itself is free; attached VPN connections and Direct Connect egress incur charges."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-vpn-gateway --type ipsec.1 --amazon-side-asn 64512",
+    "preconditionsZh": "创建后需通过attach-vpn-gateway绑定到目标VPC。",
+    "preconditionsEn": "Attach to VPC with attach-vpn-gateway after creation.",
+    "costNoteZh": "无单独小时费。",
+    "costNoteEn": "No standalone hourly fee."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vpn-gateway",
+    "gcp": "gcp-cloud-router",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么跨云架构中VGW常与DXGW配合使用而不是直接挂Private VIF？",
+      "questionEn": "Why pair VGW with Direct Connect Gateway instead of directly attaching a Private VIF?",
+      "answerZh": "一个Private VIF直连VGW只能通一个同Region VPC；经DXGW后一条专线可关联全球最多10个不同Region的VGW(或6个TGW)，解耦物理专线与具体VPC。",
+      "answerEn": "DXGW decouples the physical Direct Connect location from specific Regions, letting one Private VIF reach up to 10 VGWs across Regions."
+    }
+  ],
+  "speechZh": "虚拟私有网关VGW挂载在单个VPC边界，是终结IPSec VPN和承接Direct Connect Gateway的核心入口。配置跨云通信时，别忘了在子网路由表中开启VGW路由传播。",
+  "speechEn": "The Virtual Private Gateway attaches to a VPC to terminate IPSec VPNs and link with Direct Connect Gateways. Remember to enable VGW route propagation on your subnet route tables.",
+  "speechJa": "仮想プライベートゲートウェイ(VGW)はVPC境界でVPNやDirect Connect GatewayとBGP経路交換を行います。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,145 @@
+{
+  "id": "azure-vm",
+  "platform": "azure",
+  "nameEn": "Azure Virtual Machines",
+  "nameZh": "虚拟机 (Azure VM)",
+  "nameJa": "Azure 仮想マシン",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "Azure核心IaaS弹性虚拟机服务，提供通用(D/B)、计算(F)、内存(E)、存储(L)与GPU(NC/ND)系列，支持Managed Identity无密钥访问Azure服务及Confidential Computing机密计算。",
+    "en": "Azure’s core IaaS compute service offering general, compute, memory, storage, and GPU VM families with Managed Identities and Confidential Computing options."
+  },
+  "workingPrinciple": {
+    "zh": "在指定Region及Availability Zone宿主机上启动，绑定NIC与Managed Disks(OS+Data)。通过Azure Instance Metadata Service(IMDS 169.254.169.254)安全获取Entra ID短期OAuth2 Token，完全免除本地密钥文件。",
+    "en": "Boots on hosts in the chosen Availability Zone with attached NICs and Managed Disks, obtaining short-lived Entra ID OAuth2 tokens via IMDS (169.254.169.254) through Managed Identities."
+  },
+  "internalStructure": {
+    "zh": "VM Size Family、NIC(Private IP/Accelerated Networking)、Managed OS & Data Disks、System/User Assigned Managed Identity与Azure Bastion运维入口。",
+    "en": "VM Size, NIC with Accelerated Networking (SR-IOV), Managed Disks, Managed Identity, and Azure Bastion."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Accelerated Networking(SR-IOV)硬件直通大幅降低网络延迟与CPU开销",
+      "System/User-Assigned Managed Identity原生无缝集成Key Vault与Storage",
+      "支持Spot VM最高省90%与Trusted Launch安全启动防Rootkit"
+    ],
+    "en": [
+      "SR-IOV Accelerated Networking cuts latency and host jitter",
+      "Managed Identities eliminate hardcoded credentials",
+      "Spot VMs (up to 90% off) and Trusted Launch vTPM security"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "传统Windows/.NET/Linux企业应用Lift-and-Shift上云",
+      "高性能GPU AI训练与推理节点",
+      "自托管数据库、中间件与混合云跳板节点"
+    ],
+    "en": [
+      "Enterprise Linux/Windows workloads and .NET systems",
+      "GPU AI training and inference",
+      "Self-managed stateful middleware"
+    ]
+  },
+  "dependencies": [
+    "azure-subnet",
+    "azure-nsg",
+    "azure-managed-disks"
+  ],
+  "relatedServices": [
+    "azure-vmss",
+    "azure-entra-id",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "HTTPS",
+    "SSH/RDP via Azure Bastion",
+    "IMDS (169.254.169.254)"
+  ],
+  "securityPermissions": {
+    "zh": "禁用公网IP改用Azure Bastion浏览运维；开启Trusted Launch与主机加密(Encryption at Host)；使用Managed Identity遵循最小RBAC。",
+    "en": "Omit public IPs in favor of Azure Bastion, enable Trusted Launch and Encryption at Host, and use least-privilege Managed Identities."
+  },
+  "configParameters": [
+    {
+      "name": "size",
+      "example": "Standard_B2s",
+      "descZh": "虚拟机规格名称",
+      "descEn": "Azure VM size SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多个Availability Zone部署多台VM并置于Load Balancer后方获得99.99% SLA。",
+    "en": "Spread VMs across Availability Zones behind a Load Balancer for 99.99% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "在操作系统内执行shutdown(Stopped)而非Deallocate导致Azure继续全额计收VM小时费",
+      "临时磁盘(/dev/sdb)存放持久化业务数据在宿主机维护重启后丢失"
+    ],
+    "en": [
+      "OS shutdown without Deallocate keeps billing VM compute hours",
+      "Storing persistent data on ephemeral Temp Disk loses data on host redeployment"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "已关机测试VM月底仍产生高额计算账单",
+      "symptomEn": "Shut-down test VM still incurs full compute charges",
+      "causeZh": "仅在Linux内部poweroff使VM停留在Stopped状态而非Stopped (deallocated)",
+      "causeEn": "Guest OS shutdown leaves hardware allocated (Stopped instead of Deallocated)",
+      "fixZh": "通过Azure Portal或az vm deallocate释放底层宿主机算力(此时仅收磁盘存储费)",
+      "fixEn": "Run az vm deallocate to release compute hardware and stop VM hourly billing"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_linux_virtual_machine\" \"lab_vm\" {\n  name                = \"demo-lab-vm-01\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  location            = azurerm_resource_group.lab_rg.location\n  size                = \"Standard_B1s\"\n  admin_username      = \"labops\"\n  network_interface_ids = [azurerm_network_interface.lab_nic.id]\n  identity { type = \"SystemAssigned\" }\n  os_disk { caching = \"ReadWrite\", storage_account_type = \"StandardSSD_LRS\" }\n}",
+    "preconditionsZh": "需先创建NIC及SSH公钥认证块(禁止生产明文密码)。",
+    "preconditionsEn": "Requires NIC and SSH public key authentication block.",
+    "costNoteZh": "按秒计费(Standard_B1s约$0.01/h)，注意Deallocate才会停止计算计费。",
+    "costNoteEn": "Per-second billing (~$0.01/hr for B1s); remember to Deallocate when idle."
+  },
+  "cliExample": {
+    "code": "az vm deallocate -g demo-cloudlab-rg -n demo-lab-vm-01",
+    "preconditionsZh": "释放计算资源停止小时计费，保留磁盘与配置。",
+    "preconditionsEn": "Releases compute allocation while retaining disks.",
+    "costNoteZh": "停止计算费(仅留磁盘费)。",
+    "costNoteEn": "Stops compute billing (disk charges remain)."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ec2",
+    "gcp": "gcp-compute-engine",
+    "oci": "oci-compute"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure VM的Stopped与Stopped (Deallocated)有何财务与网络区别？",
+      "questionEn": "What is the difference between Stopped and Stopped (Deallocated) in Azure?",
+      "answerZh": "Stopped仅操作系统关机但仍占着宿主机并继续扣费；Deallocated释放宿主机停止计算计费(动态公网IP也会释放，静态IP保留)。",
+      "answerEn": "Stopped keeps hardware reserved and billed; Deallocated releases compute hardware and stops hourly VM charges."
+    }
+  ],
+  "speechZh": "Azure虚拟机提供从通用突发到GPU机密计算的丰富规格，并通过Managed Identity免密钥访问Key Vault与存储。切记不用时务必执行Deallocate才能停止计算计费。",
+  "speechEn": "Azure Virtual Machines provide flexible IaaS compute with SR-IOV Accelerated Networking and Managed Identities. Always Deallocate idle VMs to stop compute billing.",
+  "speechJa": "Azure VMはManaged Identityや高速ネットワークを備え、停止時はDeallocateで課金を止められます。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-machines/overview",
+  "verifiedDate": "2026-12-01"
+}

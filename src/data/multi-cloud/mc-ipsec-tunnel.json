@@ -1,0 +1,144 @@
+{
+  "id": "mc-ipsec-tunnel",
+  "platform": "multi-cloud",
+  "nameEn": "Cross-Cloud IPSec IKEv2 Tunnel",
+  "nameZh": "跨云 IPSec 加密隧道",
+  "nameJa": "マルチクラウド IPSec トンネル",
+  "category": "Multi-Cloud Interconnect",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "基于标准IKEv2密钥协商与IPSec ESP封装构建的跨公有云(AWS ↔ OCI / Azure / GCP)端到端加密三层私网隧道，兼具快速开通、低成本测试及物理专线故障自动备份三重价值。",
+    "en": "Standards-based IKEv2 + IPSec ESP encrypted L3 tunneling across AWS, Azure, GCP, and OCI—enabling rapid provisioning, low-cost multi-cloud links, and automated failover backup for dedicated fiber."
+  },
+  "workingPrinciple": {
+    "zh": "阶段一(IKEv2 UDP 500/4500)完成两端身份认证(PSK或证书)与Diffie-Hellman密钥交换建立控制通道；阶段二(IPSec ESP协议50)协商AES-256-GCM安全关联(SA)对所有跨云私网IP包加密封装，同时在隧道内跑eBGP实现与专线一致的动态容灾切换。",
+    "en": "Phase 1 (IKEv2 UDP 500/4500) authenticates peers and exchanges keys via Diffie-Hellman; Phase 2 (ESP) encrypts inner private IP packets with AES-256-GCM while running eBGP inside the tunnel."
+  },
+  "internalStructure": {
+    "zh": "IKEv2 Phase 1 SA(加密/完整性/DH组)、IPSec Phase 2 Child SA(ESP + PFS前向保密)、NAT-T(UDP 4500)、MSS Clamping(防分片设1379字节)与DPD存活探测。",
+    "en": "IKEv2 Phase 1 SA, IPSec Phase 2 ESP SA with PFS, NAT-T (UDP/4500), TCP MSS Clamping (~1379 bytes), and DPD."
+  },
+  "keyFeatures": {
+    "zh": [
+      "不依赖物理运营商拉线，15分钟内用Terraform打通四大云任意两朵云",
+      "强制开启PFS(完全前向保密)与AES-256-GCM确保即便未来密钥泄露历史抓包也不可解密",
+      "支持在Direct Connect/FastConnect之上叠加IPSec满足最高金融加密合规"
+    ],
+    "en": [
+      "Provisions cross-cloud connectivity via Terraform in ~15 minutes",
+      "PFS + AES-256-GCM guarantees forward secrecy",
+      "Overlays end-to-end encryption over private fiber when required"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "作为Direct Connect + FastConnect物理专线的热备容灾通道",
+      "中小规模跨云开发、数据同步与监控汇聚低成本互联"
+    ],
+    "en": [
+      "Hot-standby encrypted backup for Direct Connect / FastConnect",
+      "Cost-effective multi-cloud connectivity for dev and telemetry"
+    ]
+  },
+  "dependencies": [
+    "aws-site-to-site-vpn",
+    "oci-drg"
+  ],
+  "relatedServices": [
+    "azure-vpn-gateway",
+    "gcp-cloud-vpn",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "IKEv2 (UDP/500, 4500)",
+    "IPSec ESP (Proto 50)",
+    "eBGP (TCP/179)"
+  ],
+  "securityPermissions": {
+    "zh": "禁用老旧IKEv1、3DES、SHA-1与DH Group 2；统一采用IKEv2 + AES256-GCM-16 + DH Group 20/21并开启DPD。",
+    "en": "Disable legacy IKEv1/SHA-1/DH2; enforce IKEv2 + AES256-GCM + DH Group 20/21 with DPD."
+  },
+  "configParameters": [
+    {
+      "name": "tcp_mss_clamping",
+      "example": "1379",
+      "descZh": "避免ESP封装后超1500引发分片丢包的TCP MSS裁剪值",
+      "descEn": "TCP MSS clamp size preventing ESP fragmentation drops"
+    }
+  ],
+  "highAvailability": {
+    "zh": "两端均配置双隧道(Active-Active或Active-Standby)配eBGP与DPD。",
+    "en": "Always run dual tunnels with eBGP and DPD enabled."
+  },
+  "commonErrors": {
+    "zh": [
+      "因IPSec ESP额外增加约60-80字节包头未设TCP MSS Clamping导致小包通、HTTPS握手卡死",
+      "两端Phase 1/2 SA生存期或DH Group不一致导致隧道每小时规律性断闪"
+    ],
+    "en": [
+      "Missing TCP MSS Clamping causes HTTPS stalls due to ESP overhead fragmentation",
+      "Mismatched Phase 2 lifetimes cause periodic hourly tunnel drops"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨云VPN隧道显示UP且能Ping通，但SSH/HTTPS连接一发大数据就卡死",
+      "symptomEn": "VPN tunnel UP and ICMP succeeds, yet HTTPS/SSH stalls on payload transfer",
+      "causeZh": "ESP封装后帧长超过1500字节公网MTU且中间路由器丢弃了ICMP分片提示包(PMTUD Blackhole)",
+      "causeEn": "ESP encapsulation exceeds 1500-byte Internet MTU with PMTUD ICMP blocked",
+      "fixZh": "在两端VPN路由器配置IP TCP Adjust-MSS 1360-1379并放行ICMP Type 3 Code 4",
+      "fixEn": "Configure TCP MSS clamping to 1360–1379 bytes and allow ICMP Fragmentation Needed"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Recommended modern IPSec crypto profile across clouds\nlocals {\n  ipsec_profile = {\n    ike_version   = \"IKEv2\"\n    encryption    = \"AES256-GCM-16\"\n    dh_group      = \"DH20\"\n    pfs           = true\n    tcp_mss_clamp = 1379\n  }\n}",
+    "preconditionsZh": "需确保跨云两端(如AWS VGW与OCI DRG IPSec)配置完全一致的暗号参数与PSK。",
+    "preconditionsEn": "Mirror exact IKEv2/ESP proposals and PSK identically on both cloud gateways.",
+    "costNoteZh": "AWS VPN约$0.05/h，OCI Site-to-Site IPSec VPN本身完全免费！",
+    "costNoteEn": "AWS VPN ~$0.05/hr; OCI Site-to-Site IPSec VPN itself is free."
+  },
+  "cliExample": {
+    "code": "oci network ip-sec-tunnel list --ipsc-id ocid1.ipsecconnection.oc1..demoplaceholder --output table",
+    "preconditionsZh": "核查OCI侧两条IPSec隧道的IKEv2 UP/DOWN状态。",
+    "preconditionsEn": "Checks OCI dual IPSec tunnel UP/DOWN status.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-site-to-site-vpn",
+    "azure": "azure-vpn-gateway",
+    "gcp": "gcp-cloud-vpn",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "跨云IPSec VPN常见“Ping通但HTTPS卡死”的底层网络原因是什么？",
+      "questionEn": "What causes \"Ping works but HTTPS hangs\" across an IPSec VPN tunnel?",
+      "answerZh": "ICMP包极小，而HTTPS证书握手帧接近1500字节；加上IPSec ESP头后超1500被中间链路丢弃且ICMP PMTUD受阻，开启TCP MSS Clamping(约1360-1379)即可立竿见影解决。",
+      "answerEn": "ESP headers push 1500-byte TLS packets over MTU; with PMTUD blocked they blackhole until TCP MSS Clamping (~1379 bytes) is enabled."
+    }
+  ],
+  "speechZh": "跨云IPSec隧道利用IKEv2协商密钥、用ESP加密每一个私有数据包，既能十几分钟打通多云，也是物理专线最可靠的备份。遇到能Ping通却打不开网页，九成是忘记配置TCP MSS裁剪。",
+  "speechEn": "Cross-cloud IPSec IKEv2 tunnels encrypt private traffic over the Internet as rapid multi-cloud links or fiber backups. Remember TCP MSS Clamping (~1379 bytes) to prevent ESP fragmentation stalls.",
+  "speechJa": "マルチクラウドIPSecはIKEv2/ESPで閉域通信を暗号化し、MSSクランプ設定でMTU断片化障害を防ぎます。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingIPsec.htm",
+  "verifiedDate": "2026-12-01"
+}

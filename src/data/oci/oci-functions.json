@@ -1,0 +1,141 @@
+{
+  "id": "oci-functions",
+  "platform": "oci",
+  "nameEn": "OCI Functions",
+  "nameZh": "无服务器函数 (OCI Functions)",
+  "nameJa": "OCI Functions",
+  "category": "Serverless Compute",
+  "modelType": "serverless",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "FaaS",
+  "definition": {
+    "zh": "基于开源Fn Project构建的OCI全托管容器化无服务器函数服务(FaaS)，天然运行在用户指定的VCN私有子网内，按实际调用与内存毫秒计费，无厂商锁定。",
+    "en": "OCI’s managed serverless FaaS platform built on the open-source Fn Project, running containerized functions directly inside your VCN subnets with pay-per-execution billing."
+  },
+  "workingPrinciple": {
+    "zh": "函数以标准OCI容器镜像存放于OCIR仓库，由API Gateway、OCI Events(如Object Storage上传)、Service Connector Hub或定时调度触发执行，通过Resource Principal安全访问Vault与Autonomous DB。",
+    "en": "Stores functions as container images in OCIR, invoked by API Gateway, OCI Events, or Service Connector Hub inside your VCN using Resource Principals for keyless IAM auth."
+  },
+  "internalStructure": {
+    "zh": "Application(绑定VCN子网与NSG)、Function(OCIR镜像+内存/超时)、Resource Principal、Provisioned Concurrency与OCI Events触发器。",
+    "en": "Application (VCN subnets/NSG), Function (OCIR image), Resource Principal, Provisioned Concurrency, and Events Triggers."
+  },
+  "keyFeatures": {
+    "zh": [
+      "基于开源Fn Project避免封闭厂商锁定，本地与云端一致开发",
+      "原生运行在VCN私有子网内直连内部数据库与FastConnect对端AWS服务",
+      "支持Provisioned Concurrency预热实例消除关键API冷启动"
+    ],
+    "en": [
+      "Built on open-source Fn Project for portability",
+      "Runs natively inside VCN private subnets",
+      "Provisioned Concurrency removes cold-start latency"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "OCI API Gateway后端无服务器微服务与跨云自动化巡检脚本",
+      "Object Storage上传事件与Cloud Guard安全告警自动修复",
+      "Service Connector Hub日志清洗后转发至外部SIEM或AWS"
+    ],
+    "en": [
+      "Serverless API Gateway backends and cross-cloud ops automation",
+      "Automated remediation for Cloud Guard and Object Storage events",
+      "Log/metric transformation pipelines via Service Connector Hub"
+    ]
+  },
+  "dependencies": [
+    "oci-subnet",
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-api-gateway",
+    "oci-object-storage",
+    "aws-lambda"
+  ],
+  "networkProtocols": [
+    "HTTPS Invoke API (TCP/443)",
+    "Fn HTTP"
+  ],
+  "securityPermissions": {
+    "zh": "使用Dynamic Group(resource.type=\"fnfunc\")配置Resource Principal授权；私有子网务必配置Service Gateway以便拉取OCIR镜像。",
+    "en": "Authorize via Resource Principal Dynamic Groups and ensure VCN Service Gateway exists to pull OCIR images privately."
+  },
+  "configParameters": [
+    {
+      "name": "memory_in_mbs",
+      "example": "256",
+      "descZh": "函数内存规格(128-2048 MB)",
+      "descEn": "Memory allocation in MB"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多个可用域/容错域自动调度托管。",
+    "en": "Automatically scheduled across ADs/FDs."
+  },
+  "commonErrors": {
+    "zh": [
+      "函数所在私有子网缺少Service Gateway导致无法从OCIR拉取镜像报502",
+      "冷启动时间较长未配Provisioned Concurrency导致API Gateway超时"
+    ],
+    "en": [
+      "Missing Service Gateway in private subnet prevents OCIR image pull",
+      "Cold starts exceed API Gateway timeout without Provisioned Concurrency"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "调用OCI Function报错502 Function failed to pull image或超时",
+      "symptomEn": "OCI Function fails with 502 image pull error",
+      "causeZh": "缺少允许FaaS服务读取OCIR的IAM Policy，或私有子网缺少Service Gateway",
+      "causeEn": "Missing IAM policy for FaaS to read OCIR or missing VCN Service Gateway",
+      "fixZh": "授予FaaS服务读取目标OCIR仓库权限并核实子网已路由All Services至Service Gateway",
+      "fixEn": "Grant FaaS service OCIR read policy and confirm Service Gateway route on subnet"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_functions_application\" \"lab_fn_app\" {\n  compartment_id = var.compartment_ocid\n  display_name   = \"demo-oci-fn-app\"\n  subnet_ids     = [oci_core_subnet.lab_oke_priv.id]\n}",
+    "preconditionsZh": "需先创建VCN私有子网并在OCIR推送函数镜像。",
+    "preconditionsEn": "Requires VCN subnet and function container image in OCIR.",
+    "costNoteZh": "每月永久免费包含200万次调用与40万GB-秒。",
+    "costNoteEn": "Always Free includes 2M invocations and 400,000 GB-s/month."
+  },
+  "cliExample": {
+    "code": "oci fn application list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-lambda",
+    "azure": "azure-functions",
+    "gcp": "gcp-cloud-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI Functions相比AWS Lambda在网络集成上有什么天然特点？",
+      "questionEn": "How does OCI Functions networking differ from AWS Lambda?",
+      "answerZh": "OCI Functions在创建Application时就强制绑定用户VCN子网，因此默认直接具备私网访问Autonomous DB与经FastConnect访问AWS的能力，但需确保子网配好Service Gateway。",
+      "answerEn": "OCI Functions always run inside user VCN subnets by design, granting native private access to VCN/FastConnect resources once Service Gateway is configured."
+    }
+  ],
+  "speechZh": "OCI Functions基于开源Fn Project构建，默认直接运行在你的VCN私有子网内，天然能私网对接数据库与跨云专线，并通过Resource Principal实现无密钥安全调用。",
+  "speechEn": "OCI Functions runs open-source Fn Project containers natively inside your VCN subnets with Resource Principals and Provisioned Concurrency.",
+  "speechJa": "OCI FunctionsはFn ProjectベースでVCNサブネット内から安全に実行できるFaaSです。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Functions/Concepts/functionsoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

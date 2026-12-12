@@ -1,0 +1,143 @@
+{
+  "id": "aws-global-accelerator",
+  "platform": "aws",
+  "nameEn": "AWS Global Accelerator",
+  "nameZh": "全球网络加速器 (Global Accelerator)",
+  "nameJa": "AWS Global Accelerator",
+  "category": "Networking & Edge",
+  "modelType": "load-balancer",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "提供两个全球静态Anycast IPv4地址，将用户TCP/UDP流量从最近AWS边缘站点直接引入AWS私有骨干网，实现超低延迟全球路由与秒级跨Region无DNS缓存故障切换。",
+    "en": "Provides two static global Anycast IP addresses that onboard client TCP/UDP traffic onto AWS’s private backbone at the nearest edge location with instant DNS-free regional failover."
+  },
+  "workingPrinciple": {
+    "zh": "客户端连接固定Anycast IP，BGP自动将其引入最近Edge PoP并执行TCP终结优化，经AWS无拥塞骨干网转发至最优健康Region的ALB/NLB/EC2；单Region故障时流量在30秒内无缝切换，完全不受客户端DNS TTL缓存拖累。",
+    "en": "Anycast BGP routes clients to the nearest AWS Edge PoP for immediate TCP termination, traversing AWS private fiber to healthy regional ALB/NLB/EC2 endpoints with sub-30s failover immune to client DNS caching."
+  },
+  "internalStructure": {
+    "zh": "2个全球静态Anycast IP、TCP/UDP Listeners、Endpoint Groups(按Region配置Traffic Dial权重)与持续健康检查。",
+    "en": "Two static global Anycast IPs, TCP/UDP Listeners, regional Endpoint Groups with Traffic Dials, and continuous health checks."
+  },
+  "keyFeatures": {
+    "zh": [
+      "全球仅2个固定静态IP，消除跨Region切换时的客户端DNS缓存问题",
+      "支持非HTTP的TCP/UDP(游戏、IoT、VoIP、金融)全球加速",
+      "通过Traffic Dial灰度百分比平滑迁移跨Region流量"
+    ],
+    "en": [
+      "Two static global IPs eliminate stale DNS cache during failover",
+      "Accelerates non-HTTP TCP/UDP traffic globally",
+      "Smooth cross-Region migrations using Traffic Dials"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "要求RTO秒级且客户端强缓存DNS的跨Region金融与支付API",
+      "全球实时游戏UDP与VoIP媒体流加速",
+      "为多Region应用提供固定IP白名单给外部合作方防火墙"
+    ],
+    "en": [
+      "Sub-minute multi-Region failover immune to client DNS TTLs",
+      "Global UDP gaming, IoT, and VoIP acceleration",
+      "Static allowlist IPs spanning multiple AWS Regions"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-nlb",
+    "aws-route53",
+    "aws-cloudfront"
+  ],
+  "networkProtocols": [
+    "Anycast BGP",
+    "TCP",
+    "UDP"
+  ],
+  "securityPermissions": {
+    "zh": "边缘原生集成AWS Shield Standard防护DDoS，后端ALB可保持内部或仅放行Accelerator流量。",
+    "en": "Includes Shield Standard DDoS protection at the edge and preserves client IP to ALB/EC2 backends."
+  },
+  "configParameters": [
+    {
+      "name": "traffic_dial_percentage",
+      "example": "100",
+      "descZh": "发往目标Region的流量百分比(0-100)",
+      "descEn": "Traffic percentage routed to a Region endpoint group"
+    }
+  ],
+  "highAvailability": {
+    "zh": "2个Anycast IP分布于独立网络隔离区，底层全球多PoP自动容灾。",
+    "en": "Dual Anycast IPs span independent network zones for global edge resiliency."
+  },
+  "commonErrors": {
+    "zh": [
+      "混淆CloudFront(缓存HTTP内容)与Global Accelerator(加速TCP/UDP网络路径)",
+      "未留意静态流量走Global Accelerator额外数据费(DT-Premium)"
+    ],
+    "en": [
+      "Confusing CloudFront HTTP caching with Global Accelerator L4 routing",
+      "Overlooking DT-Premium transfer charges"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "故障演练时流量未切换至备用Region",
+      "symptomEn": "Traffic did not fail over to secondary Region during drill",
+      "causeZh": "备用Region Endpoint Group的Traffic Dial为0或健康检查端口配置错误",
+      "causeEn": "Secondary Traffic Dial set to 0 or misconfigured health check port",
+      "fixZh": "确认主备Endpoint Group均配置有效健康检查且备用Traffic Dial为100(主用优先权重更高)",
+      "fixEn": "Set secondary Traffic Dial to 100 with proper health checks and lower weight/priority"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_globalaccelerator_accelerator\" \"lab_ga\" {\n  name            = \"demo-global-accel\"\n  ip_address_type = \"IPV4\"\n  enabled         = true\n}",
+    "preconditionsZh": "需配置Listener与Endpoint Group指向各Region ALB/NLB。",
+    "preconditionsEn": "Follow up with Listener and regional Endpoint Groups.",
+    "costNoteZh": "固定小时费约$0.025/小时(约$18/月)另加按边缘与区域方向计收的DT-Premium费。",
+    "costNoteEn": "Fixed $0.025/hr (~$18/mo) plus regional DT-Premium data transfer fees."
+  },
+  "cliExample": {
+    "code": "aws globalaccelerator list-accelerators --region us-west-2",
+    "preconditionsZh": "Global Accelerator控制面API固定在us-west-2调用。",
+    "preconditionsEn": "Control-plane API calls must target us-west-2.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-front-door",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Route 53故障转移和Global Accelerator故障转移的核心差异是什么？",
+      "questionEn": "How does Global Accelerator failover differ from Route 53 DNS failover?",
+      "answerZh": "Route 53依赖客户端尊重DNS TTL刷新记录，部分老旧客户端无视TTL；Global Accelerator保持IP不变而在边缘BGP层秒级切流。",
+      "answerEn": "Route 53 relies on clients honoring DNS TTLs, whereas Global Accelerator keeps static Anycast IPs and shifts traffic instantly at AWS edges."
+    }
+  ],
+  "speechZh": "AWS Global Accelerator提供两个全球静态Anycast IP，让TCP和UDP流量就近接入AWS私有骨干网，并在跨区域故障时绕过客户端DNS缓存实现秒级无感切换。",
+  "speechEn": "AWS Global Accelerator assigns two static global Anycast IPs to route TCP and UDP over AWS private backbone with instant failover unaffected by client DNS caches.",
+  "speechJa": "AWS Global Acceleratorは2つの固定Anycast IPでTCP/UDPをAWSバックボーン経由で最適ルーティングします。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/global-accelerator/",
+  "verifiedDate": "2026-12-01"
+}

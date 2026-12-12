@@ -1,0 +1,140 @@
+{
+  "id": "gcp-cloud-router",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Router",
+  "nameZh": "云动态路由器 (Cloud Router)",
+  "nameJa": "Cloud Router",
+  "category": "Networking",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "完全托管的分布式BGP控制平面服务，为Cloud Interconnect、HA Cloud VPN与Router Appliance动态交换路由前缀，同时承担Cloud NAT的软件定义控制面。",
+    "en": "A fully managed distributed BGP control plane dynamically exchanging routes for Cloud Interconnect and HA Cloud VPN, while also serving as the control plane for Cloud NAT."
+  },
+  "workingPrinciple": {
+    "zh": "Cloud Router本身不位于数据包转发路径上(非物理单点设备)，仅负责运行BGP状态机与BFD故障检测，并将学习到的动态路由实时下发编程至Google Andromeda虚拟网络数据平面。",
+    "en": "Operates strictly in the control plane (never a data-plane bottleneck), running eBGP and BFD sessions to program learned routes directly into the distributed Andromeda SDN fabric."
+  },
+  "internalStructure": {
+    "zh": "Regional Cloud Router实例、BGP ASN(如16550对Partner Interconnect / 64512-65534私有)、Custom Route Advertisements、MD5认证与BFD会话。",
+    "en": "Regional Cloud Router, BGP ASN, Custom Route Advertisements, MD5 auth, and BFD."
+  },
+  "keyFeatures": {
+    "zh": [
+      "纯控制平面设计，绝对不会成为数据吞吐瓶颈或单点故障",
+      "支持BFD(Bidirectional Forwarding Detection)实现亚秒级链路故障收敛",
+      "支持Custom Advertisement选择性通告Private Google Access网段给本地数据中心"
+    ],
+    "en": [
+      "Pure control-plane design with zero data-plane bottleneck",
+      "Sub-second link failure detection via BFD",
+      "Custom route advertisements expose Private Google Access to on-prem"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "与AWS Transit Gateway/VGW或OCI DRG建立HA VPN/专线动态eBGP路由",
+      "作为Cloud NAT控制平面管理私有子网出网端口分配",
+      "动态通告GKE Pod二级网段至混合云内网"
+    ],
+    "en": [
+      "eBGP peering with AWS, OCI, and on-prem over HA VPN or Interconnect",
+      "Control plane for Cloud NAT port management",
+      "Advertising GKE Pod CIDRs dynamically to hybrid networks"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc"
+  ],
+  "relatedServices": [
+    "gcp-cloud-nat",
+    "gcp-cloud-interconnect",
+    "gcp-cloud-vpn",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "eBGP (TCP/179)",
+    "BFD (UDP/3784)"
+  ],
+  "securityPermissions": {
+    "zh": "在所有BGP邻居启用MD5会话认证，并配合BGP Route Policies过滤非法或意外0.0.0.0/0路由注入。",
+    "en": "Enable BGP MD5 authentication and apply BGP Route Policies to filter unwanted prefixes."
+  },
+  "configParameters": [
+    {
+      "name": "bgp_asn",
+      "example": "64514",
+      "descZh": "GCP侧私有BGP自治系统号",
+      "descEn": "GCP-side private BGP ASN"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由Google软件定义控制平面多副本托管，内置自动重启保持路由(Graceful Restart)。",
+    "en": "Software-redundant control plane with Graceful Restart."
+  },
+  "commonErrors": {
+    "zh": [
+      "Partner Interconnect忘记将Cloud Router ASN固定设为16550导致无法建邻",
+      "忽略自定义通告导致远端学不到Private Google Access 199.36.153.8/30网段"
+    ],
+    "en": [
+      "Partner Interconnect mandates ASN 16550",
+      "Omitting custom advertisement hides Private Google Access from on-prem"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Cloud Router BGP会话状态停在ACTIVE或CONNECT",
+      "symptomEn": "BGP session stuck in ACTIVE/CONNECT on Cloud Router",
+      "causeZh": "ASN号不匹配、MD5密钥错误或两端/30互联IP配置错位",
+      "causeEn": "Mismatched ASN, MD5 key, or /30 peering IP addresses",
+      "fixZh": "通过gcloud compute routers get-status核查Peer IP、ASN和BGP日志并核对对端防火墙放行TCP 179",
+      "fixEn": "Inspect get-status for peer IP/ASN/MD5 mismatches and confirm TCP/179 is open"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_router\" \"lab_router\" {\n  name    = \"demo-tokyo-router\"\n  region  = \"asia-northeast1\"\n  network = google_compute_network.lab_vpc.id\n  bgp { asn = 64514 }\n}",
+    "preconditionsZh": "需先创建Custom VPC。",
+    "preconditionsEn": "Requires existing VPC.",
+    "costNoteZh": "Cloud Router本身完全免费！",
+    "costNoteEn": "Cloud Router itself is free."
+  },
+  "cliExample": {
+    "code": "gcloud compute routers get-status demo-tokyo-router --region=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-transit-gateway",
+    "azure": "azure-vpn-gateway",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Google Cloud Router永远不会成为数据包转发的性能瓶颈？",
+      "questionEn": "Why is Google Cloud Router never a data-plane throughput bottleneck?",
+      "answerZh": "因为Cloud Router是纯软件控制平面，只跑BGP协议计算路由并直接下发给分布式Andromeda虚拟网络宿主机，业务数据包完全不流经Cloud Router。",
+      "answerEn": "It operates purely in the control plane—exchanging BGP prefixes and programming Andromeda hosts directly while data packets bypass it."
+    }
+  ],
+  "speechZh": "Google Cloud Router是纯控制平面的BGP动态路由引擎，不会成为流量转发瓶颈。它负责为专线、HA VPN交换路由并配合BFD实现亚秒级收敛，同时也控制Cloud NAT。",
+  "speechEn": "Google Cloud Router is a pure control-plane eBGP engine that programs Andromeda SDN directly without sitting in the data path, powering Interconnect, HA VPN, and Cloud NAT.",
+  "speechJa": "Cloud Routerはデータプレーンのボトルネックにならず、BGP経路交換とCloud NAT制御を担います。",
+  "officialDocsUrl": "https://cloud.google.com/network-connectivity/docs/router/concepts/overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,144 @@
+{
+  "id": "mc-ai-agent-orchestrator",
+  "platform": "multi-cloud",
+  "nameEn": "AI Agent Tool-Calling Orchestrator",
+  "nameZh": "AI Agent 智能体编排引擎",
+  "nameJa": "AI エージェント・オーケストレーター",
+  "category": "AI & Agent Architecture",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "iam",
+    "observability",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "赋予大模型自主规划、多步推理(ReAct/Plan-and-Execute)、外部API与MCP工具调用、记忆状态持久化及人工审批护栏(Human-in-the-Loop)的生产级智能体运行框架。",
+    "en": "A production Agentic orchestration engine empowering LLMs with multi-step reasoning (ReAct), typed Tool/MCP execution, short/long-term memory persistence, Guardrails, and Human-in-the-Loop approval gates."
+  },
+  "workingPrinciple": {
+    "zh": "接收复杂任务后，Orchestrator循环执行：1.加载Session Memory(DynamoDB/Redis)与RAG知识；2.由LLM规划下一步并输出结构化Tool Call JSON(如调用云监控API查BGP状态)；3.沙箱权限引擎校验工具白名单与最小IAM角色后经Lambda/K8s执行工具；4.将工具Observation返回LLM继续推理直至达成目标或触发人工审批。",
+    "en": "Runs a bounded reasoning loop: loads session memory + RAG context -> LLM emits structured Tool/MCP calls -> policy sandbox enforces least-privilege IAM & rate caps -> executes tools -> feeds observations back until completion or human approval."
+  },
+  "internalStructure": {
+    "zh": "Orchestrator State Machine(LangGraph/Step Functions/Bedrock Agents)、Tool/MCP Registry、Short-Term & Long-Term Memory、Guardrails & Approval Gate、Token Budget Cap与OTel GenAI Tracing。",
+    "en": "Agent State Machine, Tool/MCP Registry, Memory Stores, Guardrails + Approval Gates, Step/Token Caps, and OTel GenAI Traces."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持开放MCP(Model Context Protocol)标准化对接云监控、工单、数据库与代码库工具",
+      "内置最大步数上限(max_iterations)与Token预算熔断防止Agent死循环烧钱",
+      "写操作/破坏性云变更强制触发Human-in-the-Loop人工审批确认"
+    ],
+    "en": [
+      "Standardizes enterprise tool integration via Model Context Protocol (MCP)",
+      "Enforces max_iterations and token budgets against infinite reasoning loops",
+      "Mandates Human-in-the-Loop gates for mutating production actions"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨云AIOps智能排障助手：自动拉取CloudWatch/OCI日志、查RAG Runbook并生成精准修复建议",
+      "自动化安全工单研判、成本异常归因与Terraform PR代码审查智能体"
+    ],
+    "en": [
+      "Multi-cloud AIOps troubleshooting agent querying telemetry + RAG runbooks",
+      "Automated FinOps anomaly attribution and IaC security review agents"
+    ]
+  },
+  "dependencies": [
+    "mc-rag-pipeline",
+    "aws-bedrock"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-step-functions",
+    "aws-dynamodb",
+    "mc-otel-pipeline"
+  ],
+  "networkProtocols": [
+    "HTTPS / SSE Streaming",
+    "MCP (JSON-RPC 2.0)",
+    "OTLP GenAI Telemetry"
+  ],
+  "securityPermissions": {
+    "zh": "严格遵循“Agent只拿调用者本人的最小委托权限(On-Behalf-Of)”！绝不赋予AI Agent全局Admin角色；对所有Tool输入做Schema校验并隔离执行沙箱防Prompt Injection越权删资源。",
+    "en": "Enforce On-Behalf-Of least-privilege delegation (never admin roles), strict JSON Schema validation on tool args, and sandboxed execution against prompt injection."
+  },
+  "configParameters": [
+    {
+      "name": "max_iterations",
+      "example": "8",
+      "descZh": "单次Agent推理最大工具调用步数熔断上限",
+      "descEn": "Max reasoning/tool steps per request"
+    }
+  ],
+  "highAvailability": {
+    "zh": "状态机检查点持久化于DynamoDB/PostgreSQL，支持长时任务断点续传与跨Region模型故障切换。",
+    "en": "Persist state checkpoints in DynamoDB/PostgreSQL for resumable workflows with cross-Region LLM fallback."
+  },
+  "commonErrors": {
+    "zh": [
+      "缺少max_iterations与循环检测导致工具报错后Agent无限重试烧光数千美元Token",
+      "间接Prompt Injection(如工单文本藏恶意指令)诱导宽权限Agent泄露数据或删库"
+    ],
+    "en": [
+      "Missing step caps cause infinite retry loops burning huge token spend",
+      "Indirect Prompt Injection tricks over-privileged Agents into destructive tool calls"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AI Agent在多步排查任务中陷入反复调用同一失败工具直至超时",
+      "symptomEn": "AI Agent loops endlessly calling a failing tool until timeout",
+      "causeZh": "工具返回了模糊错误未给LLM清晰可操作状态，且Orchestrator未设置max_iterations与工具级熔断",
+      "causeEn": "Vague tool error message with missing max_iterations and circuit breaker",
+      "fixZh": "返回结构化错误码与替代指引、强制设置max_iterations=8与Token上限，并记录OTel GenAI Span定位卡死步骤",
+      "fixEn": "Return structured actionable errors, enforce max_iterations + token caps, and inspect OTel GenAI trace spans"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Guardrailed AI Agent runtime limits\nlocals {\n  agent_guardrails = {\n    max_iterations         = 8\n    max_tokens_per_session = 32000\n    require_human_approval = [\"modify_route_table\", \"delete_resource\"]\n  }\n}",
+    "preconditionsZh": "破坏性运维动作必须列入require_human_approval人工审批清单。",
+    "preconditionsEn": "Always gate mutating infrastructure tools behind human approval.",
+    "costNoteZh": "成本随推理步数与上下文长度呈平方增长(每步重传历史)，需开启Prompt Caching与会话摘要压缩。",
+    "costNoteEn": "Multi-step loops grow token cost rapidly; enable Prompt Caching and memory compaction."
+  },
+  "cliExample": {
+    "code": "# Inspect OpenTelemetry GenAI spans to audit Agent tool calls & token spend\n# (Simulated observability query: span.attributes['gen_ai.system'] == 'aws.bedrock')",
+    "preconditionsZh": "遵循OpenTelemetry GenAI语义规范记录每一步Prompt、Tool耗时与Token消耗。",
+    "preconditionsEn": "Follow OTel GenAI semantic conventions to audit every tool step and token cost.",
+    "costNoteZh": "按实际LLM与工具调用计费。",
+    "costNoteEn": "Billed per LLM token and serverless tool invocation."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-bedrock",
+    "azure": "azure-api-management",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "生产环境中如何从云安全架构层面防止AI Agent因Prompt Injection误删生产数据库？",
+      "questionEn": "How do you architecturally prevent an AI Agent from deleting a production database via Prompt Injection?",
+      "answerZh": "绝不能仅靠System Prompt口头叮嘱！必须在云基础设施层实施硬护栏：1.Agent角色本身只给Read-Only只读权限；2.所有写/变更工具强制异步进入Human-in-the-Loop人工审批流；3.外层叠加Guardrails与MCP工具参数白名单校验。",
+      "answerEn": "Never rely solely on system prompts: enforce Read-Only IAM roles on the Agent, route mutating actions through mandatory Human-in-the-Loop approval, and validate tool arguments outside the LLM."
+    }
+  ],
+  "speechZh": "AI Agent智能体编排引擎让大模型能够自主规划、查询RAG知识库并经MCP协议调用云监控与运维工具。生产上线必须加装三大硬护栏：最小只读IAM权限、最大步数Token熔断以及高危变更人工审批。",
+  "speechEn": "An AI Agent Orchestrator coordinates multi-step LLM planning, RAG retrieval, and typed MCP tool execution—hardened in production with least-privilege IAM, step/token caps, and Human-in-the-Loop gates.",
+  "speechJa": "AIエージェントはRAGとツール呼び出しを自律実行するため、最小権限IAM・ステップ上限・人間承認ゲートが不可欠です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/bedrock/latest/userguide/agents.html",
+  "verifiedDate": "2026-12-01"
+}

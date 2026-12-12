@@ -1,0 +1,142 @@
+{
+  "id": "mc-vector-db",
+  "platform": "multi-cloud",
+  "nameEn": "Vector Database & HNSW Indexing",
+  "nameZh": "向量数据库与 HNSW 索引",
+  "nameJa": "ベクトルデータベース / HNSW",
+  "category": "AI & Agent Architecture",
+  "modelType": "database",
+  "layer": 11,
+  "crossCutting": [
+    "data-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "专门存储高维语义嵌入向量(Embeddings，如768-3072维浮点数组)并执行毫秒级近似最近邻(ANN)相似度检索的核心AI基础设施，主流形态包括OpenSearch/Qdrant/Milvus、Vertex Vector Search(ScaNN)、PostgreSQL pgvector及Oracle 23ai AI Vector Search。",
+    "en": "Specialized AI storage indexing high-dimensional semantic Embeddings for millisecond Approximate Nearest Neighbor (ANN) search—implemented via OpenSearch, Qdrant/Milvus, Vertex ScaNN, pgvector, or Oracle 23ai."
+  },
+  "workingPrinciple": {
+    "zh": "将文本/图像转为稠密向量后构建多层可导航小世界图(HNSW)或倒排量化索引(IVF-PQ/DiskANN)。查询时从顶层稀疏图逐层贪心跳转至底层稠密邻域，用余弦相似度(Cosine)或点积在千万级向量中毫秒级召回最相近Top-K切片，同时支持标量元数据过滤。",
+    "en": "Organizes dense embeddings into Hierarchical Navigable Small World (HNSW) or DiskANN/ScaNN graphs, traversing coarse-to-fine layers to retrieve Top-K cosine/dot-product matches alongside scalar metadata filters in milliseconds."
+  },
+  "internalStructure": {
+    "zh": "Dense Vector Index(HNSW/DiskANN/ScaNN)、Sparse/BM25 Inverted Index(混合检索)、Metadata Filter Payload(ACL/时间戳/租户ID)、Quantization(Int8/Binary内存压缩)与Multi-AZ Shards。",
+    "en": "HNSW/DiskANN Dense Index, BM25 Sparse Index, Metadata Payload, Int8/Binary Quantization, and Multi-AZ Shards."
+  },
+  "keyFeatures": {
+    "zh": [
+      "HNSW图索引实现95%+高召回率与个位数毫秒延迟的极佳平衡",
+      "支持Scalar/Binary Quantization将内存占用压缩4倍至32倍大幅压降云托管成本",
+      "融合数据库趋势(pgvector / Oracle 23ai / Cosmos DiskANN)免除跨库同步难题"
+    ],
+    "en": [
+      "HNSW achieves >95% recall at single-digit millisecond latency",
+      "Scalar/Binary Quantization cuts RAM costs by 4x–32x",
+      "Converged pgvector / Oracle 23ai / Cosmos DiskANN eliminate ETL sync"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业RAG知识切片语义召回底座",
+      "AI Agent长期记忆(Episodic/Semantic Memory)与相似故障案例检索",
+      "多模态图搜图、代码语义检索与推荐系统召回"
+    ],
+    "en": [
+      "Enterprise RAG knowledge retrieval engine",
+      "AI Agent long-term memory and past-incident matching",
+      "Semantic code search and multimodal recommendations"
+    ]
+  },
+  "dependencies": [
+    "aws-opensearch"
+  ],
+  "relatedServices": [
+    "mc-rag-pipeline",
+    "aws-bedrock",
+    "oci-autonomous-db",
+    "gcp-vertex-ai"
+  ],
+  "networkProtocols": [
+    "HTTPS REST / gRPC (TCP/443)",
+    "PostgreSQL / Oracle Wire"
+  ],
+  "securityPermissions": {
+    "zh": "按租户ID(tenant_id)强隔离索引或分区、启用静态KMS加密与私有VPC端点，防止跨租户语义向量逆向探测。",
+    "en": "Enforce strict tenant_id partition isolation, KMS encryption at rest, and private VPC endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "hnsw_m / ef_construction",
+      "example": "16 / 128",
+      "descZh": "HNSW图连接度与构图精度参数(权衡内存与召回率)",
+      "descEn": "HNSW graph connectivity and build quality parameters"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ部署分片副本并定期快照至S3/GCS对象存储，变更Embedding模型时支持蓝绿双索引平滑重建。",
+    "en": "Replicate shards across AZs with object-storage snapshots and blue/green re-indexing when upgrading embedding models."
+  },
+  "commonErrors": {
+    "zh": [
+      "线上更换新版Embedding模型却未全量重建旧向量索引导致新旧向量空间不兼容检索全乱",
+      "HNSW纯内存索引未做量化在千万级向量时内存费用爆表"
+    ],
+    "en": [
+      "Swapping embedding models without re-indexing corrupts vector space similarity",
+      "Unquantized float32 HNSW consumes massive RAM at tens of millions of vectors"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "加了租户ACL条件过滤后向量检索返回结果为空或数量远少于Top-K",
+      "symptomEn": "Filtered vector query returns 0 or far fewer than Top-K results",
+      "causeZh": "使用了落后的Post-Filtering(先召回Top-K再按ACL过滤全被滤光)而非现代Pre-Filtering/Filtered HNSW",
+      "causeEn": "Post-filtering discarded all Top-K candidates after ANN search",
+      "fixZh": "启用支持索引内预过滤(Pre-Filtering / Filtered HNSW)的引擎或扩大候选池ef_search",
+      "fixEn": "Enable native Pre-Filtering / Filtered HNSW in the vector engine and tune ef_search"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Conceptual vector index tuning parameters for RAG workloads\nlocals {\n  vector_index_spec = {\n    dimensions   = 1024\n    metric       = \"cosine\"\n    index_type   = \"HNSW\"\n    quantization = \"scalar-int8\"\n  }\n}",
+    "preconditionsZh": "更换Embedding模型维度(如768->1024)必须新建独立索引并全量重算向量。",
+    "preconditionsEn": "Changing embedding models or dimensions requires a fresh index rebuild.",
+    "costNoteZh": "内存密集型服务，启用Int8量化或DiskANN磁盘图索引可省60%-80%成本。",
+    "costNoteEn": "RAM-intensive; Int8 quantization or DiskANN cuts hosting costs by 60–80%."
+  },
+  "cliExample": {
+    "code": "# Example pgvector index creation SQL for Cloud SQL / Aurora PostgreSQL\n# CREATE INDEX ON docs USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);",
+    "preconditionsZh": "需在PostgreSQL 16+启用CREATE EXTENSION vector;",
+    "preconditionsEn": "Requires pgvector extension enabled on PostgreSQL.",
+    "costNoteZh": "运行于现有RDS/Cloud SQL无额外专有库费用。",
+    "costNoteEn": "Runs inside existing PostgreSQL with zero extra DB cost."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-opensearch",
+    "azure": "azure-cosmos-db",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么向量数据库在千万级规模下极易成为RAG系统的最大成本黑洞，有哪些主流降本优化？",
+      "questionEn": "Why do Vector DBs often dominate RAG infrastructure cost at scale, and how do you optimize them?",
+      "answerZh": "传统float32 HNSW图必须常驻内存(1000万x1536维约需60GB+纯内存再乘高可用副本)；可通过降维(Matryoshka Embeddings)、Int8/Binary量化或DiskANN(SSD+少量内存)将成本降低70%以上。",
+      "answerEn": "Float32 HNSW requires huge RAM; Matryoshka dimension reduction, Int8/Binary quantization, or SSD-backed DiskANN slashes RAM costs by >70%."
+    }
+  ],
+  "speechZh": "向量数据库借助HNSW或DiskANN图索引，能在千万级高维语义向量中毫秒级找出最相关的知识切片。生产落地务必启用索引内权限预过滤，并通过量化技术大幅压缩内存成本。",
+  "speechEn": "Vector databases index high-dimensional embeddings via HNSW or DiskANN for millisecond semantic retrieval—optimized in production with pre-filtered ACLs and Int8/Binary quantization.",
+  "speechJa": "ベクトルDBはHNSWやDiskANNでミリ秒単位の意味検索を実現し、量子化でメモリコストを大幅に削減します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/knn.html",
+  "verifiedDate": "2026-12-01"
+}

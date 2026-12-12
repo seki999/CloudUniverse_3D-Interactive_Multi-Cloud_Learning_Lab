@@ -1,0 +1,141 @@
+{
+  "id": "k8s-hpa",
+  "platform": "kubernetes",
+  "nameEn": "Horizontal Pod Autoscaler (HPA)",
+  "nameZh": "Pod 水平自动扩缩容 (HPA)",
+  "nameJa": "Horizontal Pod Autoscaler (HPA)",
+  "category": "Autoscaling",
+  "modelType": "k8s-pod",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "根据实时CPU/内存利用率(metrics-server)或自定义业务指标(QPS、队列深度、LLM Token并发 via Prometheus/KEDA)自动水平增减Deployment/StatefulSet Pod副本数的弹性控制器。",
+    "en": "An autoscaling controller dynamically scaling Deployment/StatefulSet Pod replicas based on CPU/memory utilization or custom external metrics (QPS, queue length via Prometheus/KEDA)."
+  },
+  "workingPrinciple": {
+    "zh": "默认每15秒拉取一次指标按公式`desiredReplicas = ceil[currentReplicas * (currentMetric / desiredMetric)]`计算目标副本数；支持精细behavior调优(如快速扩容应对洪峰，配合5分钟稳定窗口缓慢缩容防震荡Thrashing)。",
+    "en": "Polls metrics every 15 seconds computing `ceil[current * (currentMetric / targetMetric)]` with configurable scaleUp/scaleDown stabilization windows to react quickly to spikes without flapping."
+  },
+  "internalStructure": {
+    "zh": "autoscaling/v2 HPA对象、Metrics Server / Custom Metrics Adapter(KEDA)、minReplicas/maxReplicas、Target Utilization与ScaleUp/ScaleDown Stabilization Behavior。",
+    "en": "autoscaling/v2 HPA, Metrics/KEDA Adapters, min/max bounds, target thresholds, and scaleUp/scaleDown stabilization policies."
+  },
+  "keyFeatures": {
+    "zh": [
+      "autoscaling/v2同时支持多指标联合判断(取最大需求副本数)",
+      "可精细控制快速扩容策略与平滑缩容窗口彻底防止扩缩抖动",
+      "与Cluster Autoscaler/Karpenter形成双层联动：HPA扩Pod -> Karpenter自动扩新Node"
+    ],
+    "en": [
+      "Multi-metric autoscaling/v2 evaluation",
+      "Tunable scaleUp velocity and scaleDown stabilization prevent flapping",
+      "Pairs with Cluster Autoscaler/Karpenter for full Pod + Node elasticity"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "电商与API流量高峰自动水平扩容Pod承压，低谷缩容省钱",
+      "结合KEDA按SQS/Service Bus/PubSub消息堆积深度驱动弹性消费",
+      "AI微服务按并发请求数或GPU推理队列深度自动伸缩"
+    ],
+    "en": [
+      "Automatic Pod scaling for bursty web and API traffic",
+      "Queue-depth autoscaling via KEDA (SQS/Service Bus/PubSub)",
+      "Inference concurrency scaling for AI services"
+    ]
+  },
+  "dependencies": [
+    "k8s-deployment",
+    "k8s-controller-manager"
+  ],
+  "relatedServices": [
+    "aws-auto-scaling",
+    "azure-vmss",
+    "gcp-mig"
+  ],
+  "networkProtocols": [
+    "Kubernetes Metrics API (HTTPS/6443)"
+  ],
+  "securityPermissions": {
+    "zh": "务必设置合理maxReplicas天花板防止DDoS流量攻击触发HPA+Node Autoscaler无限扩容拉爆云账单！",
+    "en": "Always enforce sensible maxReplicas caps so DDoS spikes cannot trigger runaway autoscaling bills."
+  },
+  "configParameters": [
+    {
+      "name": "averageUtilization",
+      "example": "70",
+      "descZh": "目标平均CPU利用率阈值(%)",
+      "descEn": "Target average CPU utilization (%)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "生产minReplicas至少设为2，并搭配跨AZ打散与PDB。",
+    "en": "Keep minReplicas >= 2 with Multi-AZ spreading and PDBs."
+  },
+  "commonErrors": {
+    "zh": [
+      "Pod容器忘记配置resources.requests.cpu导致HPA显示<unknown>/70%完全失效",
+      "节点资源已满且未配Cluster Autoscaler导致HPA扩出的新Pod全卡在Pending"
+    ],
+    "en": [
+      "Missing container CPU requests leaves HPA stuck at <unknown>/70%",
+      "HPA scales out Pods into Pending when cluster nodes are full without node autoscaler"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "kubectl get hpa显示TARGETS为<unknown>/70%且永远不扩容",
+      "symptomEn": "HPA shows TARGETS <unknown>/70% and never scales",
+      "causeZh": "集群未安装metrics-server，或目标Deployment里的容器缺少resources.requests.cpu定义(HPA百分比以requests为分母)",
+      "causeEn": "metrics-server missing or container lacks resources.requests.cpu (denominator for %)",
+      "fixZh": "确认metrics-server正常运行(kubectl top pods有输出)，并为Deployment中每一个容器设置明确requests.cpu",
+      "fixEn": "Verify metrics-server via kubectl top pods and define resources.requests.cpu on every container"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_horizontal_pod_autoscaler_v2\" \"lab_hpa\" {\n  metadata { name = \"demo-api-hpa\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    scale_target_ref { api_version = \"apps/v1\", kind = \"Deployment\", name = \"demo-api\" }\n    min_replicas = 2\n    max_replicas = 10\n    metric {\n      type = \"Resource\"\n      resource { name = \"cpu\", target { type = \"Utilization\", average_utilization = 70 } }\n    }\n  }\n}",
+    "preconditionsZh": "需集群运行metrics-server且目标Deployment容器已设置requests.cpu。",
+    "preconditionsEn": "Requires metrics-server and container requests.cpu.",
+    "costNoteZh": "HPA对象免费，按弹性扩容出的实际Pod/节点算力计费。",
+    "costNoteEn": "HPA object is free; bills arise from scaled Pod/node capacity."
+  },
+  "cliExample": {
+    "code": "kubectl get hpa -n demo-cloudlab-app -w",
+    "preconditionsZh": "压测时实时观察当前指标、目标阈值与副本数动态攀升。",
+    "preconditionsEn": "Watch live metric utilization and replica scaling during load tests.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-auto-scaling",
+    "azure": "azure-vmss",
+    "gcp": "gcp-mig",
+    "oci": "oci-compute"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "HPA、VPA和Cluster Autoscaler三者在Kubernetes弹性体系中如何分工协作？",
+      "questionEn": "How do HPA, VPA, and Cluster Autoscaler divide scaling responsibilities?",
+      "answerZh": "HPA水平增减Pod副本数；VPA垂直调整单个Pod的CPU/内存requests；Cluster Autoscaler(或Karpenter)负责底层物理/云节点的增删。注意HPA和VPA不要同时基于同一CPU指标抢着调同一个Deployment！",
+      "answerEn": "HPA scales Pod count horizontally, VPA resizes Pod CPU/RAM vertically, and Cluster Autoscaler/Karpenter scales Worker Nodes. Never run HPA and VPA together on the same CPU metric."
+    }
+  ],
+  "speechZh": "HPA水平自动扩缩容每十五秒评估一次CPU或业务QPS指标，自动增减Pod副本数。若发现HPA显示unknown不生效，先查metrics-server，再查容器是不是漏写了CPU requests。",
+  "speechEn": "Horizontal Pod Autoscaler scales Pod replicas dynamically from CPU or custom metrics. If targets show <unknown>, verify metrics-server and ensure container CPU requests are defined.",
+  "speechJa": "HPAはCPUやカスタムメトリクスに基づきPod数を自動増減し、ノードオートスケーラーと連携して弾力性を実現します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/",
+  "verifiedDate": "2026-12-01"
+}

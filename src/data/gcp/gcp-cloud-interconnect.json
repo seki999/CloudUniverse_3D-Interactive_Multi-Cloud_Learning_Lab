@@ -1,0 +1,149 @@
+{
+  "id": "gcp-cloud-interconnect",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Interconnect",
+  "nameZh": "物理专线 (Cloud Interconnect)",
+  "nameJa": "Cloud Interconnect",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "carrier",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "提供绕过公网的高速低延迟物理专线接入Google全球网络的服务，涵盖Dedicated Interconnect(10G/100G直连)、Partner Interconnect(50M-50G运营商托管)与Cross-Cloud Interconnect(直连AWS/Azure/OCI)。",
+    "en": "High-speed private fiber connectivity into Google’s global network via Dedicated (10G/100G), Partner (50M–50G), and turnkey Cross-Cloud Interconnect directly to AWS, Azure, and OCI."
+  },
+  "workingPrinciple": {
+    "zh": "在物理链路上划分VLAN Attachment(802.1Q)绑定到Cloud Router建立eBGP会话。当VPC动态路由模式设为GLOBAL时，一条东京物理专线即可直接访问全球所有Region的GCP子网，无需额外部署类似DXGW的全局网关。",
+    "en": "VLAN Attachments (802.1Q) bind physical circuits to Cloud Router eBGP sessions. With Global VPC routing, one regional circuit reaches every GCP Region worldwide without an extra global gateway construct."
+  },
+  "internalStructure": {
+    "zh": "Dedicated/Partner/Cross-Cloud Physical Circuit、VLAN Attachment(802.1Q)、Cloud Router eBGP + BFD、MACsec(10G/100G)与99.99%四链路拓扑。",
+    "en": "Physical Circuit, 802.1Q VLAN Attachment, Cloud Router eBGP+BFD, MACsec encryption, and 99.99% 4-link topology."
+  },
+  "keyFeatures": {
+    "zh": [
+      "推出Cross-Cloud Interconnect官方一站式直连AWS/Azure/OCI大幅简化跨云采购",
+      "搭配Global VPC，单点专线直接连通全球所有GCP区域",
+      "支持MACsec L2线速加密与99.99%最高可用SLA拓扑"
+    ],
+    "en": [
+      "Cross-Cloud Interconnect simplifies dedicated links to AWS, Azure, and OCI",
+      "Reaches all GCP Regions globally via Global VPC routing",
+      "Supports line-rate MACsec L2 encryption and 99.99% SLA"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "GCP与AWS/OCI之间高吞吐跨云数据湖同步与AI训练语料传输",
+      "企业本地核心数据中心私有低延迟接入Google全球骨干网",
+      "配合VPC Service Controls保障高敏数据全程离线不触公网"
+    ],
+    "en": [
+      "High-throughput multi-cloud data sync between GCP, AWS, and OCI",
+      "Enterprise IDC private fiber access to GCP",
+      "Strict private-backbone compliance with VPC Service Controls"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-cloud-router"
+  ],
+  "relatedServices": [
+    "gcp-cloud-vpn",
+    "aws-direct-connect",
+    "oci-fastconnect",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "10G/100G Fiber",
+    "802.1Q VLAN",
+    "eBGP (TCP/179)",
+    "BFD",
+    "MACsec"
+  ],
+  "securityPermissions": {
+    "zh": "Dedicated 10G/100G开启MACsec链路加密，或在其上叠加HA VPN over Cloud Interconnect实现端到端IPSec加密。",
+    "en": "Enable MACsec on 10G/100G Dedicated links or overlay HA VPN over Interconnect for IPSec encryption."
+  },
+  "configParameters": [
+    {
+      "name": "type",
+      "example": "PARTNER / DEDICATED",
+      "descZh": "专线接入形态",
+      "descEn": "Partner or Dedicated attachment type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "99.9% SLA需2条不同Edge Availability Domain链路；99.99% SLA需跨2个Metro共4条链路。",
+    "en": "99.9% SLA requires 2 links in distinct Edge Availability Domains; 99.99% requires 4 links across 2 Metros."
+  },
+  "commonErrors": {
+    "zh": [
+      "VLAN Attachment最大MTU(1440/1500/8896)与VPC MTU两端不一致导致大包分片丢包",
+      "仅部署单条VLAN Attachment不满足99.9% SLA保障"
+    ],
+    "en": [
+      "MTU mismatch between VLAN Attachment and VPC drops jumbo frames",
+      "Single VLAN Attachment provides no SLA coverage"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Interconnect小包Ping通但大文件传输或TLS握手卡死",
+      "symptomEn": "Small ICMP pings succeed over Interconnect while TLS/bulk transfer stalls",
+      "causeZh": "两端MTU配置不匹配(如一端1500一端1440或8896)且中间拦截了ICMP Path MTU Discovery",
+      "causeEn": "MTU mismatch across VLAN Attachment/VPC with blocked PMTUD ICMP",
+      "fixZh": "对齐VPC、VLAN Attachment与对端路由器MTU(通常统一1440或1500)并放行ICMP Fragmentation Needed",
+      "fixEn": "Align MTU consistently across VPC, VLAN Attachment, and peer router, and permit ICMP PMTUD"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_interconnect_attachment\" \"lab_vlan\" {\n  name                     = \"demo-partner-vlan-a\"\n  edge_availability_domain = \"AVAILABILITY_DOMAIN_1\"\n  type                     = \"PARTNER\"\n  router                   = google_compute_router.lab_router.id\n  region                   = \"asia-northeast1\"\n}",
+    "preconditionsZh": "生成Pairing Key后交付合作运营商激活L2电路，Cloud Router ASN须为16550。",
+    "preconditionsEn": "Provide generated Pairing Key to Partner carrier (Cloud Router ASN 16550).",
+    "costNoteZh": "注意费用：10G Dedicated端口约$1,700/月起，Partner按VLAN Attachment带宽阶梯按小时计费。",
+    "costNoteEn": "Cost warning: 10G Dedicated ~$1,700/mo; Partner bills per attachment bandwidth-hour."
+  },
+  "cliExample": {
+    "code": "gcloud compute interconnects attachments list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-direct-connect",
+    "azure": "azure-expressroute",
+    "oci": "oci-fastconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么GCP Cloud Interconnect不需要类似AWS DXGW的单独全局网关服务？",
+      "questionEn": "Why does GCP Cloud Interconnect not need a separate global gateway like AWS DXGW?",
+      "answerZh": "因为GCP的VPC本身就是Global全球资源，开启GLOBAL动态路由模式后，区域内的Cloud Router会自动把专线学到的BGP前缀传播给全球所有Region的子网。",
+      "answerEn": "Because GCP VPC is natively Global—enabling GLOBAL dynamic routing automatically distributes Cloud Router BGP prefixes to every Region."
+    }
+  ],
+  "speechZh": "Google Cloud Interconnect提供最高百G物理专线和官方跨云直连，配合全球VPC，单点专线开启全局动态路由就能触达世界各地的GCP子网。",
+  "speechEn": "Google Cloud Interconnect delivers Dedicated, Partner, and Cross-Cloud private fiber links; combined with Global VPC routing, one circuit reaches every GCP Region worldwide.",
+  "speechJa": "Cloud Interconnectは専用線およびCross-Cloud Interconnectを提供し、グローバルVPC全体へ経路を伝播できます。",
+  "officialDocsUrl": "https://cloud.google.com/network-connectivity/docs/interconnect/concepts/overview",
+  "verifiedDate": "2026-12-01"
+}

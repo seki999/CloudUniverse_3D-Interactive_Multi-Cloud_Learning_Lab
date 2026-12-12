@@ -1,0 +1,141 @@
+{
+  "id": "gcp-iam",
+  "platform": "gcp",
+  "nameEn": "Google Cloud IAM",
+  "nameZh": "身份与访问管理 (GCP IAM)",
+  "nameJa": "Google Cloud IAM",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "沿Organization -> Folder -> Project -> Resource四级树形层次继承的统一授权平台，通过Allow Policy、Deny Policy、IAM Conditions及Workload Identity Federation实现跨云零静态密钥身份治理。",
+    "en": "A hierarchical authorization system across Organization -> Folder -> Project -> Resource combining Allow/Deny Policies, IAM Conditions, and keyless Workload Identity Federation."
+  },
+  "workingPrinciple": {
+    "zh": "核心模型为“Who(Principal) + Can Do What(Role含Permissions集合) + On Which Resource(Hierarchy)”。支持IAM Deny Policies一票否决，并强烈推崇Workload Identity Federation直接信任AWS IAM Role、Azure Entra ID或GitHub OIDC令牌，彻底消灭JSON私钥文件！",
+    "en": "Binds Principals to Predefined/Custom Roles across the resource hierarchy with explicit Deny Policy overrides and keyless Workload Identity Federation trusting AWS Roles, Azure, or GitHub OIDC."
+  },
+  "internalStructure": {
+    "zh": "Principals(User/Group/Service Account)、Roles(Predefined/Custom，严禁Basic Owner/Editor)、Allow & Deny Policies、IAM Conditions、Service Account Impersonation与IAM Recommender。",
+    "en": "Principals, Predefined/Custom Roles, Allow/Deny Policies, IAM Conditions, SA Impersonation, and IAM Recommender."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Workload Identity Federation让AWS/Azure/GitHub无需下载危险的SA JSON密钥文件即可调用GCP",
+      "IAM Recommender自动基于90天真实审计日志建议回收多余权限",
+      "支持IAM Conditions按时间过期、资源名称前缀实现临时精准授权"
+    ],
+    "en": [
+      "Workload Identity Federation eliminates risky Service Account JSON keys",
+      "IAM Recommender automatically identifies and trims unused privileges",
+      "IAM Conditions enable time-bound and resource-scoped access"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多云场景下AWS Lambda/EC2无密钥调用GCP BigQuery或Vertex AI",
+      "生产全面禁用SA静态JSON密钥创建(iam.disableServiceAccountKeyCreation)",
+      "结合Privileged Access Manager实现生产运维审批限时提权"
+    ],
+    "en": [
+      "Keyless AWS-to-GCP access to BigQuery and Vertex AI via WIF",
+      "Blocking Service Account key creation org-wide",
+      "Just-in-time privileged access with PAM"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "gcp-cloud-kms",
+    "gcp-gke",
+    "aws-iam",
+    "azure-entra-id"
+  ],
+  "networkProtocols": [
+    "OAuth 2.0 / OIDC (HTTPS/443)",
+    "STS Token Exchange"
+  ],
+  "securityPermissions": {
+    "zh": "在组织策略强制启用constraints/iam.disableServiceAccountKeyCreation杜绝静态JSON密钥泄露；弃用Basic Roles(Owner/Editor/Viewer)。",
+    "en": "Enforce constraints/iam.disableServiceAccountKeyCreation org-wide and replace Basic Roles with Predefined/Custom roles."
+  },
+  "configParameters": [
+    {
+      "name": "role",
+      "example": "roles/storage.objectViewer",
+      "descZh": "最小权限预定义角色",
+      "descEn": "Least-privilege predefined IAM role"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球高可用控制平面，策略变更通常在60秒内全球生效。",
+    "en": "Globally redundant IAM plane propagating policy updates within ~60 seconds."
+  },
+  "commonErrors": {
+    "zh": [
+      "开发将Service Account JSON密钥文件误提交到公开GitHub仓库瞬间被盗刷GPU挖矿",
+      "混淆iam_policy(覆盖全项目全部成员！)与iam_member(安全增量添加)导致锁死全项目"
+    ],
+    "en": [
+      "Committing a Service Account JSON key to Git leads to immediate hijacking",
+      "Using Terraform google_project_iam_policy overwrites all existing project members"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Terraform执行后整个GCP项目所有同事都失去访问权限",
+      "symptomEn": "All team members lost access after Terraform apply",
+      "causeZh": "误用了权威覆盖型资源google_project_iam_policy(或iam_binding)替代增量型google_project_iam_member",
+      "causeEn": "Used authoritative google_project_iam_policy instead of additive google_project_iam_member",
+      "fixZh": "立即由Organization Admin在控制台恢复角色，并将Terraform全部改用google_project_iam_member增量授权",
+      "fixEn": "Restore access via Organization Admin and refactor Terraform to non-authoritative google_project_iam_member"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_service_account\" \"lab_app_sa\" {\n  account_id   = \"demo-app-runner\"\n  display_name = \"Demo Least-Privilege App SA\"\n}\n\nresource \"google_project_iam_member\" \"lab_sa_viewer\" {\n  project = \"demo-cloudlab-project\"\n  role    = \"roles/storage.objectViewer\"\n  member  = \"serviceAccount:${google_service_account.lab_app_sa.email}\"\n}",
+    "preconditionsZh": "始终优先使用google_project_iam_member避免覆盖现有成员。",
+    "preconditionsEn": "Always prefer google_project_iam_member to avoid overwriting other bindings.",
+    "costNoteZh": "Google Cloud IAM完全免费。",
+    "costNoteEn": "Google Cloud IAM is free."
+  },
+  "cliExample": {
+    "code": "gcloud projects get-iam-policy demo-cloudlab-project --format=json",
+    "preconditionsZh": "需具备resourcemanager.projects.getIamPolicy权限。",
+    "preconditionsEn": "Requires getIamPolicy permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-iam",
+    "azure": "azure-entra-id",
+    "oci": "oci-iam",
+    "kubernetes": "k8s-rbac"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么GCP安全专家极力反对生成Service Account JSON密钥，替代方案是什么？",
+      "questionEn": "Why avoid GCP Service Account JSON keys and what replaces them?",
+      "answerZh": "JSON密钥永不过期且极易误上传Git泄露；在GCP内用Attached SA/Workload Identity，在AWS/Azure/GitHub外用Workload Identity Federation(OIDC/AWS STS换取短期令牌)，本地开发用Service Account Impersonation。",
+      "answerEn": "JSON keys are long-lived and leak easily; replace them with Attached SAs, GKE Workload Identity, Workload Identity Federation (OIDC/AWS), and local SA Impersonation."
+    }
+  ],
+  "speechZh": "Google Cloud IAM按组织、文件夹和项目树形继承权限。最关键的安全铁律是彻底禁止生成静态JSON密钥文件，跨云和CI/CD一律使用Workload Identity Federation无密钥换取短期令牌。",
+  "speechEn": "Google Cloud IAM enforces hierarchical Allow/Deny policies and eliminates risky static Service Account JSON keys through Workload Identity Federation.",
+  "speechJa": "Google Cloud IAMはWorkload Identity連携により静的JSONキーを排除したゼロトラスト権限管理を実現します。",
+  "officialDocsUrl": "https://cloud.google.com/iam/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

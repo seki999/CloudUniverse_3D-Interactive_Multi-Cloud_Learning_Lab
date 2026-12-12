@@ -1,0 +1,143 @@
+{
+  "id": "gcp-region",
+  "platform": "gcp",
+  "nameEn": "GCP Region & Zones",
+  "nameZh": "GCP 区域与可用区",
+  "nameJa": "GCP リージョン / ゾーン",
+  "category": "Global Infrastructure",
+  "modelType": "region",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "management",
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "Google Cloud全球地理区域与隔离可用区(Zone)，由Google自有全球海底光缆与软件定义骨干网(Andromeda/Jupiter)互联，多数区域提供至少3个独立故障域Zone。",
+    "en": "Google Cloud geographic Regions containing 3+ isolated Zones connected over Google’s private global subsea fiber and SDN backbone."
+  },
+  "workingPrinciple": {
+    "zh": "资源分为Zonal(Compute VM/Persistent Disk)、Regional(Subnet/Cloud NAT/Regional GKE)与Global(Global VPC/Global LB/Cloud Spanner/Cloud IAM)三级作用域。",
+    "en": "Scopes resources as Zonal (Compute Engine VMs, Disks), Regional (Subnets, Cloud NAT, Regional GKE), or Global (Global VPC, Global Cloud LB, Spanner, IAM)."
+  },
+  "internalStructure": {
+    "zh": "Organization -> Folders -> Projects资源层级、Region(如asia-northeast1东京)、3+ Zones(a/b/c)与Google全球骨干接入点(PoP)。",
+    "en": "Organization -> Folders -> Projects hierarchy, Region (e.g. asia-northeast1), 3+ Zones, and global edge PoPs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "VPC与Load Balancer原生全球作用域，极大简化多Region组网",
+      "依托Google自有全球光纤提供Premium Tier冷土豆路由最低延迟",
+      "Project天然作为强安全、计费与配额边界"
+    ],
+    "en": [
+      "Natively Global VPC and Global Load Balancing simplify multi-Region architecture",
+      "Premium Tier cold-potato routing over Google private fiber",
+      "Projects provide clean IAM, billing, and quota boundaries"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "asia-northeast1(东京)与asia-northeast2(大阪)双区容灾",
+      "多Project隔离dev/stg/prod并由Shared VPC统一托管网络",
+      "全球低延迟Anycast业务入口"
+    ],
+    "en": [
+      "Tokyo + Osaka dual-Region disaster recovery",
+      "Multi-Project isolation with Shared VPC",
+      "Global Anycast low-latency deployments"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "gcp-vpc",
+    "gcp-cloud-lb",
+    "gcp-gke"
+  ],
+  "networkProtocols": [
+    "Google Private Fiber Backbone",
+    "HTTPS GCP API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "通过Organization Policy约束constraints/gcp.resourceLocations锁定合规区域。",
+    "en": "Lock approved geographies with Organization Policy constraints/gcp.resourceLocations."
+  },
+  "configParameters": [
+    {
+      "name": "region",
+      "example": "asia-northeast1",
+      "descZh": "GCP区域代码(东京)",
+      "descEn": "GCP Region code (Tokyo)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "选用Regional GKE、Regional MIG与Multi-Region Cloud Storage/Spanner避免单Zone故障。",
+    "en": "Prefer Regional GKE, Regional MIGs, and Multi-Region Cloud Storage/Spanner."
+  },
+  "commonErrors": {
+    "zh": [
+      "误将Zonal GKE单区集群用于生产导致Zone维护时API Server短暂中断",
+      "忘记启用目标Project对应的Service API导致Terraform报API not enabled"
+    ],
+    "en": [
+      "Using Zonal GKE in production causes control-plane downtime during upgrades",
+      "Forgetting to enable service APIs causes Terraform failures"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "创建资源报Error 403: Compute Engine API has not been used in project",
+      "symptomEn": "403 API not enabled in project",
+      "causeZh": "GCP新建Project默认关闭绝大多数服务API需按需显式启用",
+      "causeEn": "GCP Projects disable service APIs by default until explicitly enabled",
+      "fixZh": "通过gcloud services enable或google_project_service启用所需API",
+      "fixEn": "Enable required APIs via gcloud services enable or google_project_service"
+    }
+  ],
+  "terraformExample": {
+    "code": "provider \"google\" {\n  project = \"demo-cloudlab-project\"\n  region  = \"asia-northeast1\"\n}",
+    "preconditionsZh": "需先创建GCP Project并关联结算账号与启用Compute API。",
+    "preconditionsEn": "Requires GCP Project with billing and Compute API enabled.",
+    "costNoteZh": "Project本身免费，按实际创建资源付费。",
+    "costNoteEn": "Projects are free; pay for provisioned resources."
+  },
+  "cliExample": {
+    "code": "gcloud compute zones list --filter=\"region:(asia-northeast1)\"",
+    "preconditionsZh": "需安装gcloud CLI并执行gcloud auth login。",
+    "preconditionsEn": "Requires gcloud CLI authentication.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-region",
+    "azure": "azure-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "GCP的Project模型与AWS Account模型有何异同？",
+      "questionEn": "How do GCP Projects compare with AWS Accounts?",
+      "answerZh": "二者均承担计费、配额与IAM隔离边界，但GCP可由单个Host Project通过Shared VPC把同一张全球VPC无缝共享给数十个业务Service Projects。",
+      "answerEn": "Both isolate IAM, billing, and quotas, while GCP Shared VPC lets one Host Project share a single Global VPC cleanly across Service Projects."
+    }
+  ],
+  "speechZh": "GCP通过组织、文件夹和项目构建清晰治理边界，最具特色的是其VPC与负载均衡原生具备全球作用域，依托谷歌自有海底光缆直连世界各地。",
+  "speechEn": "Google Cloud organizes resources into Organizations, Folders, and Projects, distinguished by natively Global VPCs and Global Load Balancing powered by Google’s private fiber.",
+  "speechJa": "GCPはグローバルVPCとプロジェクト単位の明確な分離境界を特徴とします。",
+  "officialDocsUrl": "https://cloud.google.com/about/locations",
+  "verifiedDate": "2026-12-01"
+}

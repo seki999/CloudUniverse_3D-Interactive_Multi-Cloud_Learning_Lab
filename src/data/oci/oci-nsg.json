@@ -1,0 +1,144 @@
+{
+  "id": "oci-nsg",
+  "platform": "oci",
+  "nameEn": "OCI NSG & Security List",
+  "nameZh": "网络安全组与安全列表 (NSG / Security List)",
+  "nameJa": "OCI NSG / セキュリティリスト",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "OCI VCN虚拟防火墙体系：推荐的VNIC网卡级Network Security Group(NSG，支持NSG互相引用)与传统子网级Security List，均同时支持有状态(Stateful)与无状态(Stateless)规则。",
+    "en": "OCI’s virtual firewall layer combining VNIC-level Network Security Groups (supporting NSG-to-NSG rules) and subnet-level Security Lists—both supporting stateful and stateless rules."
+  },
+  "workingPrinciple": {
+    "zh": "数据包必须匹配并集规则(Security List ∪ NSG，任一放行即通过，默认隐式拒绝一切未匹配流量)。有状态规则自动追踪回包，无状态规则用于高并发LB/监控场景并要求双向显式放行临时端口。",
+    "en": "Evaluates the union of Subnet Security Lists and VNIC NSGs with allow-only implicit-deny semantics, supporting stateful connection tracking or stateless high-throughput rules."
+  },
+  "internalStructure": {
+    "zh": "Network Security Groups(VNIC级、支持NSG引用、最多5个/VNIC)、Security Lists(子网级)、Stateful/Stateless标志与VCN Flow Logs。",
+    "en": "VNIC-level NSGs (with NSG-to-NSG referencing), Subnet Security Lists, Stateful/Stateless toggles, and VCN Flow Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "规则级可选Stateful或Stateless，灵活兼顾易用性与极高并发包转发",
+      "支持NSG引用另一NSG(如OKE Worker NSG仅放行LB NSG)实现零IP耦合微隔离",
+      "无规则数量冲突困扰(纯白名单Allow并集评估)"
+    ],
+    "en": [
+      "Per-rule Stateful or Stateless option",
+      "NSG-to-NSG referencing eliminates hardcoded private IPs",
+      "Clean allow-only union evaluation"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨云场景在OCI OKE NSG精确放行AWS监控源IP的SNMP(UDP 161)、Syslog(514)或TCP Ping探针端口",
+      "隔离LB -> OKE Worker -> Autonomous DB三层微隔离",
+      "为高并发UDP流启用Stateless规则消除连接跟踪表开销"
+    ],
+    "en": [
+      "Permitting cross-cloud AWS monitoring probes (SNMP/Syslog/TCP) on OCI OKE NSGs",
+      "3-tier NSG chaining: LB -> OKE -> Autonomous DB",
+      "Stateless rules for extreme high-PPS flows"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn"
+  ],
+  "relatedServices": [
+    "oci-subnet",
+    "oci-oke",
+    "aws-security-group",
+    "azure-nsg"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "ICMP"
+  ],
+  "securityPermissions": {
+    "zh": "Oracle官方强烈推荐将Security List留空(或仅基础规则)，全部业务隔离规则用VNIC级NSG精细化管理，并开启VCN Flow Logs排查丢包。",
+    "en": "Oracle recommends using VNIC-level NSGs for workload rules rather than broad subnet Security Lists, paired with VCN Flow Logs."
+  },
+  "configParameters": [
+    {
+      "name": "stateless",
+      "example": "false",
+      "descZh": "false=有状态自动放行回程包，true=无状态需双边写规则",
+      "descEn": "false=stateful return tracking; true=stateless bilateral rules"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由OCI Off-Box硬件虚拟网卡分布式线速执行。",
+    "en": "Enforced at line rate in Off-Box hardware."
+  },
+  "commonErrors": {
+    "zh": [
+      "误把规则勾选成Stateless却忘记放行回程1024-65535临时端口导致连接单向超时",
+      "忽略Linux虚拟机内部firewalld/iptables也在拦截端口(OCI标准镜像默认开firewalld！)"
+    ],
+    "en": [
+      "Marking a rule Stateless without ephemeral return rules drops return packets",
+      "Forgetting guest OS firewalld/iptables inside OCI Linux images blocks traffic"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OCI NSG已放行TCP 8080，但外部访问依然报No route to host或Connection refused",
+      "symptomEn": "Traffic blocked with No route to host despite open OCI NSG",
+      "causeZh": "OCI官方Oracle Linux/Ubuntu镜像操作系统内部默认开启了firewalld或iptables Reject规则",
+      "causeEn": "Guest OS firewalld/iptables rejects port 8080 inside the OCI VM",
+      "fixZh": "除核查OCI NSG与Security List外，务必检查实例内部firewall-cmd/iptables规则放行目标端口",
+      "fixEn": "Inspect both OCI NSG and guest OS firewalld/iptables rules"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_network_security_group\" \"lab_oke_nsg\" {\n  compartment_id = var.compartment_ocid\n  vcn_id         = oci_core_vcn.lab_vcn.id\n  display_name   = \"demo-oke-workers-nsg\"\n}",
+    "preconditionsZh": "随后使用oci_core_network_security_group_security_rule添加入出站规则。",
+    "preconditionsEn": "Add ingress/egress rules via oci_core_network_security_group_security_rule.",
+    "costNoteZh": "NSG与Security List完全免费。",
+    "costNoteEn": "NSGs and Security Lists are free."
+  },
+  "cliExample": {
+    "code": "oci network nsg rules list --nsg-id ocid1.networksecuritygroup.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际NSG OCID。",
+    "preconditionsEn": "Replace placeholder NSG OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-security-group",
+    "azure": "azure-nsg",
+    "gcp": "gcp-vpc-firewall",
+    "kubernetes": "k8s-network-policy"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在OCI排障时为何经常出现NSG全放行但端口依然“No route to host”的现象？",
+      "questionEn": "Why do OCI VMs often return \"No route to host\" even when NSGs allow the port?",
+      "answerZh": "OCI官方Linux镜像默认启用严格的OS级iptables/firewalld仅放行22端口，返回ICMP admin-prohibited即表现为No route to host；须同时放行OCI NSG和OS防火墙。",
+      "answerEn": "OCI Linux images ship with strict guest iptables/firewalld rules returning ICMP admin-prohibited; both OCI NSG and guest OS firewall must allow the port."
+    }
+  ],
+  "speechZh": "OCI通过网卡级NSG和子网级Security List实现虚拟防火墙，支持有状态与无状态按规则切换。排障时切记OCI官方Linux镜像内置了系统防火墙，需与云端NSG双边核对。",
+  "speechEn": "OCI combines VNIC-level NSGs and subnet Security Lists with per-rule stateful/stateless control. Always check guest OS firewalld/iptables alongside OCI NSGs during troubleshooting.",
+  "speechJa": "OCI NSGはVNIC単位の微細制御が可能で、OS内蔵のfirewalldと併せて確認するのが運用上のコツです。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/networksecuritygroups.htm",
+  "verifiedDate": "2026-12-01"
+}

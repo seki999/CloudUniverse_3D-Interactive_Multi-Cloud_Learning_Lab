@@ -1,0 +1,145 @@
+{
+  "id": "aws-waf",
+  "platform": "aws",
+  "nameEn": "AWS WAF",
+  "nameZh": "Web 应用防火墙 (AWS WAF)",
+  "nameJa": "AWS WAF",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "工作在OSI第7层的托管Web应用防火墙，可挂载于CloudFront、ALB、API Gateway与AppSync前端，实时检测并拦截SQL注入、XSS、恶意爬虫与HTTP洪泛CC攻击。",
+    "en": "A managed OSI Layer 7 Web Application Firewall protecting CloudFront, ALB, and API Gateway against SQL injection, XSS, malicious bots, and HTTP flood attacks."
+  },
+  "workingPrinciple": {
+    "zh": "HTTP/HTTPS请求进入关联入口后按Web ACL规则优先级顺序检测Header、URI、Body与来源IP声誉；命中规则即执行Block、Count(灰度观测)、Rate-Limit限流或Challenge动作，并将详细日志流式送往S3/CloudWatch。",
+    "en": "Inspects HTTP headers, URIs, payloads, and IP reputation in priority order within a Web ACL, applying Allow, Block, Count, or Rate-Based actions before traffic reaches origin compute."
+  },
+  "internalStructure": {
+    "zh": "Web ACL、AWS Managed Rules(OWASP Core/SQLi/KnownBadInputs/IP Reputation)、Rate-Based Rules、Bot Control与Logging Config。",
+    "en": "Web ACL, AWS Managed Rules (OWASP/SQLi/IP Reputation), Rate-Based Rules, Bot Control, and WAF Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "即插即用AWS托管OWASP Top 10规则集与恶意IP威胁情报",
+      "支持基于IP/Header的Rate-Based限流有效抵御L7 CC攻击",
+      "支持Count模式零风险灰度验证新规则防误杀正常业务"
+    ],
+    "en": [
+      "Turnkey AWS Managed Rules for OWASP Top 10 and threat intel",
+      "Rate-based rules automatically throttle L7 HTTP floods",
+      "Count mode enables safe dry-run validation before blocking"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "保护公网ALB与CloudFront免受SQLi、XSS、Log4Shell等漏洞利用",
+      "对登录/短信验证码API实施精细IP频次限流",
+      "按国家地理封锁或放行特定合作方IP白名单"
+    ],
+    "en": [
+      "Defending public ALBs and CloudFront against OWASP exploits",
+      "Rate-limiting authentication and checkout APIs",
+      "Geo-blocking and partner IP allowlisting"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-cloudfront",
+    "aws-api-gateway",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTP / HTTPS (L7 inspection)"
+  ],
+  "securityPermissions": {
+    "zh": "上线新规则先置为Count模式观察CloudWatch与WAF Logs确认无误报(False Positive)后再切为Block。",
+    "en": "Deploy new rule groups in Count mode first to audit false positives before switching to Block."
+  },
+  "configParameters": [
+    {
+      "name": "scope",
+      "example": "REGIONAL",
+      "descZh": "REGIONAL(ALB/API GW)或CLOUDFRONT",
+      "descEn": "REGIONAL or CLOUDFRONT scope"
+    },
+    {
+      "name": "rate_limit",
+      "example": "2000",
+      "descZh": "单IP 5分钟窗口最大请求阈值",
+      "descEn": "Max requests per IP per 5-minute window"
+    }
+  ],
+  "highAvailability": {
+    "zh": "随CloudFront全球边缘或ALB区域分布式节点原生高可用执行。",
+    "en": "Executed natively across distributed CloudFront edge PoPs or Regional ALB nodes."
+  },
+  "commonErrors": {
+    "zh": [
+      "托管Core规则集误判合法富文本/JSON大Body触发403拦截",
+      "忘记为CloudFront创建的WAF必须位于us-east-1"
+    ],
+    "en": [
+      "Managed Core rules false-positive on rich JSON bodies returning 403",
+      "CloudFront WAF Web ACLs must be created in us-east-1"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "合法用户上传表单或JSON接口突然返回403 Forbidden",
+      "symptomEn": "Legitimate form/JSON API requests return 403 Forbidden",
+      "causeZh": "AWSManagedRulesCommonRuleSet中的SizeRestrictions_BODY或CrossSiteScripting规则误拦截",
+      "causeEn": "False positive triggered by SizeRestrictions_BODY or XSS managed sub-rule",
+      "fixZh": "查看WAF日志中的terminatingRuleId，仅对该子规则设置Override为Count并添加精准Scope-Down条件",
+      "fixEn": "Find terminatingRuleId in WAF logs, override only that sub-rule to Count, or add a scope-down statement"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_wafv2_web_acl\" \"lab_waf\" {\n  name  = \"demo-alb-waf\"\n  scope = \"REGIONAL\"\n  default_action { allow {} }\n  visibility_config {\n    cloudwatch_metrics_enabled = true\n    metric_name                = \"demoAlbWaf\"\n    sampled_requests_enabled   = true\n  }\n}",
+    "preconditionsZh": "生产环境应在rules块添加AWSManagedRulesCommonRuleSet与限流规则并关联ALB。",
+    "preconditionsEn": "Add managed rule groups and rate-limit rules, then associate with ALB/API GW.",
+    "costNoteZh": "每个Web ACL约$5/月，每条规则约$1/月，另加$0.60/百万次检测请求。",
+    "costNoteEn": "~$5/mo per Web ACL, ~$1/mo per rule, plus ~$0.60 per million requests inspected."
+  },
+  "cliExample": {
+    "code": "aws wafv2 list-web-acls --scope REGIONAL --region ap-northeast-1",
+    "preconditionsZh": "需具备wafv2:ListWebACLs权限。",
+    "preconditionsEn": "Requires wafv2:ListWebACLs permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-firewall",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Security Group、NACL与AWS WAF三者防御的网络层级如何分工？",
+      "questionEn": "How do Security Groups, NACLs, and AWS WAF divide defense layers?",
+      "answerZh": "NACL在子网边界做L3/L4无状态粗过滤，SG在网卡做L3/L4有状态隔离，WAF在最前端入口做L7 HTTP内容深度检测(SQLi/XSS/Bot/CC)。",
+      "answerEn": "NACL handles stateless subnet L3/L4 filtering, SG enforces stateful ENI L3/L4 isolation, and WAF performs deep L7 HTTP payload inspection."
+    }
+  ],
+  "speechZh": "AWS WAF是托管的第七层Web应用防火墙，部署在CloudFront、ALB或API网关前端，专门防御SQL注入、跨站脚本和HTTP高频刷接口攻击。",
+  "speechEn": "AWS WAF inspects Layer 7 HTTP traffic at CloudFront, ALB, and API Gateway to block SQL injection, XSS, malicious bots, and HTTP floods.",
+  "speechJa": "AWS WAFは第7層でSQLインジェクションやXSS、レート攻撃を防御するマネージドWAFです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/waf/",
+  "verifiedDate": "2026-12-01"
+}

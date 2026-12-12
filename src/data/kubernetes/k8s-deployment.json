@@ -1,0 +1,139 @@
+{
+  "id": "k8s-deployment",
+  "platform": "kubernetes",
+  "nameEn": "Deployment & ReplicaSet",
+  "nameZh": "无状态部署与滚动更新 (Deployment)",
+  "nameJa": "Deployment / ReplicaSet",
+  "category": "Workloads",
+  "modelType": "k8s-pod",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "管理无状态微服务集群的核心声明式工作负载控制器，通过操控不同版本的ReplicaSet实现零停机滚动更新(RollingUpdate)、金丝雀验证与秒级一键版本回滚(Rollback)。",
+    "en": "The standard declarative controller for stateless workloads, managing versioned ReplicaSets to execute zero-downtime Rolling Updates and instant version Rollbacks."
+  },
+  "workingPrinciple": {
+    "zh": "更新镜像版本时，Deployment创建一个新的ReplicaSet并按照maxSurge(最多可多起的副本数)与maxUnavailable(允许不可用副本数)逐步拉起新Pod、等待其Readiness Probe通过后再缩减旧ReplicaSet；若新版本崩溃，旧Pod始终保持服务在线，执行rollout undo瞬间切回历史Revision。",
+    "en": "On image updates, Deployment spawns a new ReplicaSet, scaling it up per maxSurge/maxUnavailable only after new Pods pass Readiness probes before terminating old Pods, retaining revision history for instant rollout undo."
+  },
+  "internalStructure": {
+    "zh": "Deployment Spec(replicas/selector/template)、Strategy(RollingUpdate: maxSurge & maxUnavailable / Recreate)、ReplicaSet历史修订栈与Rollout状态监控。",
+    "en": "Deployment Spec, RollingUpdate Strategy (maxSurge/maxUnavailable), Versioned ReplicaSets, and Revision History."
+  },
+  "keyFeatures": {
+    "zh": [
+      "结合Readiness Probe实现严格零停机发布：新版本不就绪绝不杀老版本",
+      "保留revisionHistoryLimit历史ReplicaSet支持1秒级kubectl rollout undo回滚",
+      "天然与HPA、PDB和ArgoCD GitOps无缝配合"
+    ],
+    "en": [
+      "Zero-downtime rollouts gated by Readiness Probes",
+      "Instant 1-second rollback via retained ReplicaSet history",
+      "Seamless integration with HPA, PDB, and GitOps"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "90%的无状态Web前端、REST/gRPC微服务与AI推理API部署",
+      "生产灰度发布验证与故障一键回滚演练"
+    ],
+    "en": [
+      "Stateless web, REST/gRPC microservices, and API backends",
+      "Progressive rolling releases and rapid rollback drills"
+    ]
+  },
+  "dependencies": [
+    "k8s-controller-manager",
+    "k8s-pod"
+  ],
+  "relatedServices": [
+    "k8s-hpa",
+    "k8s-service",
+    "k8s-statefulset"
+  ],
+  "networkProtocols": [
+    "Kubernetes Apps/v1 API"
+  ],
+  "securityPermissions": {
+    "zh": "务必配置maxUnavailable: 0 + maxSurge: 25%保障滚动更新期间容量不跌，且禁止在YAML中写:latest可变镜像标签。",
+    "en": "Use maxUnavailable: 0 with Readiness Probes and immutable image tags/digests."
+  },
+  "configParameters": [
+    {
+      "name": "maxUnavailable / maxSurge",
+      "example": "0 / 25%",
+      "descZh": "零容量损失滚动更新策略参数",
+      "descEn": "Zero-capacity-loss rolling update bounds"
+    }
+  ],
+  "highAvailability": {
+    "zh": "replicas >= 2并配PodDisruptionBudget和跨AZ TopologySpreadConstraints。",
+    "en": "Run replicas >= 2 with PDBs and Multi-AZ TopologySpreadConstraints."
+  },
+  "commonErrors": {
+    "zh": [
+      "未配Readiness Probe导致新Pod刚启动应用还没监听端口就被切入流量报502且旧Pod被杀光",
+      "发布新版本同时用HPA管理replicas却在GitOps把spec.replicas硬编码写死导致相互打架"
+    ],
+    "en": [
+      "Missing Readiness Probe cuts traffic to unready new Pods causing 502s",
+      "Hardcoding spec.replicas in GitOps fights with HPA scaling"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "滚动更新卡住不动，新Pod CrashLoopBackOff，但线上旧版本仍能正常服务",
+      "symptomEn": "Rolling update stalls with new Pod crashing while old Pods keep serving",
+      "causeZh": "新镜像存在Bug/配置错误导致Readiness永不通过，maxUnavailable=0保护了旧副本不被删除",
+      "causeEn": "Bad new release fails Readiness; maxUnavailable=0 intentionally preserves healthy old Pods",
+      "fixZh": "立即执行kubectl rollout undo deployment/<name>回滚至上一个健康Revision并查看新Pod崩溃日志",
+      "fixEn": "Run kubectl rollout undo deployment/<name> immediately and inspect crashed Pod logs"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_deployment_v1\" \"lab_api\" {\n  metadata { name = \"demo-api\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    replicas = 3\n    strategy { type = \"RollingUpdate\", rolling_update { max_surge = \"25%\", max_unavailable = \"0\" } }\n    selector { match_labels = { app = \"demo-api\" } }\n    template {\n      metadata { labels = { app = \"demo-api\" } }\n      spec { container { name = \"api\", image = \"nginx:1.27-alpine\" } }\n    }\n  }\n}",
+    "preconditionsZh": "生产建议额外添加resources与readiness_probe配置块。",
+    "preconditionsEn": "Add resources and readiness_probe blocks in production.",
+    "costNoteZh": "编排对象免费，按实际运行Pod消费的计算资源计费。",
+    "costNoteEn": "Controller object is free; pay for underlying Pod compute."
+  },
+  "cliExample": {
+    "code": "kubectl rollout status deploy/demo-api -n demo-cloudlab-app && kubectl rollout undo deploy/demo-api -n demo-cloudlab-app",
+    "preconditionsZh": "观察滚动更新进度并在异常时一键回滚。",
+    "preconditionsEn": "Monitors rollout progress and executes instant rollback.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ecs",
+    "azure": "azure-vmss",
+    "gcp": "gcp-cloud-run",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何确保Kubernetes滚动更新期间既零停机又不会出现“新Pod启动失败把旧Pod全顶死”的灾难？",
+      "questionEn": "How do you guarantee zero downtime and protect old Pods if a new rollout is broken?",
+      "answerZh": "三件套缺一不可：1.配置准确的Readiness Probe；2.将maxUnavailable设为0(至少留1个可用)；3.容器配置PreStop sleep 5s等待kube-proxy异步摘除EndpointSlice后再退出。",
+      "answerEn": "Combine accurate Readiness Probes, maxUnavailable: 0, and a short PreStop hook so kube-proxy removes the Pod before shutdown."
+    }
+  ],
+  "speechZh": "Deployment是部署无状态微服务最核心的控制器。只要配好Readiness探针和maxUnavailable为零的滚动策略，即便新版本代码崩溃，旧版本依然稳如泰山，一条rollout undo命令就能秒级回滚。",
+  "speechEn": "Deployment manages stateless microservices through versioned ReplicaSets. With Readiness Probes and maxUnavailable: 0, broken releases stall safely without touching healthy Pods, allowing instant rollbacks.",
+  "speechJa": "DeploymentはReplicaSetを制御し、無停止ローリングアップデートと即時ロールバックを実現します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/",
+  "verifiedDate": "2026-12-01"
+}

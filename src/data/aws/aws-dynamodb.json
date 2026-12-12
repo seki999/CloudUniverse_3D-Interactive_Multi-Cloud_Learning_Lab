@@ -1,0 +1,147 @@
+{
+  "id": "aws-dynamodb",
+  "platform": "aws",
+  "nameEn": "Amazon DynamoDB",
+  "nameZh": "无服务器 NoSQL 数据库 (DynamoDB)",
+  "nameJa": "Amazon DynamoDB",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管、无服务器、单表可扩展至数百万RPS并保持个位数毫秒延迟的分布式Key-Value与文档型NoSQL数据库。",
+    "en": "A fully managed serverless key-value and document NoSQL database delivering consistent single-digit millisecond latency at virtually any scale."
+  },
+  "workingPrinciple": {
+    "zh": "表数据根据Partition Key(PK)哈希分布到多个SSD存储分区，并在同Region内跨3个物理AZ通过Paxos/Raft一致性协议同步多副本落盘。支持On-Demand按请求付费与Provisioned预置吞吐，支持DynamoDB Streams驱动实时事件管道。",
+    "en": "Hashes the Partition Key across distributed SSD storage partitions replicated synchronously across 3 AZs. Supports On-Demand or Provisioned RCU/WCU capacity and emits ordered item changes via DynamoDB Streams."
+  },
+  "internalStructure": {
+    "zh": "Table、Partition Key + Sort Key复合主键、LSI/GSI二级索引、Storage Partitions(3-AZ同步)、DynamoDB Streams、TTL过期清理与Global Tables多活同步。",
+    "en": "Tables, Partition + Sort Keys, LSI/GSI indexes, 3-AZ replicated storage partitions, DynamoDB Streams, TTL, and Global Tables."
+  },
+  "keyFeatures": {
+    "zh": [
+      "任意数据规模下稳定的个位数毫秒响应",
+      "通过HTTPS API访问，天然适配AWS Lambda无连接池瓶颈",
+      "Global Tables实现多Region多主(Active-Active)自动复制"
+    ],
+    "en": [
+      "Consistent single-digit millisecond latency at petabyte scale",
+      "HTTP API access avoids relational connection-pool limits in Lambda",
+      "Global Tables enable multi-Region active-active writes"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "API Gateway + Lambda + DynamoDB无服务器高并发微服务",
+      "购物车、会话状态、游戏排行榜、IoT设备状态与RAG对话历史存储",
+      "Terraform远程状态分布式锁(State Locking)"
+    ],
+    "en": [
+      "Serverless APIs with API Gateway and Lambda",
+      "Shopping carts, session stores, IoT telemetry, and AI agent memory",
+      "Distributed locking and event-sourced ledgers"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-api-gateway",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "HTTPS REST API (TCP/443)",
+    "SigV4 Auth"
+  ],
+  "securityPermissions": {
+    "zh": "支持IAM LeadingKeys条件实现行级细粒度访问控制；VPC内优先通过免费DynamoDB Gateway Endpoint私网访问；默认静态加密。",
+    "en": "Use IAM LeadingKeys conditions for item-level authorization, access privately via free DynamoDB Gateway Endpoints, and enforce KMS encryption."
+  },
+  "configParameters": [
+    {
+      "name": "billing_mode",
+      "example": "PAY_PER_REQUEST",
+      "descZh": "按请求付费(On-Demand)或预置模式",
+      "descEn": "On-Demand (PAY_PER_REQUEST) or PROVISIONED"
+    },
+    {
+      "name": "hash_key",
+      "example": "pk",
+      "descZh": "决定数据分布的核心分区键",
+      "descEn": "Partition key governing shard distribution"
+    }
+  ],
+  "highAvailability": {
+    "zh": "原生3-AZ同步高可用；全球多活场景启用Global Tables，搭配PITR防误删。",
+    "en": "Natively 3-AZ resilient; enable PITR and Global Tables for cross-Region active-active HA."
+  },
+  "commonErrors": {
+    "zh": [
+      "Partition Key基数过低(如用日期或固定状态做PK)引发热分区限流ProvisionedThroughputExceededException",
+      "误用全表Scan消耗大量RCU导致延迟暴涨和账单飙升"
+    ],
+    "en": [
+      "Low-cardinality Partition Key causes hot-partition throttling",
+      "Full-table Scan operations exhaust RCUs and inflate costs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "写入突发时报ProvisionedThroughputExceededException或ThrottlingException",
+      "symptomEn": "Writes fail with ProvisionedThroughputExceededException",
+      "causeZh": "单个Partition Key写流量超过1,000 WCU热分区上限，或预置吞吐不足",
+      "causeEn": "Hot partition key exceeds 1,000 WCU/s or provisioned capacity is exhausted",
+      "fixZh": "重新设计高基数Partition Key(或加写分片后缀)，并切换至PAY_PER_REQUEST或开启Auto Scaling",
+      "fixEn": "Use a high-cardinality partition key (or write sharding) and enable On-Demand or Auto Scaling"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_dynamodb_table\" \"lab_orders\" {\n  name         = \"demo-lab-orders\"\n  billing_mode = \"PAY_PER_REQUEST\"\n  hash_key     = \"orderId\"\n  attribute {\n    name = \"orderId\"\n    type = \"S\"\n  }\n  point_in_time_recovery {\n    enabled = true\n  }\n}",
+    "preconditionsZh": "需具备dynamodb:CreateTable权限。",
+    "preconditionsEn": "Requires dynamodb:CreateTable permission.",
+    "costNoteZh": "永久免费套餐含25GB存储与25 WCU/RCU；On-Demand模式仅按实际读写请求计费。",
+    "costNoteEn": "Free tier includes 25 GB and 25 WCU/RCU; On-Demand bills strictly per request."
+  },
+  "cliExample": {
+    "code": "aws dynamodb get-item --table-name demo-lab-orders --key '{\"orderId\":{\"S\":\"SIM-1001\"}}'",
+    "preconditionsZh": "需具备dynamodb:GetItem权限。",
+    "preconditionsEn": "Requires dynamodb:GetItem permission.",
+    "costNoteZh": "单次读请求几乎零成本。",
+    "costNoteEn": "Negligible cost."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-cosmos-db",
+    "gcp": "gcp-spanner",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么DynamoDB特别适合与AWS Lambda搭配，且设计表时为何要避免Scan？",
+      "questionEn": "Why pair DynamoDB with Lambda, and why avoid Scan?",
+      "answerZh": "DynamoDB基于HTTP API无长连接池瓶颈，且单表毫秒响应；Scan会遍历整张表所有分区消耗巨额RCU，应通过合理设计PK/SK与GSI改用Query/GetItem。",
+      "answerEn": "DynamoDB uses stateless HTTP APIs with no connection-pool limits; always model PK/SK and GSIs for Query/GetItem rather than costly full-table Scans."
+    }
+  ],
+  "speechZh": "Amazon DynamoDB是全托管无服务器NoSQL数据库，无论数据规模多大都能提供个位数毫秒延迟。它通过HTTP API访问，没有传统数据库连接池瓶颈，是Lambda无服务器架构的绝佳搭档。",
+  "speechEn": "Amazon DynamoDB is a serverless NoSQL database delivering single-digit millisecond latency at any scale over stateless HTTPS APIs, making it ideal for Lambda backends.",
+  "speechJa": "Amazon DynamoDBはあらゆる規模で1桁ミリ秒の遅延を実現するサーバーレスNoSQLデータベースです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html",
+  "verifiedDate": "2026-12-01"
+}

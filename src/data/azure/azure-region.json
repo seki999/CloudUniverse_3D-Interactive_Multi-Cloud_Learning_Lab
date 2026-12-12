@@ -1,0 +1,143 @@
+{
+  "id": "azure-region",
+  "platform": "azure",
+  "nameEn": "Azure Region & Availability Zones",
+  "nameZh": "Azure 区域与可用区",
+  "nameJa": "Azure リージョン / AZ",
+  "category": "Global Infrastructure",
+  "modelType": "region",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "management",
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "Azure在全球划分的物理数据中心集合，通过Microsoft全球广域光纤网互联，多数Region内包含3个独立供电/制冷/网络的物理Availability Zones(AZ)并支持区域配对(Paired Regions)。",
+    "en": "A geographic set of Microsoft data centers interconnected by Microsoft’s global WAN, typically offering 3 physically isolated Availability Zones and Paired Regions for disaster recovery."
+  },
+  "workingPrinciple": {
+    "zh": "控制平面按Subscription与Resource Group组织区域资源。带Zonal或Zone-Redundant部署选项的服务自动将实例或副本分布到1/2/3号物理可用区，实现99.99% VM SLA与毫秒级同步复制。",
+    "en": "Resources live inside Subscriptions and Resource Groups. Zonal and Zone-Redundant services place replicas across Zones 1, 2, and 3 for 99.99% SLA and low-latency synchronous replication."
+  },
+  "internalStructure": {
+    "zh": "Geography地理边界、Region区域、Paired Region配对灾备区、3个物理AZ以及Azure Resource Manager(ARM)区域控制端点。",
+    "en": "Geography compliance boundary, Region, Paired Region, 3 physical AZs, and ARM regional control plane."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Zone-Redundant服务原生跨3 AZ自动同步复制",
+      "Paired Regions在平台维护时错峰更新并支持GRS异地冗余存储",
+      "全球自有骨干光纤保障跨洲低延迟私网通信"
+    ],
+    "en": [
+      "Zone-Redundant services span 3 AZs natively",
+      "Paired Regions stagger platform updates and power GRS storage",
+      "Microsoft global fiber backbone keeps inter-region traffic private"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "日本东/西(Japan East/West)配对双区容灾",
+      "高合规行业数据主权驻留部署",
+      "跨3个AZ部署AKS与Azure SQL高可用架构"
+    ],
+    "en": [
+      "Japan East / Japan West paired-region DR",
+      "Data residency compliance deployments",
+      "3-AZ Zone-Redundant AKS and Azure SQL clusters"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "azure-vnet",
+    "azure-aks",
+    "azure-front-door"
+  ],
+  "networkProtocols": [
+    "Microsoft Global WAN",
+    "ARM HTTPS API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "通过Azure Policy在Management Group层限制allowedLocations阻止向未授权Region创建资源。",
+    "en": "Enforce allowedLocations via Azure Policy at the Management Group scope."
+  },
+  "configParameters": [
+    {
+      "name": "location",
+      "example": "japaneast",
+      "descZh": "Azure区域标识",
+      "descEn": "Azure Region slug"
+    }
+  ],
+  "highAvailability": {
+    "zh": "优先选择Zone-Redundant部署并结合Paired Region或Azure Site Recovery设计跨区灾备。",
+    "en": "Prefer Zone-Redundant SKUs and pair with Azure Site Recovery or GRS for regional DR."
+  },
+  "commonErrors": {
+    "zh": [
+      "旧Region不支持3 AZ导致Zone-Redundant创建失败",
+      "不同Subscription的物理AZ 1映射不同导致跨订阅误判物理位置"
+    ],
+    "en": [
+      "Legacy regions without AZ support reject zone-redundant SKUs",
+      "Logical Zone 1 differs physically across subscriptions"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "部署报错SkuNotAvailable in zone",
+      "symptomEn": "Deployment fails with SkuNotAvailable in zone",
+      "causeZh": "所选VM或服务SKU在当前区域可用区容量受限或订阅未开放配额",
+      "causeEn": "Target SKU restricted in selected zone or subscription quota exhausted",
+      "fixZh": "通过az vm list-skus检查可用区支持情况并申请配额或更换同代SKU",
+      "fixEn": "Run az vm list-skus to verify zone availability and request quota or switch SKU family"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_resource_group\" \"lab_rg\" {\n  name     = \"demo-cloudlab-rg\"\n  location = \"japaneast\"\n}",
+    "preconditionsZh": "需配置azurerm Provider与具Contributor权限的Azure订阅。",
+    "preconditionsEn": "Requires azurerm provider and Contributor role.",
+    "costNoteZh": "Resource Group完全免费，费用取决于内部部署的资源。",
+    "costNoteEn": "Resource Groups are free; resources inside incur charges."
+  },
+  "cliExample": {
+    "code": "az account list-locations --query \"[?metadata.regionCategory=='Recommended'].{Name:name,Display:displayName}\" -o table",
+    "preconditionsZh": "需先执行az login。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-region",
+    "gcp": "gcp-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure的Zone-Redundant与Zonal部署有何区别？",
+      "questionEn": "What distinguishes Zone-Redundant from Zonal deployment in Azure?",
+      "answerZh": "Zonal是将资源钉在指定单个AZ(如Zone 1)以控制延迟；Zone-Redundant是由平台自动跨所有3个AZ同步复制数据或分散实例实现零单AZ单点故障。",
+      "answerEn": "Zonal pins a resource to one explicit AZ; Zone-Redundant automatically distributes replicas across all 3 AZs."
+    }
+  ],
+  "speechZh": "Azure区域通常包含三个物理隔离的可用区，并支持配对区域容灾。生产架构建议选用跨区冗余SKU并借助Azure Policy锁死合规区域。",
+  "speechEn": "Azure Regions provide up to three isolated Availability Zones plus Paired Regions for disaster recovery. Prefer Zone-Redundant SKUs and enforce allowedLocations via Azure Policy.",
+  "speechJa": "Azureリージョンは物理分離された最大3つの可用性ゾーンとペアリージョンで高可用性を提供します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/reliability/availability-zones-overview",
+  "verifiedDate": "2026-12-01"
+}

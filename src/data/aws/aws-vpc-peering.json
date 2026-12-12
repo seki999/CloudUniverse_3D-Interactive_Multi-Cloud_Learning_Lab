@@ -1,0 +1,146 @@
+{
+  "id": "aws-vpc-peering",
+  "platform": "aws",
+  "nameEn": "AWS VPC Peering",
+  "nameZh": "VPC 对等连接 (VPC Peering)",
+  "nameJa": "VPC ピアリング",
+  "category": "Networking",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "在两个VPC之间直接通过AWS私有骨干网建立的点对点三层路由连接，支持同账户、跨账户及跨Region互联，无单点故障且无带宽上限。",
+    "en": "A direct point-to-point L3 networking connection between two VPCs over AWS private backbone—same-account, cross-account, or inter-Region—with no bandwidth bottleneck."
+  },
+  "workingPrinciple": {
+    "zh": "Requester发起请求并由Accepter批准后，双方必须在各自Route Table中添加指向pcx-xxxx的对端CIDR静态路由。VPC Peering严格不支持传递路由(Non-transitive)：A-B与B-C互联不代表A能经B访问C。",
+    "en": "After Requester-Accepter handshake, both sides add static routes pointing peer CIDRs to pcx-xxxx. VPC Peering is strictly non-transitive: A-to-B and B-to-C never allow A-to-C transit."
+  },
+  "internalStructure": {
+    "zh": "对等连接句柄(pcx-id)、双方路由表静态路由条目、可选跨VPC DNS私有解析开关以及同Region跨VPC Security Group引用能力。",
+    "en": "Peering handle (pcx-id), bilateral route table entries, DNS resolution option, and same-Region SG referencing."
+  },
+  "keyFeatures": {
+    "zh": [
+      "无网关单点瓶颈、无每小时固定费用",
+      "跨Region流量全程走AWS加密私有骨干网",
+      "支持同Region引用对端VPC的安全组ID"
+    ],
+    "en": [
+      "Zero hourly gateway fee and no single bandwidth cap",
+      "Inter-Region traffic encrypted over AWS backbone",
+      "Supports Security Group referencing within the same Region"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "两个核心VPC之间高频低延迟私网通信",
+      "低成本对接少量共享服务VPC与业务VPC",
+      "跨Region双活数据库主从同步私网链路"
+    ],
+    "en": [
+      "High-throughput low-latency links between two VPCs",
+      "Cost-effective peering for small VPC topologies",
+      "Encrypted inter-Region replication"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-route-table"
+  ],
+  "relatedServices": [
+    "aws-transit-gateway",
+    "aws-route53"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6 Private Routing",
+    "AWS Backbone Encryption"
+  ],
+  "securityPermissions": {
+    "zh": "要求两端CIDR绝不重叠；可通过路由表仅暴露特定子网段以收窄攻击面。",
+    "en": "Requires non-overlapping CIDRs; route only specific subnets rather than entire VPC CIDRs to limit blast radius."
+  },
+  "configParameters": [
+    {
+      "name": "peer_vpc_id",
+      "example": "vpc-0peer98765",
+      "descZh": "对端VPC ID",
+      "descEn": "Accepter VPC ID"
+    },
+    {
+      "name": "allow_remote_vpc_dns_resolution",
+      "example": "true",
+      "descZh": "允许解析对端公有主机名为私有IP",
+      "descEn": "Resolve peer public hostnames to private IPs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "底层的SDN路由直连天然高可用，不依赖虚拟设备。",
+    "en": "Direct SDN peering with no virtual appliance SPOF."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为VPC Peering支持A->B->C传递路由导致C不可达",
+      "仅单向配置路由表忘记回程路由"
+    ],
+    "en": [
+      "Assuming transitive A->B->C routing fails",
+      "Asymmetric missing return route on Accepter VPC"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Peering状态为Active但Ping对端私网IP超时",
+      "symptomEn": "Peering is Active yet pings to peer private IP time out",
+      "causeZh": "对端路由表未配置回程路由或对端安全组未放行来源CIDR",
+      "causeEn": "Missing return route on peer RT or blocked by peer Security Group",
+      "fixZh": "检查双向Route Table指向pcx-id并在双方Security Group放行所需端口",
+      "fixEn": "Verify bidirectional routes to pcx-id and allow required ports in both Security Groups"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_vpc_peering_connection\" \"lab_peer\" {\n  vpc_id      = aws_vpc.lab_vpc_a.id\n  peer_vpc_id = aws_vpc.lab_vpc_b.id\n  auto_accept = true\n  tags        = { Name = \"demo-vpc-a-to-b\" }\n}",
+    "preconditionsZh": "两VPC的CIDR不得重叠，且随后需在双方路由表添加路由。",
+    "preconditionsEn": "Non-overlapping CIDRs required; follow up with bidirectional route entries.",
+    "costNoteZh": "对等连接无小时费；同Region跨AZ及跨Region流量按GB计费。",
+    "costNoteEn": "No hourly fee; cross-AZ and inter-Region data transfer billed per GB."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-vpc-peering-connection --vpc-id vpc-0aaa111 --peer-vpc-id vpc-0bbb222",
+    "preconditionsZh": "跨账户时需由Accepter执行accept-vpc-peering-connection。",
+    "preconditionsEn": "Cross-account peering requires accept-vpc-peering-connection by the accepter.",
+    "costNoteZh": "仅按跨AZ/跨Region数据传输收费。",
+    "costNoteEn": "Data transfer charges only."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "何时应从VPC Peering升级到Transit Gateway？",
+      "questionEn": "When should you migrate from VPC Peering to Transit Gateway?",
+      "answerZh": "当互联VPC数量增长导致N*(N-1)/2全互联运维爆炸、需要传递路由或集中对接Direct Connect/防火墙时，应采用Transit Gateway。",
+      "answerEn": "When full-mesh N*(N-1)/2 peering becomes unmanageable or when transitive routing and centralized firewall/Direct Connect inspection are needed."
+    }
+  ],
+  "speechZh": "VPC对等连接在两个VPC之间建立直接的私网三层通道，成本低且无带宽瓶颈，但必须牢记它不支持传递路由，并且两端网段绝不能重叠。",
+  "speechEn": "VPC Peering connects two VPCs directly over AWS private backbone with no hourly fee, but it is strictly non-transitive and requires non-overlapping CIDRs.",
+  "speechJa": "VPCピアリングは2つのVPC間を直接プライベート接続しますが、推移的ルーティングには対応しません。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html",
+  "verifiedDate": "2026-12-01"
+}

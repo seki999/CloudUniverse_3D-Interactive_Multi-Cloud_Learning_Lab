@@ -1,0 +1,142 @@
+{
+  "id": "k8s-coredns",
+  "platform": "kubernetes",
+  "nameEn": "CoreDNS Cluster DNS",
+  "nameZh": "集群域名解析 (CoreDNS)",
+  "nameJa": "CoreDNS",
+  "category": "Networking & Services",
+  "modelType": "dns",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "Kubernetes默认内置的可扩展权威与递归DNS服务器，自动为集群内所有Service和Pod提供内部服务发现(<svc>.<ns>.svc.cluster.local)并将外部域名转发至宿主机/云端上游DNS。",
+    "en": "Kubernetes’s default cluster DNS server powering internal service discovery (<svc>.<ns>.svc.cluster.local) and forwarding external lookups to upstream VPC/cloud resolvers."
+  },
+  "workingPrinciple": {
+    "zh": "Pod启动时kubelet向/etc/resolv.conf写入kube-dns ClusterIP和ndots:5搜索域。CoreDNS通过kubernetes插件实时Watch API Server，毫秒级响应内部Service/Headless Pod查询，未命中内部域则经forward插件发往VPC上游解析器。",
+    "en": "Pods query kube-dns per /etc/resolv.conf (default ndots:5). CoreDNS resolves cluster Services/Headless Pods directly from its API Server cache and forwards external domains upstream."
+  },
+  "internalStructure": {
+    "zh": "CoreDNS Deployment(多副本+PDB)、Corefile ConfigMap(kubernetes/cache/forward/loop插件)、kube-dns Service(UDP/TCP 53)与可选NodeLocal DNSCache。",
+    "en": "Multi-replica CoreDNS Deployment, Corefile ConfigMap, kube-dns Service (UDP/TCP 53), and optional NodeLocal DNSCache."
+  },
+  "keyFeatures": {
+    "zh": [
+      "全自动零配置内部服务发现：新建Service秒级可通过短名或FQDN解析",
+      "支持Corefile自定义条件转发，无缝对接跨云AWS/OCI私有内网域名",
+      "搭配NodeLocal DNSCache消除高并发UDP conntrack竞态并将DNS延迟降至亚毫秒"
+    ],
+    "en": [
+      "Zero-config internal service discovery for every Service and StatefulSet",
+      "Custom Corefile forward blocks bridge private cross-cloud domains",
+      "NodeLocal DNSCache eliminates UDP conntrack races and cuts DNS latency"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "微服务间通过稳定短域名(如http://payment-svc)零硬编码互调",
+      "在OKE/EKS中通过Corefile自定义转发解析跨云对端私有域名",
+      "排查Pod访问外网慢或间歇性5秒超时(ndots:5与conntrack经典案例)"
+    ],
+    "en": [
+      "Decoupled microservice discovery via short service names",
+      "Forwarding private cross-cloud DNS domains from OKE/EKS",
+      "Diagnosing classic ndots:5 lookup amplification and 5s UDP timeouts"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver",
+    "k8s-service"
+  ],
+  "relatedServices": [
+    "aws-route53",
+    "gcp-cloud-dns",
+    "k8s-network-policy"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)"
+  ],
+  "securityPermissions": {
+    "zh": "在启用Default Deny出站NetworkPolicy时，务必显式放行全部Pod访问kube-system CoreDNS的UDP/TCP 53端口，否则所有服务发现立刻瘫痪！",
+    "en": "When enforcing Default-Deny egress NetworkPolicies, ALWAYS allow UDP/TCP 53 to kube-system CoreDNS."
+  },
+  "configParameters": [
+    {
+      "name": "ndots",
+      "example": "2 (default 5)",
+      "descZh": "resolv.conf触发搜索域拼接的点号阈值",
+      "descEn": "Dot threshold triggering search-domain expansion"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ运行>=2个CoreDNS副本并配置HPA/Cluster Proportional Autoscaler与PodAntiAffinity。",
+    "en": "Run >=2 replicas across AZs with PodAntiAffinity and autoscaling."
+  },
+  "commonErrors": {
+    "zh": [
+      "默认ndots:5导致每次查询api.github.com先无效拼接4次内部搜索域造成5倍DNS流量放大",
+      "误配置出站NetworkPolicy阻断UDP 53导致全命名空间报Temporary failure in name resolution"
+    ],
+    "en": [
+      "Default ndots:5 multiplies external DNS queries by 5x",
+      "Strict egress NetworkPolicy forgetting UDP/53 breaks all DNS"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod解析外部域名频繁耗时且CoreDNS CPU飙升，或解析直接报could not resolve host",
+      "symptomEn": "External DNS slow/amplified or fails completely with could not resolve host",
+      "causeZh": "ndots:5放大外部查询触发VPC DNS限流；若完全失败则常因Egress NetworkPolicy拦住了UDP/TCP 53",
+      "causeEn": "ndots:5 query amplification hitting VPC resolver PPS limit, or Egress NetworkPolicy blocking port 53",
+      "fixZh": "对高频外部域名在Pod spec设dnsConfig ndots:2或加尾点(.)并部署NodeLocal DNSCache；全拒绝策略务必放行kube-dns 53端口",
+      "fixEn": "Lower ndots to 2 / deploy NodeLocal DNSCache for amplification, and explicitly allow UDP/TCP 53 in Egress NetworkPolicies"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Lower ndots in high-QPS Pods to cut external DNS query amplification by 80%\n# dns_config {\n#   options { name = \"ndots\", value = \"2\" }\n# }",
+    "preconditionsZh": "在高频调用外部云API的Deployment Pod模板中配置dnsConfig。",
+    "preconditionsEn": "Apply inside Pod specs making frequent external DNS queries.",
+    "costNoteZh": "内置核心组件免费；减少DNS放大还可避免触发VPC DNS限流。",
+    "costNoteEn": "Built-in core component (free)."
+  },
+  "cliExample": {
+    "code": "kubectl get cm -n kube-system coredns -o yaml",
+    "preconditionsZh": "查看当前集群Corefile转发与缓存策略配置。",
+    "preconditionsEn": "Displays active CoreDNS Corefile configuration.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-route53",
+    "azure": "azure-dns",
+    "gcp": "gcp-cloud-dns",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Kubernetes Pod默认ndots:5会导致访问外部域名(如s3.ap-northeast-1.amazonaws.com)产生5倍DNS请求？",
+      "questionEn": "Why does Kubernetes default ndots:5 amplify external DNS lookups by 5x?",
+      "answerZh": "因为目标域名含有的点号少于5个，libc会先依次尝试拼接.ns.svc.cluster.local、.svc.cluster.local、.cluster.local和VPC域，前4次全返回NXDOMAIN后第5次才查真实域名；调为ndots:2或加NodeLocal DNSCache可根治。",
+      "answerEn": "With fewer than 5 dots, libc tries 4 internal search suffixes returning NXDOMAIN before querying the real external FQDN; setting ndots:2 or using NodeLocal DNSCache fixes it."
+    }
+  ],
+  "speechZh": "CoreDNS是Kubernetes集群的DNS心脏，自动为每个Service提供内部域名解析。高并发环境下记得优化ndots参数并部署NodeLocal DNSCache，编写拒绝型NetworkPolicy时千万别忘了放行53端口。",
+  "speechEn": "CoreDNS powers Kubernetes internal service discovery and upstream DNS forwarding. Tune ndots to curb query amplification and always allow port 53 in egress NetworkPolicies.",
+  "speechJa": "CoreDNSはKubernetes内部の名前解決を担い、ndots最適化やNodeLocal DNSCacheが実運用の鍵です。",
+  "officialDocsUrl": "https://kubernetes.io/docs/tasks/administer-cluster/coredns/",
+  "verifiedDate": "2026-12-01"
+}

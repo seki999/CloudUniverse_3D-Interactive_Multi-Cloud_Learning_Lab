@@ -1,0 +1,141 @@
+{
+  "id": "oci-nat-gateway",
+  "platform": "oci",
+  "nameEn": "OCI NAT Gateway",
+  "nameZh": "OCI NAT 网关",
+  "nameJa": "OCI NAT ゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "完全免费(!)的OCI托管出站NAT网关，直接挂载在VCN级(无需放进公有子网)，为私有子网内的OKE节点与VM提供单向出站访问互联网能力并彻底阻断公网主动入站。",
+    "en": "A completely free, VCN-level managed outbound NAT Gateway requiring no public subnet placement, enabling private OKE nodes and VMs to access the Internet while blocking inbound connections."
+  },
+  "workingPrinciple": {
+    "zh": "在Private Subnet的Route Table添加0.0.0.0/0 -> NAT Gateway即可生效，支持绑定自定义Reserved Public IP供外部合作方白名单，也支持block_traffic一键紧急切断出网。",
+    "en": "Pointing 0.0.0.0/0 from a Private Subnet Route Table to the NAT Gateway performs stateful SNAT using an automatic or Reserved Public IP with a block_traffic kill-switch."
+  },
+  "internalStructure": {
+    "zh": "VCN级区域托管NAT对象、固定Reserved/Ephemeral Public IP、每个目的地最多64,000并发端口与block_traffic急停开关。",
+    "en": "Regional VCN-level NAT Gateway, Reserved/Ephemeral Public IP, 64,000 ports per destination, and block_traffic toggle."
+  },
+  "keyFeatures": {
+    "zh": [
+      "完全免费：无小时费、无每GB数据处理费(对比AWS NAT巨省成本)",
+      "直接属于VCN区域级高可用，无需像AWS那样在每个AZ公有子网各建一个",
+      "内置block_traffic开关防止受感染私有主机外联C2服务器"
+    ],
+    "en": [
+      "100% free: zero hourly fee and zero per-GB NAT processing fee",
+      "Regional VCN-level HA—no per-AZ deployment required",
+      "block_traffic kill-switch halts suspicious egress instantly"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "私有OKE节点拉取外部镜像仓库与OS安全补丁",
+      "私有函数与VM调用外部第三方API(可固定Reserved Public IP)",
+      "配合Service Gateway分流：公网走NAT、OCI内部服务走Service Gateway"
+    ],
+    "en": [
+      "Private OKE nodes pulling external images and OS patches",
+      "Fixed Reserved IP egress for partner APIs",
+      "Paired with Service Gateway so OCI internal calls never touch NAT"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn"
+  ],
+  "relatedServices": [
+    "oci-subnet",
+    "oci-service-gateway",
+    "aws-nat-gateway"
+  ],
+  "networkProtocols": [
+    "SNAT / PAT (TCP/UDP/ICMP)"
+  ],
+  "securityPermissions": {
+    "zh": "仅限出站发起连接；访问OCI Object Storage/OCIR等云内服务请搭配Service Gateway绕开NAT。",
+    "en": "Outbound-only; pair with Service Gateway so traffic to OCI Object Storage and OCIR stays inside OCI backbone."
+  },
+  "configParameters": [
+    {
+      "name": "block_traffic",
+      "example": "false",
+      "descZh": "紧急安全熔断出站流量开关",
+      "descEn": "Emergency switch to block all NAT egress"
+    }
+  ],
+  "highAvailability": {
+    "zh": "原生区域级高可用，无单AD/单FD故障点。",
+    "en": "Natively Regional HA across all ADs and FDs."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置Service Gateway导致OCI Object Storage流量绕公网走NAT",
+      "误开block_traffic=true导致私有子网无法拉取补丁"
+    ],
+    "en": [
+      "Routing OCI Object Storage over NAT instead of Service Gateway",
+      "Leaving block_traffic=true breaks private egress"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OCI私有子网VM无法curl外部公网HTTPS地址",
+      "symptomEn": "Private OCI VM cannot curl external HTTPS endpoints",
+      "causeZh": "私有子网路由表缺少0.0.0.0/0 -> NAT Gateway，或NAT Gateway的block_traffic=true，或Security List出站未放行443",
+      "causeEn": "Missing 0.0.0.0/0 -> NAT route, block_traffic enabled, or egress Security List blocks 443",
+      "fixZh": "核对私有子网路由表、确认NAT block_traffic=false并放行出站TCP 443",
+      "fixEn": "Verify 0.0.0.0/0 -> NAT route, set block_traffic=false, and allow outbound TCP/443"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_nat_gateway\" \"lab_nat\" {\n  compartment_id = var.compartment_ocid\n  vcn_id         = oci_core_vcn.lab_vcn.id\n  display_name   = \"demo-oci-nat\"\n  block_traffic  = false\n}",
+    "preconditionsZh": "需先创建VCN并将私有子网路由表0.0.0.0/0指向此网关。",
+    "preconditionsEn": "Requires VCN and Private Subnet default route pointing here.",
+    "costNoteZh": "OCI NAT Gateway完全免费！(对比AWS/Azure极大幅度降低多云网络固定成本)",
+    "costNoteEn": "Completely free (zero hourly or per-GB processing fee)."
+  },
+  "cliExample": {
+    "code": "oci network nat-gateway list --compartment-id ocid1.compartment.oc1..demoplaceholder --vcn-id ocid1.vcn.oc1..demoplaceholder",
+    "preconditionsZh": "替换为实际OCID。",
+    "preconditionsEn": "Replace placeholder OCIDs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-nat-gateway",
+    "azure": "azure-nat-gateway",
+    "gcp": "gcp-cloud-nat"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI NAT Gateway相比AWS NAT Gateway在架构与成本上有哪两大优势？",
+      "questionEn": "What two major advantages does OCI NAT Gateway have over AWS NAT Gateway?",
+      "answerZh": "第一，OCI NAT Gateway是VCN区域级高可用资源无需每AZ部署；第二，OCI NAT Gateway无小时费也无每GB处理费，完全免费。",
+      "answerEn": "It is Regionally HA at the VCN level (no per-AZ deployment) and completely free of hourly or per-GB processing fees."
+    }
+  ],
+  "speechZh": "OCI NAT网关直接挂载在VCN区域层面，天然高可用且完全不收小时费和流量处理费，为私有子网内的OKE节点提供高性价比的安全出网通道。",
+  "speechEn": "OCI NAT Gateway operates regionally at the VCN level at zero cost, giving private OKE nodes and VMs safe outbound Internet access without per-AZ appliances.",
+  "speechJa": "OCI NATゲートウェイは追加課金なし・リージョン冗長でプライベートサブネットのアウトバウンド通信を提供します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/NATgateway.htm",
+  "verifiedDate": "2026-12-01"
+}

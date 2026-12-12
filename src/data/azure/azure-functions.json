@@ -1,0 +1,141 @@
+{
+  "id": "azure-functions",
+  "platform": "azure",
+  "nameEn": "Azure Functions",
+  "nameZh": "无服务器函数 (Azure Functions)",
+  "nameJa": "Azure Functions",
+  "category": "Serverless Compute",
+  "modelType": "serverless",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "FaaS",
+  "definition": {
+    "zh": "Azure事件驱动无服务器函数计算平台(FaaS)，提供声明式Triggers与Input/Output Bindings大幅减少胶水代码，支持Flex Consumption按需弹性且带VNet私网集成与零冷启动预热实例。",
+    "en": "Azure’s event-driven FaaS platform featuring declarative Triggers and Bindings, Flex Consumption autoscaling with VNet integration, and Durable Functions stateful workflows."
+  },
+  "workingPrinciple": {
+    "zh": "由Scale Controller实时监控HTTP、Service Bus、Blob Storage或Timer事件源动态拉起执行实例。借助Durable Functions扩展可直接用代码编写长时Saga状态机与扇出/扇入并行编排。",
+    "en": "A Scale Controller monitors triggers (HTTP, Service Bus, Blob, Event Grid) to scale workers dynamically, while Durable Functions enables stateful orchestrations and fan-out/fan-in patterns in code."
+  },
+  "internalStructure": {
+    "zh": "Function App、Triggers & Bindings、Hosting Plan(Flex Consumption / Premium / Dedicated)、VNet Integration与Durable Functions引擎。",
+    "en": "Function App, declarative Triggers/Bindings, Flex Consumption/Premium plans, VNet Integration, and Durable Functions."
+  },
+  "keyFeatures": {
+    "zh": [
+      "声明式Bindings免手写大量SDK连接代码",
+      "Flex Consumption方案兼顾按量付费、VNet私网集成与Always Ready防冷启动",
+      "Durable Functions让开发者直接用C#/Python/TS写可靠状态机"
+    ],
+    "en": [
+      "Declarative Triggers and Bindings minimize boilerplate SDK code",
+      "Flex Consumption combines pay-per-use, VNet integration, and Always Ready instances",
+      "Durable Functions builds stateful workflows in standard code"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Blob上传文件自动触发OCR/RAG文档切分写入向量库",
+      "Service Bus异步订单消费与定时后台清理任务",
+      "基于Durable Functions构建跨微服务与AI Agent多步编排"
+    ],
+    "en": [
+      "Blob upload event processing and RAG ingestion",
+      "Service Bus asynchronous order workers",
+      "Stateful microservice & AI workflows with Durable Functions"
+    ]
+  },
+  "dependencies": [
+    "azure-blob-storage",
+    "azure-entra-id"
+  ],
+  "relatedServices": [
+    "azure-api-management",
+    "azure-service-bus",
+    "azure-cosmos-db"
+  ],
+  "networkProtocols": [
+    "HTTPS (TCP/443)",
+    "AMQP/Triggers"
+  ],
+  "securityPermissions": {
+    "zh": "使用Managed Identity取代Connection String连接Storage与Service Bus；配置Private Endpoint限制内部访问。",
+    "en": "Use Managed Identity-based connections instead of connection strings and lock endpoints with Private Endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "hosting_plan",
+      "example": "Flex Consumption",
+      "descZh": "支持私网与预热的新一代无服务器计费方案",
+      "descEn": "Modern serverless plan with VNet and Always Ready support"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨AZ自动调度执行实例，配置Zone-Redundant提升高可用SLA。",
+    "en": "Automatically scales across AZs with Zone-Redundant support."
+  },
+  "commonErrors": {
+    "zh": [
+      "老旧Consumption方案不支持VNet私网集成导致无法直连私有数据库",
+      "忘记为Storage账户开启Managed Identity授权导致Function Host启动崩溃"
+    ],
+    "en": [
+      "Legacy Consumption plan lacks VNet integration for private DBs",
+      "Missing Storage RBAC on Managed Identity prevents host boot"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Function App访问私有SQL或Key Vault报Timeout或403",
+      "symptomEn": "Function App times out or gets 403 calling private SQL/Key Vault",
+      "causeZh": "未启用Flex Consumption/Premium VNet Integration，或Managed Identity缺少Key Vault Secrets User角色",
+      "causeEn": "Missing VNet Integration on supported plan or missing RBAC role on Managed Identity",
+      "fixZh": "升级至Flex Consumption并绑定VNet委派子网，在Key Vault授予Managed Identity读取权限",
+      "fixEn": "Enable VNet Integration on Flex Consumption/Premium and grant Key Vault Secrets User RBAC role"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_service_plan\" \"lab_func_plan\" {\n  name                = \"demo-func-plan\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  location            = azurerm_resource_group.lab_rg.location\n  os_type             = \"Linux\"\n  sku_name            = \"Y1\"\n}",
+    "preconditionsZh": "需配套Storage Account与azurerm_linux_function_app。",
+    "preconditionsEn": "Pair with Storage Account and azurerm_linux_function_app.",
+    "costNoteZh": "Consumption每月含100万次免费执行与40万GB-秒。",
+    "costNoteEn": "Consumption includes 1M free executions and 400,000 GB-s/month."
+  },
+  "cliExample": {
+    "code": "az functionapp list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-lambda",
+    "gcp": "gcp-cloud-functions",
+    "oci": "oci-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Durable Functions在云原生编排上对标AWS什么服务？",
+      "questionEn": "What AWS service corresponds to Azure Durable Functions?",
+      "answerZh": "概念上对标AWS Step Functions，但Step Functions采用JSON声明式状态机，而Durable Functions允许直接用熟悉的编程语言(TS/Python/C#)配合Checkpoint回放实现状态机。",
+      "answerEn": "It parallels AWS Step Functions, letting engineers author stateful workflows directly in TS/Python/C# via event-sourced checkpoints."
+    }
+  ],
+  "speechZh": "Azure Functions是事件驱动无服务器函数服务，通过声明式绑定大幅减少代码量，借助Flex Consumption还能在按需付费的同时接入私有VNet并消除冷启动。",
+  "speechEn": "Azure Functions runs serverless code with declarative Triggers and Bindings, adding VNet integration via Flex Consumption and code-first workflows via Durable Functions.",
+  "speechJa": "Azure Functionsは宣言的バインディングとDurable Functionsを備えたサーバーレス実行基盤です。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/azure-functions/functions-overview",
+  "verifiedDate": "2026-12-01"
+}

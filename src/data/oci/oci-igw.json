@@ -1,0 +1,136 @@
+{
+  "id": "oci-igw",
+  "platform": "oci",
+  "nameEn": "OCI Internet Gateway",
+  "nameZh": "OCI 互联网网关 (IGW)",
+  "nameJa": "OCI インターネットゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "挂载在OCI VCN边界的托管水平扩展互联网网关，为Public Subnet中具公网IP的资源(如公有Load Balancer或Ingress网关)提供双向公网访问。",
+    "en": "A managed horizontally scalable gateway attached to an OCI VCN providing bidirectional Internet connectivity for public-IP resources in Public Subnets."
+  },
+  "workingPrinciple": {
+    "zh": "在Public Subnet的Route Table中添加0.0.0.0/0 -> IGW路由即可双向通网；具备一键is_enabled启停开关，可在紧急安全事件中毫秒级切断整张VCN公网通道而不删除配置。",
+    "en": "Routes 0.0.0.0/0 from Public Subnets to the Internet, featuring an instant enable/disable kill-switch for emergency security containment without destroying routes."
+  },
+  "internalStructure": {
+    "zh": "VCN 1:1挂载IGW对象、双向1:1公网地址映射与is_enabled紧急熔断开关。",
+    "en": "1:1 VCN attachment, bidirectional public IP mapping, and instant is_enabled toggle."
+  },
+  "keyFeatures": {
+    "zh": [
+      "内置is_enabled紧急开关，安全应急可一键熔断公网出入",
+      "完全免费且无单点带宽上限",
+      "透明跨Region所有AD冗余"
+    ],
+    "en": [
+      "Built-in is_enabled kill-switch for incident containment",
+      "Free resource with scalable managed throughput",
+      "Natively redundant across all ADs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "对外暴露公有OCI Flexible Load Balancer HTTPS入口",
+      "配合公有子网API Gateway对外提供受控接口"
+    ],
+    "en": [
+      "Internet ingress for public OCI Flexible Load Balancers",
+      "Public API Gateway exposure"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn"
+  ],
+  "relatedServices": [
+    "oci-subnet",
+    "oci-nat-gateway",
+    "oci-load-balancer"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6 Routing"
+  ],
+  "securityPermissions": {
+    "zh": "仅在Public Subnet路由表指向IGW；严禁将数据库或OKE工作节点放进指向IGW的子网。",
+    "en": "Route only Public Subnets to IGW; keep databases and OKE workers strictly in Private Subnets."
+  },
+  "configParameters": [
+    {
+      "name": "enabled",
+      "example": "true",
+      "descZh": "启停互联网网关流量开关",
+      "descEn": "Toggle gateway traffic on/off"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管多AD高可用。",
+    "en": "Fully managed Multi-AD HA."
+  },
+  "commonErrors": {
+    "zh": [
+      "误将IGW路由绑到Private Subnet(Private Subnet无公网IP无法经IGW通信)",
+      "网关enabled被误置为false导致公网全断"
+    ],
+    "en": [
+      "Pointing a Private Subnet to IGW fails because private VNICs lack public IPs",
+      "IGW disabled toggle silently drops public traffic"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "公有Load Balancer突然全网无法访问且后端均健康",
+      "symptomEn": "Public Load Balancer unreachable despite healthy backends",
+      "causeZh": "VCN Internet Gateway的enabled状态被关闭或Public Subnet路由表缺少0.0.0.0/0 -> IGW",
+      "causeEn": "IGW disabled or missing 0.0.0.0/0 -> IGW route on Public Subnet",
+      "fixZh": "核查IGW enabled=true并确认Public Subnet路由表与NSG放行TCP 443",
+      "fixEn": "Ensure IGW is enabled and Public Subnet Route Table + NSG permit HTTPS"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_internet_gateway\" \"lab_igw\" {\n  compartment_id = var.compartment_ocid\n  vcn_id         = oci_core_vcn.lab_vcn.id\n  display_name   = \"demo-oci-igw\"\n  enabled        = true\n}",
+    "preconditionsZh": "需先创建VCN。",
+    "preconditionsEn": "Requires existing VCN.",
+    "costNoteZh": "IGW免费；OCI每月赠送高达10TB免费公网出站流量！",
+    "costNoteEn": "Free gateway plus 10 TB/month free outbound Internet transfer."
+  },
+  "cliExample": {
+    "code": "oci network internet-gateway list --compartment-id ocid1.compartment.oc1..demoplaceholder --vcn-id ocid1.vcn.oc1..demoplaceholder",
+    "preconditionsZh": "替换为实际OCID。",
+    "preconditionsEn": "Replace placeholder OCIDs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-igw",
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI IGW与AWS IGW相比有一个很贴心的安全应急小功能是什么？",
+      "questionEn": "What security containment toggle does OCI IGW offer compared to AWS IGW?",
+      "answerZh": "OCI IGW支持直接将enabled设为false一键临时阻断所有公网出入流量，无需解绑路由或拆网关即可在安全事件中瞬间隔离。",
+      "answerEn": "OCI IGW includes an enabled=false toggle to halt all Internet traffic instantly without tearing down route tables."
+    }
+  ],
+  "speechZh": "OCI互联网网关为公有子网提供双向公网接入，完全免费并享受每月10TB免费出网流量，还自带一键启停开关用于应急断网隔离。",
+  "speechEn": "OCI Internet Gateway provides scalable public access with 10 TB/month free egress and an instant disable switch for emergency containment.",
+  "speechJa": "OCIインターネットゲートウェイは緊急遮断トグルと月10TBの無料アウトバウンド枠を備えます。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingIGs.htm",
+  "verifiedDate": "2026-12-01"
+}

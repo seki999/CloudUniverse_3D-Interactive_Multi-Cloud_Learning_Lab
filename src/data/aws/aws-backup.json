@@ -1,0 +1,143 @@
+{
+  "id": "aws-backup",
+  "platform": "aws",
+  "nameEn": "AWS Backup",
+  "nameZh": "统一容灾备份 (AWS Backup)",
+  "nameJa": "AWS Backup",
+  "category": "Storage & DR",
+  "modelType": "object-storage",
+  "layer": 7,
+  "crossCutting": [
+    "ha-dr",
+    "compliance-governance",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "跨AWS服务的集中策略化备份与不可变合规保管库服务，通过资源标签统一调度EBS、RDS、Aurora、DynamoDB、EFS与S3定时快照，并支持跨Region、跨账户复制与Vault Lock防勒索锁定。",
+    "en": "A centralized policy-driven backup service automating scheduled snapshots across EBS, RDS, Aurora, DynamoDB, EFS, and S3 with cross-Region/cross-account copies and immutable Vault Lock."
+  },
+  "workingPrinciple": {
+    "zh": "Backup Plan按Cron周期自动匹配带特定Tag(如Backup=Daily)的云资源，在统一Backup Vault执行KMS加密备份，并按策略异步复制到隔离容灾账户或另一Region。Vault Lock开启WORM合规模式后，连Root用户也无法提前删除备份。",
+    "en": "Backup Plans match resources by tags on a schedule, store KMS-encrypted recovery points in Backup Vaults, replicate cross-account/cross-Region, and enforce WORM immutability via Vault Lock."
+  },
+  "internalStructure": {
+    "zh": "Backup Plan & Rules、Tag-based Selection、Backup Vault(KMS加密)、Vault Lock(WORM防勒索)、Air-Gapped Vault与Restore Testing自动恢复演练。",
+    "en": "Backup Plans, Tag Selections, encrypted Backup Vaults, WORM Vault Lock, Logically Air-Gapped Vaults, and automated Restore Testing."
+  },
+  "keyFeatures": {
+    "zh": [
+      "按标签自动纳管新增数据库与磁盘，避免人工漏配备份",
+      "Vault Lock(WORM)与Air-Gapped Vault抵御勒索软件删除生产备份",
+      "支持自动定期Restore Testing验证备份真正可恢复(RTO实测)"
+    ],
+    "en": [
+      "Tag-based selection auto-protects newly launched resources",
+      "WORM Vault Lock defends recovery points against ransomware",
+      "Automated Restore Testing validates real-world recovery readiness"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "金融与医疗强制合规的3-2-1防勒索异地不可变备份",
+      "跨多账户统一审计全企业数据库与卷的备份合规率",
+      "定期自动化容灾演练验证RPO与RTO达标"
+    ],
+    "en": [
+      "Ransomware-resilient 3-2-1 immutable cross-account backups",
+      "Organization-wide backup compliance auditing",
+      "Automated DR restore validation drills"
+    ]
+  },
+  "dependencies": [
+    "aws-kms",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-ebs",
+    "aws-rds",
+    "aws-efs",
+    "aws-dynamodb"
+  ],
+  "networkProtocols": [
+    "HTTPS Backup Control API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "将备份复制到独立隔离的Backup Account并启用Vault Lock Compliance Mode(先充分测试防锁死测试资源)。",
+    "en": "Copy backups to an isolated Backup Account with Vault Lock enabled (test in Governance mode before locking Compliance mode)."
+  },
+  "configParameters": [
+    {
+      "name": "schedule",
+      "example": "cron(0 18 * * ? *)",
+      "descZh": "UTC定时备份触发Cron",
+      "descEn": "UTC Cron schedule expression"
+    }
+  ],
+  "highAvailability": {
+    "zh": "配置Cross-Region Copy将恢复点自动复制到灾备Region。",
+    "en": "Enable Cross-Region Copy to replicate recovery points to a secondary DR Region."
+  },
+  "commonErrors": {
+    "zh": [
+      "在测试环境误开Vault Lock合规模式365天导致测试数据无法删除持续扣费",
+      "仅做备份从未做Restore演练导致真灾备时因KMS权限不足无法恢复"
+    ],
+    "en": [
+      "Enabling long Compliance Vault Lock in a sandbox prevents deleting test backups",
+      "Untested restores fail during real incidents due to missing KMS permissions"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨账户恢复备份失败报AccessDenied on KMS key",
+      "symptomEn": "Cross-account backup restore fails with KMS AccessDenied",
+      "causeZh": "源账户使用AWS默认托管密钥(aws/ebs)而非Customer Managed Key(CMK)，默认密钥不可跨账户共享",
+      "causeEn": "Source resource encrypted with AWS-managed key rather than a shareable CMK",
+      "fixZh": "对需要跨账户灾备的卷和数据库改用Customer Managed KMS Key并授权目标容灾账户",
+      "fixEn": "Encrypt DR-protected resources with a Customer Managed KMS Key shared with the DR account"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_backup_vault\" \"lab_vault\" {\n  name        = \"demo-dr-backup-vault\"\n  kms_key_arn = aws_kms_key.lab_cmk.arn\n}",
+    "preconditionsZh": "需先创建KMS CMK与aws_backup_plan。",
+    "preconditionsEn": "Requires KMS CMK and an associated aws_backup_plan.",
+    "costNoteZh": "按各服务备份存储GB·月计费(EBS约$0.05/GB·月)，冷存储更低；跨Region复制计流量费。",
+    "costNoteEn": "Billed per GB-month of warm/cold backup storage plus cross-Region copy transfer."
+  },
+  "cliExample": {
+    "code": "aws backup list-recovery-points-by-backup-vault --backup-vault-name demo-dr-backup-vault",
+    "preconditionsZh": "需具备backup:ListRecoveryPointsByBackupVault权限。",
+    "preconditionsEn": "Requires backup:ListRecoveryPointsByBackupVault permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-blob-storage",
+    "gcp": "gcp-cloud-storage",
+    "oci": "oci-object-storage"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何设计一套即使生产账户Root被攻破也能保住数据的AWS防勒索备份架构？",
+      "questionEn": "How do you design an AWS backup architecture that survives production Root compromise?",
+      "answerZh": "使用AWS Backup自动将加密副本推送到独立隔离Backup账户，在目标Vault启用Compliance模式WORM Vault Lock，并用Organizations SCP禁止解绑或修改策略。",
+      "answerEn": "Replicate encrypted backups to a dedicated isolated Backup Account protected by WORM Compliance Vault Lock and Organizations SCP guardrails."
+    }
+  ],
+  "speechZh": "AWS Backup用统一标签策略集中管理数据库、磁盘和文件系统的定时备份，并借助不可变Vault Lock防勒索锁定与跨账户异地复制，守住数据安全的最后防线。",
+  "speechEn": "AWS Backup centralizes policy-driven backups across EBS, RDS, EFS, and DynamoDB with WORM Vault Lock immutability and cross-account DR replication.",
+  "speechJa": "AWS Backupはタグベースで複数サービスのバックアップを統合管理し、Vault Lockでランサムウェア対策を実現します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/aws-backup/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,141 @@
+{
+  "id": "oci-block-volume",
+  "platform": "oci",
+  "nameEn": "OCI Block Volume",
+  "nameZh": "块存储卷 (OCI Block Volume)",
+  "nameJa": "OCI ブロックボリューム",
+  "category": "Storage",
+  "modelType": "block-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "全NVMe高性能持久化块存储服务，业内首创滑块式VPUs(Volume Performance Units 0-120)实时自动弹性调优(Auto-Tuning)，支持跨Region异步块复制与OKE Block CSI持久卷。",
+    "en": "NVMe-backed persistent block storage featuring slider-based Volume Performance Units (0–120 VPUs) with live Performance Auto-Tuning, cross-Region async replication, and OKE CSI integration."
+  },
+  "workingPrinciple": {
+    "zh": "通过Paravirtualized或高性能iSCSI多路径挂载至VM/裸金属，数据在AD内自动多副本冗余。开启Detached/Performance Auto-Tuning后，负载高时自动升至Ultra High Performance(高达300,000 IOPS)，闲置自动降回Lower Cost省钱！",
+    "en": "Attaches via Paravirtualized or multipath iSCSI with automatic intra-AD redundancy. Performance Auto-Tuning dynamically scales VPUs up during I/O peaks and scales back down when idle to save cost."
+  },
+  "internalStructure": {
+    "zh": "Boot/Block Volume(50GB-32TB)、VPUs性能滑块(0 Lower Cost / 10 Balanced / 20 Higher / 30-120 Ultra)、Auto-Tuning、Volume Groups(多盘一致性快照)与Block CSI Driver。",
+    "en": "Boot/Block Volumes, 0–120 VPU Performance Slider, Auto-Tuning, Volume Groups, and OKE CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "开启Auto-Tuning自动随I/O波峰升性能、波谷降账单，无需人工猜测IOPS",
+      "支持极低底价Lower Cost(0 VPU仅约$0.0255/GB·月)大幅压降冷盘与休眠盘成本",
+      "支持Volume Groups跨多块数据盘创建崩溃一致性快照并异步复制到灾备Region"
+    ],
+    "en": [
+      "Auto-Tuning dynamically scales VPUs with live I/O demand",
+      "Lower Cost 0-VPU tier slashes idle/cold block disk costs to ~$0.0255/GB-mo",
+      "Volume Groups take crash-consistent multi-disk backups and cross-Region replicas"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "OCI Compute与裸金属高性能数据库/中间件存储卷",
+      "OKE有状态StatefulSet PVC(通过oci-bv StorageClass动态供应)",
+      "跨东京-大阪Region块级异步容灾复制"
+    ],
+    "en": [
+      "High-IOPS Compute/Bare Metal database storage",
+      "OKE StatefulSet PVCs via oci-bv StorageClass",
+      "Cross-Region Tokyo-to-Osaka block DR replication"
+    ]
+  },
+  "dependencies": [
+    "oci-region"
+  ],
+  "relatedServices": [
+    "oci-compute",
+    "oci-oke",
+    "oci-vault",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "iSCSI Multipath / Paravirtualized NVMe"
+  ],
+  "securityPermissions": {
+    "zh": "所有卷默认启用AES-256静态加密，高合规场景绑定OCI Vault CMEK并开启In-Transit Encryption。",
+    "en": "Encrypted at rest by default; attach OCI Vault CMEK and enable In-Transit Encryption for regulated workloads."
+  },
+  "configParameters": [
+    {
+      "name": "vpus_per_gb",
+      "example": "10",
+      "descZh": "每GB性能单位(10=Balanced, 20=Higher, 30+=Ultra)",
+      "descEn": "Volume Performance Units per GB"
+    }
+  ],
+  "highAvailability": {
+    "zh": "AD内多副本同步冗余；通过Cross-Region Asynchronous Replication保护单Region灾备。",
+    "en": "Multi-copy durable inside AD with native Cross-Region Asynchronous Replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "选择iSCSI挂载方式却忘记在Linux系统内执行iscsiadm发现与连接命令导致lsblk看不到磁盘",
+      "误将Boot/Block Volume与Compute建在不同AD导致无法挂载"
+    ],
+    "en": [
+      "iSCSI attachments require running iscsiadm login commands inside guest OS",
+      "Volume and Compute in different ADs cannot attach"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OCI控制台显示Block Volume已Attached但OS内lsblk看不到新盘",
+      "symptomEn": "Block Volume shows Attached in OCI Console yet missing in lsblk",
+      "causeZh": "挂载模式选了iSCSI而非Paravirtualized，且未在OS内执行控制台生成的iscsiadm命令",
+      "causeEn": "Attached as iSCSI without running guest iscsiadm discovery/login commands",
+      "fixZh": "对常规VM改选Paravirtualized免命令行即插即用，或执行OCI提供的iscsiadm脚本并写入_netdev到fstab",
+      "fixEn": "Use Paravirtualized mode for plug-and-play or run the OCI-generated iscsiadm commands with _netdev in /etc/fstab"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_volume\" \"lab_bv\" {\n  availability_domain = data.oci_identity_availability_domains.lab_ads.availability_domains[0].name\n  compartment_id      = var.compartment_ocid\n  display_name        = \"demo-oci-block-vol\"\n  size_in_gbs         = 50\n  vpus_per_gb         = 10\n  is_auto_tune_enabled = true\n}",
+    "preconditionsZh": "最小容量50GB；开启is_auto_tune_enabled可自动平衡性能与成本。",
+    "preconditionsEn": "Minimum size is 50 GB; enable is_auto_tune_enabled for automatic cost/perf tuning.",
+    "costNoteZh": "基础存储约$0.0255/GB·月(远低于AWS gp3 $0.08/GB)，10 VPU性能费约$0.017/GB·月(Always Free含200GB)。",
+    "costNoteEn": "Base ~$0.0255/GB-mo + ~$0.017/GB-mo for Balanced 10 VPUs (200 GB Always Free)."
+  },
+  "cliExample": {
+    "code": "oci bv volume list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ebs",
+    "azure": "azure-managed-disks",
+    "gcp": "gcp-persistent-disk",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI Block Volume的Performance Auto-Tuning如何帮助云团队实现FinOps降本？",
+      "questionEn": "How does OCI Block Volume Performance Auto-Tuning optimize FinOps?",
+      "answerZh": "它既会在磁盘卸载(Detached)时自动将VPU归零至Lower Cost(仅$0.0255/GB)，也能在运行态按实时IOPS动态上下调整VPU，避免全天候为峰值性能买单。",
+      "answerEn": "It drops detached volumes to 0-VPU Lower Cost automatically and scales running VPUs up/down dynamically with real I/O demand."
+    }
+  ],
+  "speechZh": "OCI块存储独创VPU滑块与自动弹性调优功能，业务高峰时自动拉升至超高IOPS，低谷或卸载时自动回落降费，并原生无缝支撑OKE持久化存储卷。",
+  "speechEn": "OCI Block Volume features VPU slider tiers and live Performance Auto-Tuning that scales IOPS dynamically with workload demand while backing OKE PersistentVolumes.",
+  "speechJa": "OCIブロックボリュームはVPUスライダーと自動チューニングで性能とコストをリアルタイム最適化します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Block/Concepts/overview.htm",
+  "verifiedDate": "2026-12-01"
+}

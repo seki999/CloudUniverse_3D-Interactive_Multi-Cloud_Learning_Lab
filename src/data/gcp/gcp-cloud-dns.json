@@ -1,0 +1,142 @@
+{
+  "id": "gcp-cloud-dns",
+  "platform": "gcp",
+  "nameEn": "Google Cloud DNS",
+  "nameZh": "全球域名解析 (Cloud DNS)",
+  "nameJa": "Cloud DNS",
+  "category": "Networking & Edge",
+  "modelType": "dns",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "依托Google全球Anycast网络的100% SLA权威与私有DNS服务，支持公有托管区、VPC私有区、Peering Zone、混合云Forwarding Zone与DNSSEC一键签名。",
+    "en": "Google’s 100% SLA global Anycast authoritative and private DNS service supporting Public Zones, Private Zones, Forwarding/Peering Zones, Routing Policies, and turnkey DNSSEC."
+  },
+  "workingPrinciple": {
+    "zh": "针对公网请求由全球最近Anycast节点响应，支持Geo与Weighted加权路由；在VPC内部通过Server Policy开启Inbound/Outbound混合云转发，无需自建任何DNS虚拟机即可打通本地AD与跨云私网域名。",
+    "en": "Resolves public records from nearest global Anycast PoPs with Geo/Weighted policies, while VPC Server Policies provide serverless inbound/outbound hybrid DNS forwarding."
+  },
+  "internalStructure": {
+    "zh": "Public Managed Zone、Private Managed Zone、Forwarding & Peering Zones、DNS Server Policies(Inbound/Logging)与Response Policies(RPZ防火墙)。",
+    "en": "Public/Private/Forwarding/Peering Zones, Server Policies, and Response Policies (RPZ)."
+  },
+  "keyFeatures": {
+    "zh": [
+      "100%可用性SLA与毫秒级全球Anycast解析",
+      "无服务器混合云DNS转发免维护BIND/Resolver ENI小时费",
+      "支持Split-Horizon同名内外网差异解析与DNS Response Policies安全过滤"
+    ],
+    "en": [
+      "100% SLA global Anycast infrastructure",
+      "Serverless hybrid DNS forwarding without per-ENI hourly fees",
+      "Split-Horizon DNS and Response Policies (RPZ)"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公网域名权威解析与多Region地理就近路由",
+      "GKE与私有微服务内部域名托管(Private Zone)",
+      "经Cloud Interconnect/HA VPN转发解析AWS或本地企业私有域名"
+    ],
+    "en": [
+      "Authoritative public DNS with geolocation routing",
+      "Internal VPC service naming via Private Zones",
+      "Hybrid DNS forwarding over Interconnect/VPN"
+    ]
+  },
+  "dependencies": [
+    "gcp-region"
+  ],
+  "relatedServices": [
+    "gcp-vpc",
+    "gcp-cloud-lb",
+    "aws-route53"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)",
+    "DNSSEC"
+  ],
+  "securityPermissions": {
+    "zh": "公有区一键开启DNSSEC防投毒；在VPC Server Policy开启enable_logging审计全部出站DNS查询。",
+    "en": "Enable DNSSEC on public zones and turn on VPC DNS query logging via Server Policies."
+  },
+  "configParameters": [
+    {
+      "name": "visibility",
+      "example": "private / public",
+      "descZh": "公网权威区或VPC私有区",
+      "descEn": "Public or Private zone visibility"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球Anycast权威网络100% SLA。",
+    "en": "100% SLA global Anycast DNS."
+  },
+  "commonErrors": {
+    "zh": [
+      "配置混合云Outbound Forwarding到私有IP却忘记设置private_forwarding_path导致走公网失败",
+      "混合云对端防火墙未放行Google特殊源段35.199.192.0/19的53端口"
+    ],
+    "en": [
+      "Missing private_forwarding_path sends hybrid DNS over Internet",
+      "Peer firewall blocks GCP DNS source range 35.199.192.0/19"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Cloud DNS转发至本地/AWS私有DNS服务器全部超时",
+      "symptomEn": "Cloud DNS outbound forwarding times out",
+      "causeZh": "对端防火墙或路由表未放行Google Cloud DNS固定出站源段35.199.192.0/19访问UDP/TCP 53",
+      "causeEn": "Remote firewall or route table lacks GCP DNS forwarding range 35.199.192.0/19",
+      "fixZh": "在本地/AWS防火墙与路由表显式放行35.199.192.0/19的UDP/TCP 53，并确认Cloud Router已通告该网段",
+      "fixEn": "Permit 35.199.192.0/19 on UDP/TCP 53 at the peer and ensure return routing back to GCP"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_dns_managed_zone\" \"lab_priv\" {\n  name       = \"demo-internal-zone\"\n  dns_name   = \"internal.demo-cloudlab.example.\"\n  visibility = \"private\"\n  private_visibility_config {\n    networks { network_url = google_compute_network.lab_vpc.id }\n  }\n}",
+    "preconditionsZh": "dns_name必须以英文句点.结尾，并启用dns.googleapis.com。",
+    "preconditionsEn": "dns_name must include a trailing dot and dns.googleapis.com enabled.",
+    "costNoteZh": "每个Managed Zone约$0.20/月，查询约$0.40/百万次，混合云Server Policy无高额ENI小时费！",
+    "costNoteEn": "~$0.20/mo per zone + $0.40/million queries with no costly ENI hourly fee."
+  },
+  "cliExample": {
+    "code": "gcloud dns managed-zones list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-route53",
+    "azure": "azure-dns",
+    "oci": "oci-vcn",
+    "kubernetes": "k8s-coredns"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "使用GCP Cloud DNS向混合云转发查询时，对端必须放行哪个特殊源IP网段？",
+      "questionEn": "Which special source CIDR must remote firewalls allow for GCP Cloud DNS outbound forwarding?",
+      "answerZh": "Google Cloud DNS统一从35.199.192.0/19发起私网转发查询，对端防火墙必须放行该段53端口且保证回程路由指回GCP。",
+      "answerEn": "35.199.192.0/19 must be permitted on UDP/TCP 53 with symmetric return routing back to GCP."
+    }
+  ],
+  "speechZh": "Google Cloud DNS提供百分之百SLA的全球Anycast解析，且混合云双向DNS转发无需支付高额ENI小时费。配置转发时切记在远端放行35.199.192.0/19源网段。",
+  "speechEn": "Google Cloud DNS delivers 100% SLA global Anycast resolution and serverless hybrid forwarding without hourly ENI charges.",
+  "speechJa": "Cloud DNSは100% SLAのグローバルAnycast DNSとサーバーレスなハイブリッド転送を提供します。",
+  "officialDocsUrl": "https://cloud.google.com/dns/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

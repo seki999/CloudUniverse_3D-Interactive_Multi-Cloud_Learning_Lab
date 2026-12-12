@@ -1,0 +1,141 @@
+{
+  "id": "mc-rag-pipeline",
+  "platform": "multi-cloud",
+  "nameEn": "Enterprise RAG Retrieval Pipeline",
+  "nameZh": "企业级 RAG 检索增强生成流水线",
+  "nameJa": "エンタープライズ RAG パイプライン",
+  "category": "AI & Agent Architecture",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "data-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "检索增强生成(Retrieval-Augmented Generation)生产级云架构，通过离线文档切分向量化索引与在线混合检索+重排+权限过滤，让大语言模型基于企业最新私有知识库准确作答并附带可核验来源引用，大幅抑制AI幻觉。",
+    "en": "A production Retrieval-Augmented Generation architecture combining offline document chunking/embedding pipelines with online hybrid retrieval, reranking, ACL filtering, and citation-grounded LLM generation."
+  },
+  "workingPrinciple": {
+    "zh": "双管道协同：1.离线摄取管道(S3/GCS文档上传 -> 事件触发Lambda/Job -> 清洗解析PDF/Markdown -> 语义分块Chunking -> Embedding模型向量化 -> 写入Vector DB带ACL元数据)；2.在线推理管道(用户提问 -> Guardrail安全检测 -> Query改写与向量化 -> 混合检索BM25+kNN -> Cross-Encoder Rerank -> 注入Top-K上下文送LLM流式生成并附Citation)。",
+    "en": "Two pipelines: Offline Ingestion (S3/GCS -> event trigger -> parsing & semantic chunking -> Embeddings -> Vector DB with ACL metadata) and Online Inference (Guardrails -> hybrid BM25+kNN search -> Reranker -> grounded LLM streaming with citations)."
+  },
+  "internalStructure": {
+    "zh": "Document Store(S3/GCS)、Ingestion Worker(Chunker+Embedder)、Vector DB(HNSW+BM25)、Reranker Model、LLM Inference(Bedrock/Vertex AI)、Semantic Cache与Guardrails。",
+    "en": "Document Store, Chunking/Embedding Worker, Hybrid Vector DB, Cross-Encoder Reranker, Foundation LLM, Semantic Cache, and Guardrails."
+  },
+  "keyFeatures": {
+    "zh": [
+      "无需昂贵全量微调即可分钟级同步企业最新规章、排障Runbook与代码文档",
+      "在向量检索阶段强制注入用户ACL元数据过滤(Security Trimming)防越权泄露机密文档",
+      "通过Hybrid Search + Rerank + Citation将回答准确率与可审计性拉升至企业生产标准"
+    ],
+    "en": [
+      "Minutes-level knowledge freshness without costly LLM fine-tuning",
+      "Pre-filter ACL Security Trimming prevents leaking restricted docs across roles",
+      "Hybrid Search + Reranking + Citations deliver auditable accuracy"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业运维故障排查知识库助手、研发文档问答与法务合规检索",
+      "结合AI Agent先查RAG架构规范再调用运维工具自动定位云故障"
+    ],
+    "en": [
+      "SRE incident-runbook assistant and internal engineering Q&A",
+      "Grounding AI Agents with verified enterprise policies before tool execution"
+    ]
+  },
+  "dependencies": [
+    "mc-vector-db",
+    "aws-bedrock"
+  ],
+  "relatedServices": [
+    "mc-ai-agent-orchestrator",
+    "aws-s3",
+    "gcp-vertex-ai"
+  ],
+  "networkProtocols": [
+    "HTTPS / SSE Streaming (TCP/443)",
+    "gRPC"
+  ],
+  "securityPermissions": {
+    "zh": "实施严格Document-Level ACL过滤(用户无权看的文档绝对不能进LLM上下文！)、防御间接Prompt Injection(文档中藏恶意指令)与出入口PII脱敏。",
+    "en": "Enforce strict document-level ACL metadata filtering before LLM context assembly, defend against indirect prompt injection, and redact PII."
+  },
+  "configParameters": [
+    {
+      "name": "top_k_rerank",
+      "example": "20 -> 5",
+      "descZh": "先混合粗召回20条再重排精选5条送入LLM",
+      "descEn": "Recall 20 candidates via hybrid search, rerank to top 5"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多Region模型推理配置(Cross-Region Inference)搭配ElastiCache语义缓存降延迟防限流。",
+    "en": "Pair multi-Region LLM inference profiles with in-memory semantic caching."
+  },
+  "commonErrors": {
+    "zh": [
+      "固定字符硬切分把表格与代码块腰斩导致检索语义残缺引发幻觉",
+      "忽略文档权限过滤导致普通员工通过提问套出高管机密财务文档"
+    ],
+    "en": [
+      "Naive fixed-character splitting destroys tables/code and causes hallucinations",
+      "Missing ACL pre-filtering leaks confidential documents across roles"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "RAG系统频繁答非所问、编造不存在的配置或响应超10秒",
+      "symptomEn": "RAG hallucinates inaccurate answers or exceeds 10s latency",
+      "causeZh": "纯向量检索遗漏精确术语、Top-K过多塞入噪音上下文、或缺少语义缓存与流式SSE输出",
+      "causeEn": "Pure vector misses exact terms, noisy Top-K context dilutes prompt, or non-streaming sync call",
+      "fixZh": "改用语义/Markdown结构分块+BM25/向量混合检索+Rerank精排+ACL过滤，开启SSE流式输出与LLM评估指标(Faithfulness/Recall)",
+      "fixEn": "Adopt structure-aware chunking, Hybrid BM25+Vector + Rerank, SSE streaming, and automated Faithfulness/Recall evals"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Architectural blueprint locals for simulated Enterprise RAG stack\nlocals {\n  rag_pipeline_config = {\n    chunk_strategy = \"semantic-markdown-512tokens\"\n    retrieval_mode = \"hybrid-bm25-hnsw\"\n    rerank_top_n   = 5\n    acl_enforce    = true\n  }\n}",
+    "preconditionsZh": "可结合AWS Bedrock Knowledge Bases + S3 + OpenSearch或GCP Vertex AI RAG Engine快速落地。",
+    "preconditionsEn": "Implement on AWS Bedrock Knowledge Bases or GCP Vertex AI RAG Engine.",
+    "costNoteZh": "主要成本来自Embedding入库、向量库常驻节点与在线LLM Input/Output Tokens。",
+    "costNoteEn": "Driven by embedding ingestion, vector index hosting, and LLM input/output tokens."
+  },
+  "cliExample": {
+    "code": "# Evaluate RAG retrieval latency & groundedness via synthetic benchmark API\n# curl -sS https://api.demo-cloudlab.example/v1/rag/query -d '{\"q\":\"How to debug BGP IDLE?\"}'",
+    "preconditionsZh": "示例端点为RFC 2606虚构域名，真实系统应附带Bearer JWT鉴权。",
+    "preconditionsEn": "Fictional .example endpoint; attach Bearer JWT in real deployments.",
+    "costNoteZh": "按实际LLM Token用量计费。",
+    "costNoteEn": "Billed per LLM token."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-bedrock",
+    "azure": "azure-cosmos-db",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "企业级RAG架构中“文档级权限控制(ACL Security Trimming)”为什么必须在检索阶段而不是生成后再过滤？",
+      "questionEn": "Why must RAG enforce Document-Level ACLs during retrieval rather than post-generation?",
+      "answerZh": "若生成后再过滤，受限文档内容已被LLM吸收并可能以间接总结形式泄露，且白白浪费Token；在向量库查询阶段直接加metadata filter(group_id IN user_groups)才能从根源杜绝越权泄露。",
+      "answerEn": "Post-generation filtering risks leaking restricted facts inside LLM summaries; pre-filtering metadata inside the Vector DB guarantees unauthorized chunks never enter the prompt."
+    }
+  ],
+  "speechZh": "企业级RAG架构由离线文档切片向量化与在线混合检索重排两条流水线构成，让大模型依托企业最新私有文档准确作答并附来源引用。安全上务必在向量检索前就执行文档级权限过滤。",
+  "speechEn": "Enterprise RAG pairs offline semantic chunking and embedding with online hybrid retrieval, reranking, and strict pre-retrieval ACL filtering to ground LLMs accurately.",
+  "speechJa": "エンタープライズRAGはハイブリッド検索・リランキング・権限フィルタリングでハルシネーションと情報漏洩を防ぎます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html",
+  "verifiedDate": "2026-12-01"
+}

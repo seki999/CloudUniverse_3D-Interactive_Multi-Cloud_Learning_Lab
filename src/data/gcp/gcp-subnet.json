@@ -1,0 +1,139 @@
+{
+  "id": "gcp-subnet",
+  "platform": "gcp",
+  "nameEn": "GCP Regional Subnet",
+  "nameZh": "GCP 区域子网 (Subnet)",
+  "nameJa": "GCP サブネット",
+  "category": "Networking",
+  "modelType": "subnet",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "GCP全球VPC内部按Region划分的区域级IP段，跨越该区域内所有Zones，原生支持Secondary IP Ranges为GKE Pod与Service提供独立地址池并支持零停机在线扩容CIDR。",
+    "en": "A Regional IP range inside a Global VPC spanning all Zones in that Region, supporting Secondary IP Ranges for GKE Pods/Services and live CIDR expansion without downtime."
+  },
+  "workingPrinciple": {
+    "zh": "支持Private Google Access开关，让无公网IP实例直连GCP托管API；支持在线扩大主网段掩码(如/24扩至/22)而不中断运行中的VM与GKE节点；每个子网仅保留4个IP(.0、.1网关、倒数第2、末位)。",
+    "en": "Spans all Zones in its Region, supports Private Google Access for private-only VMs, expands CIDR masks live without disruption, and provides alias Secondary Ranges for GKE VPC-native Pods."
+  },
+  "internalStructure": {
+    "zh": "Primary IPv4 CIDR、Secondary IP Ranges(GKE Pods/Services)、Private Google Access开关、Purpose(PRIVATE/REGIONAL_MANAGED_PROXY)与VPC Flow Logs。",
+    "en": "Primary CIDR, Secondary IP Ranges (for GKE), Private Google Access toggle, Subnet Purpose, and Flow Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持在线无损扩容CIDR掩码，告别AWS/Azure重新建子网的痛苦",
+      "原生Secondary IP Ranges优雅支撑GKE VPC-native别名IP",
+      "单个开关Private Google Access即可私网直达GCS、BigQuery与Artifact Registry"
+    ],
+    "en": [
+      "Expand subnet CIDR live with zero downtime",
+      "Secondary IP Ranges cleanly power GKE VPC-native Pods & Services",
+      "One-click Private Google Access reaches GCP APIs without public IPs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为GKE规划主节点段+Pod/Service二级网段",
+      "私有计算子网开启Private Google Access无公网访问GCP托管服务",
+      "配置专用Proxy-Only Subnet承载区域级Internal/External Envoy LB"
+    ],
+    "en": [
+      "GKE VPC-native primary + secondary Pod/Service CIDRs",
+      "Private subnets accessing GCS/BigQuery via Private Google Access",
+      "Proxy-Only subnets for regional Envoy Load Balancers"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc"
+  ],
+  "relatedServices": [
+    "gcp-cloud-nat",
+    "gcp-gke",
+    "gcp-vpc-firewall"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6",
+    "Private Google Access"
+  ],
+  "securityPermissions": {
+    "zh": "始终开启private_ip_google_access=true与VPC Flow Logs抽样审计，VM不分配外部公网IP。",
+    "en": "Enable private_ip_google_access and VPC Flow Logs while keeping workload VMs private-only."
+  },
+  "configParameters": [
+    {
+      "name": "private_ip_google_access",
+      "example": "true",
+      "descZh": "允许无公网IP虚机走内网访问Google API",
+      "descEn": "Allow private VMs to reach Google APIs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "子网天然跨区域内所有Zones。",
+    "en": "Spans all Zones in the Region automatically."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置Secondary IP Ranges导致无法创建生产VPC-Native GKE集群",
+      "CIDR只能扩大掩码(如/24->/22)，不能缩小"
+    ],
+    "en": [
+      "Missing Secondary Ranges blocks VPC-native GKE",
+      "CIDRs can expand online but cannot shrink"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "无公网IP的Compute Engine拉取Artifact Registry或访问GCS超时",
+      "symptomEn": "Private VM times out reaching GCS or Artifact Registry",
+      "causeZh": "子网未开启Private Google Access，或未配置通往restricted.googleapis.com的路由",
+      "causeEn": "Private Google Access disabled on subnet or missing default/restricted route",
+      "fixZh": "在子网启用private_ip_google_access=true并核实存在指向default-internet-gateway的0.0.0.0/0或199.36.153.4/30路由",
+      "fixEn": "Enable private_ip_google_access and ensure a route to Google APIs (199.36.153.4/30 or 0.0.0.0/0)"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_subnetwork\" \"lab_sub\" {\n  name                     = \"demo-tokyo-app\"\n  ip_cidr_range            = \"10.40.10.0/24\"\n  region                   = \"asia-northeast1\"\n  network                  = google_compute_network.lab_vpc.id\n  private_ip_google_access = true\n}",
+    "preconditionsZh": "需先创建Custom Mode VPC。",
+    "preconditionsEn": "Requires Custom Mode VPC.",
+    "costNoteZh": "子网本身免费。",
+    "costNoteEn": "Subnets are free."
+  },
+  "cliExample": {
+    "code": "gcloud compute networks subnets list --network=demo-global-vpc",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-subnet",
+    "azure": "azure-subnet",
+    "oci": "oci-subnet"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "GCP子网相比AWS子网有哪两个显著工程便利性？",
+      "questionEn": "What two engineering conveniences do GCP subnets have over AWS subnets?",
+      "answerZh": "第一，GCP子网是区域级跨所有Zones；第二，GCP子网支持在业务运行中无停机扩大主CIDR范围，并原生提供Secondary IP Ranges给GKE使用。",
+      "answerEn": "GCP subnets span all Zones regionally and support live zero-downtime CIDR expansion plus built-in Secondary IP Ranges for GKE."
+    }
+  ],
+  "speechZh": "GCP子网是区域级网段，支持业务不停机在线扩容CIDR，只需打开Private Google Access开关就能让无公网IP的虚拟机直连谷歌云各项托管服务。",
+  "speechEn": "GCP Subnets are Regional, support zero-downtime CIDR expansion, provide Secondary IP Ranges for GKE, and enable Private Google Access with a single toggle.",
+  "speechJa": "GCPサブネットはリージョン単位で動作し、無停止でのCIDR拡張とPrivate Google Accessに対応します。",
+  "officialDocsUrl": "https://cloud.google.com/vpc/docs/subnets",
+  "verifiedDate": "2026-12-01"
+}

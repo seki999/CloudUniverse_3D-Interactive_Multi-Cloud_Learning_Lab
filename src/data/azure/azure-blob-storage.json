@@ -1,0 +1,141 @@
+{
+  "id": "azure-blob-storage",
+  "platform": "azure",
+  "nameEn": "Azure Blob Storage",
+  "nameZh": "对象存储 (Azure Blob Storage)",
+  "nameJa": "Azure Blob Storage",
+  "category": "Storage",
+  "modelType": "object-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "Azure海量非结构化对象存储服务(支持Data Lake Gen2分层命名空间)，提供LRS/ZRS/GRS/GZRS多级冗余(最高16个9持久性)与Hot/Cool/Cold/Archive四档成本分层。",
+    "en": "Azure’s massive-scale object storage (with optional ADLS Gen2 hierarchical namespace), delivering up to 16 nines durability via GZRS and Hot/Cool/Cold/Archive access tiers."
+  },
+  "workingPrinciple": {
+    "zh": "在Storage Account下以Container与Blob组织数据。支持Block Blob(文件/媒体)、Append Blob(日志)与Page Blob，数据自动按所选冗余策略在同AZ(LRS)、3 AZ(ZRS)或配对Region(GZRS)同步/异步多副本落盘。",
+    "en": "Organizes Block, Append, and Page Blobs inside Storage Account Containers, automatically replicating across 3 copies in one AZ (LRS), 3 AZs (ZRS), or Paired Regions (GZRS)."
+  },
+  "internalStructure": {
+    "zh": "Storage Account(全局唯一小写名)、Containers、Blobs(Block/Append/Page)、Access Tiers、Immutable WORM Policy、Soft Delete与Lifecycle Rules。",
+    "en": "Storage Account, Containers, Blobs, Access Tiers, WORM Immutability, Soft Delete, and Lifecycle Management."
+  },
+  "keyFeatures": {
+    "zh": [
+      "GZRS(跨3 AZ+配对Region异步复制)提供16个9持久性",
+      "支持Entra ID RBAC替代传统Shared Account Key实现更细粒度审计",
+      "支持Hierarchical Namespace秒变Hadoop/Spark兼容数据湖(ADLS Gen2)"
+    ],
+    "en": [
+      "GZRS offers 16 nines durability across AZs and Paired Regions",
+      "Entra ID RBAC eliminates shared storage account master keys",
+      "ADLS Gen2 Hierarchical Namespace enables atomic directory renames"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业数据湖、日志归档、AI训练数据集与静态网站托管",
+      "Azure Functions事件触发处理与跨云备份存储",
+      "配合WORM不可变策略满足金融法规归档"
+    ],
+    "en": [
+      "Enterprise data lakes, AI training corpora, and static web hosting",
+      "Event-driven processing with Azure Functions",
+      "WORM regulatory archival"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-functions",
+    "azure-front-door",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "HTTPS REST API (TCP/443)",
+    "SFTP (optional)"
+  ],
+  "securityPermissions": {
+    "zh": "务必设置allow_nested_items_to_be_public=false且shared_access_key_enabled=false(强制Entra ID RBAC)，并用Private Endpoint禁止公网直连。",
+    "en": "Disable anonymous public access and Shared Keys (enforce Entra ID RBAC), and isolate behind Private Endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "account_replication_type",
+      "example": "ZRS / GZRS",
+      "descZh": "跨可用区或跨区域冗余模式",
+      "descEn": "Zone or Geo-Zone redundant replication"
+    }
+  ],
+  "highAvailability": {
+    "zh": "生产首选ZRS(3 AZ同步)或GZRS(3 AZ+跨配对区)。",
+    "en": "Use ZRS or GZRS for production durability."
+  },
+  "commonErrors": {
+    "zh": [
+      "启用Soft Delete与Versioning却未配Lifecycle清理历史版本导致费用翻倍",
+      "Archive层对象忘记Rehydrate(需数小时)直接读取报错BlobArchived"
+    ],
+    "en": [
+      "Unbounded blob versions with Soft Delete inflate bills",
+      "Reading Archive-tier blobs fails with BlobArchived until rehydrated"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "应用使用Entra ID读取Blob报403 AuthorizationPermissionMismatch",
+      "symptomEn": "Entra ID read fails with 403 AuthorizationPermissionMismatch",
+      "causeZh": "赋予了控制面Contributor角色而非数据面Storage Blob Data Reader/Contributor角色",
+      "causeEn": "Principal has control-plane Contributor rather than data-plane Storage Blob Data Reader/Contributor",
+      "fixZh": "在Storage Account IAM中授予Storage Blob Data Reader或Storage Blob Data Contributor数据面角色",
+      "fixEn": "Assign the data-plane Storage Blob Data Reader/Contributor role on the Storage Account"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_storage_account\" \"lab_sa\" {\n  name                          = \"democloudlabst001\"\n  resource_group_name           = azurerm_resource_group.lab_rg.name\n  location                      = azurerm_resource_group.lab_rg.location\n  account_tier                  = \"Standard\"\n  account_replication_type      = \"ZRS\"\n  allow_nested_items_to_be_public = false\n  shared_access_key_enabled     = false\n}",
+    "preconditionsZh": "Storage Account名称须全球唯一且仅限3-24位小写字母和数字。",
+    "preconditionsEn": "Name must be globally unique, 3–24 lowercase alphanumeric chars.",
+    "costNoteZh": "Hot ZRS约$0.023-$0.028/GB·月，Cool与Archive大幅更低。",
+    "costNoteEn": "Hot ZRS ~$0.023–$0.028/GB-mo; Cool/Archive much cheaper."
+  },
+  "cliExample": {
+    "code": "az storage blob list --account-name democloudlabst001 --container-name incoming --auth-mode login -o table",
+    "preconditionsZh": "使用--auth-mode login走Entra ID鉴权无需账户密钥。",
+    "preconditionsEn": "Uses Entra ID RBAC via --auth-mode login.",
+    "costNoteZh": "微小API费。",
+    "costNoteEn": "Negligible API fee."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-s3",
+    "gcp": "gcp-cloud-storage",
+    "oci": "oci-object-storage"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么拥有Storage Account的Contributor角色依然无法用Entra ID读取里面的Blob文件？",
+      "questionEn": "Why can a Contributor on a Storage Account still get 403 reading Blobs via Entra ID?",
+      "answerZh": "Azure严格分离管理平面(Contributor)与数据平面权限；读写对象必须显式拥有Storage Blob Data Reader/Contributor等数据面角色。",
+      "answerEn": "Azure separates management-plane Contributor from data-plane roles; reading objects requires Storage Blob Data Reader/Contributor."
+    }
+  ],
+  "speechZh": "Azure Blob Storage提供最高十六个九的持久性并支持冷热归档分层。配置安全时请关闭共享密钥改用Entra ID数据面RBAC角色，区分清楚管理权限与数据权限。",
+  "speechEn": "Azure Blob Storage scales globally with up to 16 nines durability via GZRS. Disable shared keys and enforce Entra ID data-plane RBAC roles for strong security.",
+  "speechJa": "Azure Blob StorageはZRS/GZRS冗長化とEntra IDデータプレーンRBACを備えたオブジェクトストレージです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/storage/blobs/storage-blobs-introduction",
+  "verifiedDate": "2026-12-01"
+}

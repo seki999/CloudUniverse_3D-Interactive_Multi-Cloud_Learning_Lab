@@ -1,0 +1,145 @@
+{
+  "id": "oci-monitoring",
+  "platform": "oci",
+  "nameEn": "OCI Monitoring, Logging & Bastion",
+  "nameZh": "监控日志与堡垒机 (Monitoring / Logging / Bastion)",
+  "nameJa": "OCI モニタリング / ロギング / Bastion",
+  "category": "Observability & Operations",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "OCI核心可观测与零信任运维三件套：OCI Monitoring(MQL时序指标与告警)、OCI Logging(VCN Flow Logs/审计/Unified Monitoring Agent Syslog)以及完全免费的OCI Bastion无公网IP限时运维隧道。",
+    "en": "OCI’s observability and zero-trust ops suite: OCI Monitoring (MQL metrics & alarms), OCI Logging (VCN Flow Logs, Audit, Syslog via Unified Agent), and free time-bound OCI Bastion sessions."
+  },
+  "workingPrinciple": {
+    "zh": "OCI资源与Unified Monitoring Agent自动上报指标与Syslog/Fluentd日志；Monitoring按MQL规则触发OCI Notifications(Slack/PagerDuty/Functions)；工程师需排障私有OKE或VM时，通过OCI Bastion签发最长3小时临时SSH/端口转发会话，免维护跳板机虚机。",
+    "en": "Streams native metrics and Fluentd/Syslog logs into Monitoring/Logging with MQL alarms into Notifications, while free OCI Bastion creates time-bound (<3 hr) managed SSH and port-forwarding sessions to private VCN targets."
+  },
+  "internalStructure": {
+    "zh": "Monitoring Metrics(MQL查询) & Alarms、Logging(Service/Custom/Audit Logs)、Service Connector Hub、Notifications与OCI Bastion(Managed SSH / Port Forwarding)。",
+    "en": "MQL Metrics & Alarms, Service/Custom/Audit Logs, Service Connector Hub, Notifications, and OCI Bastion."
+  },
+  "keyFeatures": {
+    "zh": [
+      "OCI Bastion完全免费、免维护跳板机VM，精准限时(<=3小时)转发至私有OKE API或数据库",
+      "原生VCN Flow Logs与FastConnect BGP指标直击跨云网络丢包与抖动",
+      "通过Service Connector Hub将日志无缝推送至Streaming、Object Storage或第三方SIEM"
+    ],
+    "en": [
+      "Free serverless OCI Bastion replaces public jump hosts with time-bound port forwarding",
+      "VCN Flow Logs and FastConnect BGP metrics pinpoint cross-cloud packet drops",
+      "Service Connector Hub ships logs cleanly to SIEMs or Object Storage"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS ↔ OCI跨云链路丢包排查(结合VCN Flow Logs + FastConnect BGP状态 + SNMP/Syslog)",
+      "零公网IP安全运维私有OKE集群与Autonomous Database",
+      "企业级统一告警推送至值班平台并触发自动修复Function"
+    ],
+    "en": [
+      "Cross-cloud troubleshooting with VCN Flow Logs, FastConnect telemetry, and Syslog",
+      "Zero-public-IP admin access to private OKE and Autonomous DB",
+      "MQL alerting and automated Function remediation"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn",
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-fastconnect",
+    "oci-oke",
+    "mc-syslog-collector",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTPS Telemetry API",
+    "SSH Port Forwarding (OCI Bastion)",
+    "Syslog / Fluentd"
+  ],
+  "securityPermissions": {
+    "zh": "OCI Bastion仅放行企业固定出口CIDR白名单(client_cidr_block_allow_list)，会话TTL设最短必要时长，且全部Bastion操作写入OCI Audit日志。",
+    "en": "Lock OCI Bastion to strict office/VPN client CIDRs with short session TTLs and immutable Audit trails."
+  },
+  "configParameters": [
+    {
+      "name": "max_session_ttl_in_seconds",
+      "example": "10800",
+      "descZh": "Bastion临时隧道最长有效秒数(默认最高3小时)",
+      "descEn": "Max Bastion session TTL in seconds (up to 3 hrs)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管区域级观测与运维服务，无单点故障。",
+    "en": "Fully managed Regional observability and Bastion services."
+  },
+  "commonErrors": {
+    "zh": [
+      "OCI Bastion忘记放行目标实例NSG接收来自Bastion子网的TCP 22/6443导致端口转发连不上",
+      "关闭了Unified Monitoring Agent的OS权限导致自定义Syslog未上报"
+    ],
+    "en": [
+      "Target NSG blocking Bastion subnet fails port forwarding",
+      "Missing agent Dynamic Group policy blocks custom Syslog ingestion"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "通过OCI Bastion建立Port Forwarding访问私有OKE API 6443时报Connection refused",
+      "symptomEn": "OCI Bastion port forwarding to private OKE 6443 fails",
+      "causeZh": "OKE API Endpoint NSG未放行来自OCI Bastion所在子网CIDR的TCP 6443入站，或客户端IP不在Bastion白名单",
+      "causeEn": "OKE API NSG blocks TCP/6443 from Bastion subnet or client IP not in Bastion allowlist",
+      "fixZh": "核对Bastion client_cidr_block_allow_list，并在OKE API NSG放行来自Bastion私有子网的TCP 6443",
+      "fixEn": "Update Bastion client allowlist and permit TCP/6443 from the Bastion subnet on the OKE API NSG"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_bastion_bastion\" \"lab_bastion\" {\n  bastion_type                 = \"STANDARD\"\n  compartment_id               = var.compartment_ocid\n  target_subnet_id             = oci_core_subnet.lab_oke_priv.id\n  name                         = \"demo-oci-zero-trust-bastion\"\n  client_cidr_block_allow_list = [\"203.0.113.0/24\"]\n}",
+    "preconditionsZh": "示例203.0.113.0/24为RFC 5737虚构运维网段，实际使用时替换为企业出口IP段。",
+    "preconditionsEn": "Replace RFC 5737 placeholder CIDR with your trusted admin egress CIDR.",
+    "costNoteZh": "OCI Bastion完全免费；Monitoring免费含每租户5亿数据点/月，Logging免费含10GB/月。",
+    "costNoteEn": "OCI Bastion is free; Monitoring includes 500M datapoints/mo free and Logging 10 GB/mo free."
+  },
+  "cliExample": {
+    "code": "oci bastion bastion list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI Bastion与传统在公有子网开一台SSH跳板机相比有哪些本质安全改进？",
+      "questionEn": "How does OCI Bastion improve security over a traditional public SSH jump box?",
+      "answerZh": "免去一台长期暴露22端口且需打补丁的公网VM；Bastion按需签发最长3小时临时隧道、严格校验IAM与来源CIDR白名单、全审计记录且服务完全免费。",
+      "answerEn": "Zero long-lived public SSH VM to patch—Bastion enforces IAM + CIDR allowlists with ephemeral <=3 hr audited sessions for free."
+    }
+  ],
+  "speechZh": "OCI通过Monitoring、Logging和完全免费的OCI Bastion构成完整的可观测与零信任运维闭环。排查跨云网络故障时，结合VCN流日志和FastConnect指标能快速锁定丢包节点。",
+  "speechEn": "OCI Monitoring, Logging, and free serverless OCI Bastion form a complete observability and zero-trust operations stack, exposing VCN Flow Logs and FastConnect BGP health.",
+  "speechJa": "OCI Monitoring・Logging・無料のOCI Bastionにより、閉域環境の可観測性とゼロトラスト運用を実現します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Monitoring/Concepts/monitoringoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

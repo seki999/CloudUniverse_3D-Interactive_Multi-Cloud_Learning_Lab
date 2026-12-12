@@ -1,0 +1,143 @@
+{
+  "id": "azure-sql",
+  "platform": "azure",
+  "nameEn": "Azure SQL Database",
+  "nameZh": "托管关系数据库 (Azure SQL)",
+  "nameJa": "Azure SQL Database",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管、始终保持最新引擎版本的PaaS关系型SQL Server数据库服务，提供Hyperscale(最高100TB计算存储分离)、Serverless自动暂停及AI驱动的自动索引调优。",
+    "en": "A fully managed evergreen PaaS relational SQL Server engine offering Hyperscale (100 TB decoupled storage), Serverless auto-pause, and AI-driven automatic index tuning."
+  },
+  "workingPrinciple": {
+    "zh": "General Purpose层将计算与Azure Storage解耦，Business Critical与Hyperscale则采用Always On多副本与分布式Page Servers提供毫秒级写入、Zone-Redundant自动故障切换与主动异地复制(Active Geo-Replication)。",
+    "en": "Separates compute from resilient storage in General Purpose and Hyperscale (distributed Page Servers) or uses Always On replicas in Business Critical for Zone-Redundant failover and Active Geo-Replication."
+  },
+  "internalStructure": {
+    "zh": "Logical SQL Server、Database(vCore / Serverless / Hyperscale)、Failover Group(跨Region自动DNS读写端点)、Private Endpoint与Microsoft Defender for SQL。",
+    "en": "Logical Server, Databases (vCore/Serverless/Hyperscale), Failover Groups, Private Endpoints, and Defender for SQL."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Hyperscale架构实现秒级百TB快照备份与按需只读扩展",
+      "Serverless计算层在闲置时自动休眠暂停计算计费",
+      "内置Entra ID无密码认证、Always Encrypted与自动SQL注入威胁检测"
+    ],
+    "en": [
+      "Hyperscale delivers instant snapshots up to 100 TB",
+      "Serverless compute auto-pauses when idle to cut dev/burst cost",
+      "Entra ID passwordless auth, Always Encrypted, and Defender threat alerts"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业级.NET/Java核心事务型数据库免DBA运维",
+      "配合Failover Group实现双Region自动读写容灾",
+      "突发/非连续业务使用Serverless自动启停省钱"
+    ],
+    "en": [
+      "Enterprise OLTP applications without DBA patching overhead",
+      "Multi-Region automated Failover Groups",
+      "Intermittent workloads on Serverless auto-pause"
+    ]
+  },
+  "dependencies": [
+    "azure-region",
+    "azure-entra-id"
+  ],
+  "relatedServices": [
+    "azure-cosmos-db",
+    "azure-vnet",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "TDS / SQL Server (TCP/1433)",
+    "TLS 1.2/1.3"
+  ],
+  "securityPermissions": {
+    "zh": "禁用Allow Azure services公网开关，全面启用Private Endpoint与Entra ID-Only Authentication(禁用SQL账号密码)。",
+    "en": "Disable public network access, enforce Private Endpoints, and switch to Entra ID-Only Authentication."
+  },
+  "configParameters": [
+    {
+      "name": "sku_name",
+      "example": "GP_S_Gen5_2",
+      "descZh": "通用Serverless 2 vCore规格",
+      "descEn": "General Purpose Serverless 2 vCore SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "开启Zone-Redundant(3 AZ)并配置跨Region Auto-Failover Group。",
+    "en": "Enable Zone-Redundant mode plus cross-Region Failover Groups."
+  },
+  "commonErrors": {
+    "zh": [
+      "误勾Allow Azure services and resources to access this server导致任何Azure租户IP都能连到防火墙端口",
+      "Serverless冷唤醒首次连接未做重试报Login timeout"
+    ],
+    "en": [
+      "Enabling Allow Azure services opens firewall to all Azure tenants",
+      "Serverless wake-up needs client retry logic"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "应用连Azure SQL报Cannot open server requested by the login. Client with IP is not allowed",
+      "symptomEn": "SQL login rejected due to client IP not allowed",
+      "causeZh": "SQL Server防火墙未放行来源或未使用Private Endpoint走私网",
+      "causeEn": "Public firewall blocked client IP or Private Endpoint DNS not linked",
+      "fixZh": "配置Private Endpoint并链接privatelink.database.windows.net私有DNS区，彻底关闭公网入口",
+      "fixEn": "Deploy a Private Endpoint, link privatelink.database.windows.net, and disable public access"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_mssql_server\" \"lab_sql\" {\n  name                         = \"demo-cloudlab-sql-001\"\n  resource_group_name          = azurerm_resource_group.lab_rg.name\n  location                     = azurerm_resource_group.lab_rg.location\n  version                      = \"12.0\"\n  public_network_access_enabled = false\n  azuread_administrator {\n    login_username = \"demo-sql-admin\"\n    object_id      = \"00000000-0000-0000-0000-000000000000\"\n  }\n}",
+    "preconditionsZh": "示例object_id为虚构占位UUID，实际部署请替换为Entra ID安全组Object ID。",
+    "preconditionsEn": "Replace placeholder UUID with your Entra ID security group Object ID.",
+    "costNoteZh": "Serverless按每秒活跃vCore计费(约$0.52/vCore·h)，闲置自动休眠仅收存储费。",
+    "costNoteEn": "Serverless bills per active vCore-second and auto-pauses to storage-only cost."
+  },
+  "cliExample": {
+    "code": "az sql db list -g demo-cloudlab-rg -s demo-cloudlab-sql-001 -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-rds",
+    "gcp": "gcp-cloud-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么开启Azure SQL的\"Allow Azure services\"存在安全隐患？",
+      "questionEn": "Why is \"Allow Azure services and resources to access this server\" considered risky?",
+      "answerZh": "该选项放行的是整个Azure公有云所有客户租户的出口IP，并非仅限你自己订阅！生产务必关闭它并改用Private Endpoint。",
+      "answerEn": "It permits traffic from ANY Azure customer tenant, not just your own subscription; always replace it with Private Endpoints."
+    }
+  ],
+  "speechZh": "Azure SQL Database是全托管关系型数据库，支持百TB级Hyperscale与闲置自动暂停的Serverless模式。安全实践务必关闭公网与Allow Azure Services，全面使用Private Endpoint和Entra ID无密码登录。",
+  "speechEn": "Azure SQL Database provides evergreen managed SQL with Hyperscale storage and Serverless auto-pause. Disable public access and enforce Private Endpoints with Entra ID authentication.",
+  "speechJa": "Azure SQL DatabaseはHyperscaleやServerless自動停止を備えたフルマネージドRDBです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/azure-sql/database/sql-database-paas-overview",
+  "verifiedDate": "2026-12-01"
+}

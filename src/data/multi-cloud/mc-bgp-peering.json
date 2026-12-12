@@ -1,0 +1,144 @@
+{
+  "id": "mc-bgp-peering",
+  "platform": "multi-cloud",
+  "nameEn": "eBGP Multi-Cloud Route Exchange",
+  "nameZh": "跨云 eBGP 动态路由协议",
+  "nameJa": "eBGP マルチクラウドルーティング",
+  "category": "Multi-Cloud Interconnect",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "运行在TCP 179端口上的自治系统间动态路由协议(External BGP)，是AWS、Azure、GCP、OCI及企业数据中心之间自动通告网段前缀、实现主备选路与秒级链路故障收敛的通用语言。",
+    "en": "External Border Gateway Protocol (TCP/179)—the universal dynamic routing control-plane protocol exchanging CIDR prefixes, active-passive preferences, and automated failover across AWS, Azure, GCP, OCI, and on-prem."
+  },
+  "workingPrinciple": {
+    "zh": "两端不同ASN的路由器在/30互联地址上建立TCP 179连接，依次经历Idle -> Connect -> Active -> OpenSent -> OpenConfirm -> Established状态。选路按Local Preference -> 最短AS-Path -> Origin -> MED逐级裁决；配合BFD(UDP 3784)将默认90秒Hold Timer故障检测缩短至300毫秒！",
+    "en": "Peers across distinct ASNs establish TCP/179 sessions transitioning to Established, choosing best paths via Local Preference, AS-Path length, and MED, while BFD slashes failover detection from 90s to ~300ms."
+  },
+  "internalStructure": {
+    "zh": "ASN自治系统号(私有64512-65534 / Oracle 31898 / AWS DXGW)、/30 Peering IPs、BGP状态机、AS-Path Prepending / Communities选路策略、MD5 Auth与BFD。",
+    "en": "ASNs, /30 Peering IPs, BGP FSM, AS-Path Prepending / BGP Communities, MD5 Auth, and BFD."
+  },
+  "keyFeatures": {
+    "zh": [
+      "自动动态感知云端新增子网与链路故障，彻底告别静态路由手工同步",
+      "利用Local Preference、AS-Path Prepending与AWS BGP Communities精确控制主备流量不产生非对称路由",
+      "结合BFD实现亚秒级跨云双链路故障无感倒换"
+    ],
+    "en": [
+      "Eliminates fragile manual static routes across hybrid/multi-cloud",
+      "Controls active/passive path symmetry via AS-Path Prepending and BGP Communities",
+      "Sub-second failure convergence when paired with BFD"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS DXGW(ASN 64513) ↔ 运营商(ASN 65001) ↔ OCI DRG(ASN 31898)动态路由互联",
+      "Direct Connect主链路与IPSec VPN备用链路的自动故障切换(依靠最长前缀与AS-Path优先级)"
+    ],
+    "en": [
+      "AWS DXGW <-> Carrier <-> OCI DRG dynamic cross-cloud routing",
+      "Automatic failover from Direct Connect primary to IPSec VPN backup"
+    ]
+  },
+  "dependencies": [
+    "mc-vlan-8021q"
+  ],
+  "relatedServices": [
+    "aws-dxgw",
+    "oci-drg",
+    "gcp-cloud-router",
+    "mc-carrier-backbone"
+  ],
+  "networkProtocols": [
+    "eBGP (TCP/179)",
+    "BFD (UDP/3784)",
+    "TCP MD5 Signature"
+  ],
+  "securityPermissions": {
+    "zh": "所有BGP邻居强制启用MD5鉴权、配置严格Import/Export Prefix Filter以及Max-Prefix阈值防路由泄露事故。",
+    "en": "Enforce BGP MD5 authentication, strict prefix filters, and max-prefix limits to prevent route leaks."
+  },
+  "configParameters": [
+    {
+      "name": "hold_timer",
+      "example": "90s (or BFD 300ms)",
+      "descZh": "邻居失活判定时间",
+      "descEn": "Neighbor dead timer (accelerated to ~300ms with BFD)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "双专线双BGP会话配合BFD与对称AS-Path策略确保零单点故障。",
+    "en": "Dual BGP sessions over diverse circuits with BFD and symmetric AS-Path tuning."
+  },
+  "commonErrors": {
+    "zh": [
+      "BGP会话因ASN写错或MD5密钥不一致卡在Active/Idle导致跨云路由表全空",
+      "去程走专线1、回程走专线2或VPN引发有状态防火墙丢弃非对称数据包"
+    ],
+    "en": [
+      "ASN/MD5 mismatch holds BGP in Active/Idle leaving empty route tables",
+      "Asymmetric paths across stateful firewalls drop return packets"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨云通信突然全部中断，监控显示BGP会话状态为IDLE或ACTIVE",
+      "symptomEn": "Cross-cloud traffic halts with BGP state IDLE or ACTIVE",
+      "causeZh": "对端ASN配置变更、MD5认证密钥错误、超过AWS Private VIF 100条前缀限制触发Cease重置，或底层L2 VLAN故障",
+      "causeEn": "ASN/MD5 mismatch, >100 prefix limit Cease reset on AWS Private VIF, or L2 VLAN outage",
+      "fixZh": "先Ping /30对端互联IP验证L2/L3连通，再核对双方ASN/MD5与路由聚合(确保<=100条前缀)",
+      "fixEn": "Ping the /30 peer IP to verify L2/L3, check ASN/MD5 match, and summarize prefixes below the 100-route AWS Private VIF cap"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Fictional BGP peering configuration reference across AWS & OCI\nlocals {\n  bgp_topology = {\n    aws_dxgw_asn = 64513\n    carrier_asn  = 65001\n    oci_asn      = 31898\n    aws_peering  = \"169.254.101.0/30\"\n    oci_peering  = \"169.254.201.0/30\"\n  }\n}",
+    "preconditionsZh": "规划跨云BGP时务必绘制完整ASN分配表确保两端与中间商ASN严格不冲突。",
+    "preconditionsEn": "Maintain a clean ASN registry so AWS, Carrier, and OCI ASNs never collide.",
+    "costNoteZh": "BGP协议本身无额外收费。",
+    "costNoteEn": "BGP protocol itself incurs no extra fee."
+  },
+  "cliExample": {
+    "code": "aws directconnect describe-virtual-interfaces --query \"virtualInterfaces[].{Name:virtualInterfaceName,Vlan:vlan,BgpPeers:bgpPeers[].bgpStatus}\"",
+    "preconditionsZh": "核查AWS侧Private VIF的BGP状态是否为up。",
+    "preconditionsEn": "Checks whether AWS Private VIF BGP peer status is up.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-dxgw",
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-router",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么跨云专线经常发生“BGP状态Established但有状态防火墙丢包”的非对称路由问题？如何解决？",
+      "questionEn": "Why does asymmetric routing drop packets on stateful firewalls in multi-cloud BGP, and how do you fix it?",
+      "answerZh": "去程选了链路A经过防火墙A建立状态表，回程若选了链路B经过防火墙B因无会话记录被直接丢弃；解决方案是通过Local Preference与AS-Path Prepending保持双边选路对称，或在边界使用ECMP同步状态。",
+      "answerEn": "Return traffic hitting a different stateful firewall lacks session state and drops; enforce symmetric path preference via Local Preference / AS-Path Prepending."
+    }
+  ],
+  "speechZh": "eBGP是横跨各大公有云和运营商的通用动态路由语言，工作在TCP 179端口。在跨云专线排障中，先Ping通互联/30网段，再确认ASN、MD5密钥、前缀数量上限和双向路由对称性。",
+  "speechEn": "eBGP over TCP/179 is the universal dynamic routing protocol uniting AWS, Azure, GCP, OCI, and carriers. Pair it with BFD for sub-second failover and enforce prefix limits and path symmetry.",
+  "speechJa": "eBGPはマルチクラウド間で経路を自動交換する標準プロトコルで、BFD併用により高速フェイルオーバーを実現します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/directconnect/latest/UserGuide/routing-and-bgp.html",
+  "verifiedDate": "2026-12-01"
+}

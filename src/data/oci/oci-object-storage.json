@@ -1,0 +1,142 @@
+{
+  "id": "oci-object-storage",
+  "platform": "oci",
+  "nameEn": "OCI Object Storage",
+  "nameZh": "对象存储 (OCI Object Storage)",
+  "nameJa": "OCI オブジェクトストレージ",
+  "category": "Storage",
+  "modelType": "object-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "高持久性、强一致性区域级对象存储服务，支持Standard、Infrequent Access、Archive分层与Auto-Tiering，并原生兼容Amazon S3 API便于多云工具无缝迁移。",
+    "en": "High-durability, strongly consistent Regional object storage offering Standard, Infrequent Access, Archive, Auto-Tiering, and native Amazon S3 Compatibility APIs."
+  },
+  "workingPrinciple": {
+    "zh": "对象在Region内跨多AD或跨3个Fault Domains同步纠删码冗余落盘并持续后台静默坏块自愈；支持Pre-Authenticated Requests(PAR)限时分享、Retention Rules(WORM合规锁)与跨Region异步复制。",
+    "en": "Erasure-codes objects across ADs or 3 Fault Domains with continuous self-healing, offering Auto-Tiering, WORM Retention Rules, Pre-Authenticated Requests, and Cross-Region Replication."
+  },
+  "internalStructure": {
+    "zh": "Tenancy Namespace、Buckets、Objects(最大10 TiB/对象)、Auto-Tiering、Retention Rules(WORM)、Replication Policies与S3 Compatibility API。",
+    "en": "Tenancy Namespace, Buckets, 10 TiB Objects, Auto-Tiering, WORM Retention, Replication, and S3 Compatibility API."
+  },
+  "keyFeatures": {
+    "zh": [
+      "原生提供Amazon S3 Compatibility API，现有AWS SDK/Terraform工具几行配置即可互通",
+      "Auto-Tiering自动在Standard与Infrequent Access间零检索费智能降本",
+      "搭配OCI每月10TB免费公网出站与免费FastConnect出站极具跨云数据湖优势"
+    ],
+    "en": [
+      "Amazon S3 Compatibility API eases multi-cloud tooling migration",
+      "Auto-Tiering saves cost automatically without retrieval surprises",
+      "Pairs with 10 TB free Internet egress and $0/GB FastConnect egress"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Autonomous Database备份、跨云数据湖与Terraform远程State托管",
+      "通过OCI Events触发OCI Functions实时处理新上传文件",
+      "不可变合规审计日志归档(Retention Rules)"
+    ],
+    "en": [
+      "Autonomous DB backups, data lakes, and Terraform state",
+      "Event-driven processing via OCI Events + Functions",
+      "WORM compliance audit archiving"
+    ]
+  },
+  "dependencies": [
+    "oci-region"
+  ],
+  "relatedServices": [
+    "oci-service-gateway",
+    "oci-functions",
+    "oci-vault",
+    "aws-s3"
+  ],
+  "networkProtocols": [
+    "HTTPS OCI REST API (TCP/443)",
+    "Amazon S3 Compatible API"
+  ],
+  "securityPermissions": {
+    "zh": "默认保持Bucket为Private、启用OCI Vault客户托管密钥(CMEK)加密、配合Service Gateway走私网，并限制PAR链接最短有效期。",
+    "en": "Keep buckets Private, encrypt with OCI Vault CMEK, access via Service Gateway, and use short-lived PAR links."
+  },
+  "configParameters": [
+    {
+      "name": "auto_tiering",
+      "example": "InfrequentAccess",
+      "descZh": "开启自动冷热分层省钱",
+      "descEn": "Enable Auto-Tiering"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域内多AD/FD同步冗余；跨Region容灾启用Replication Policy至大阪/备区。",
+    "en": "Regional redundancy plus Cross-Region Replication Policy."
+  },
+  "commonErrors": {
+    "zh": [
+      "误删含活跃Retention Rule锁定对象的桶失败(合规保护机制)",
+      "启用Object Events开关忘记勾选emit_object_events=true导致OCI Events从未触发"
+    ],
+    "en": [
+      "Retention Rules block premature deletion by design",
+      "Forgetting emit_object_events=true prevents OCI Events firing"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "上传对象至OCI桶后未触发下游OCI Function",
+      "symptomEn": "Object upload fails to trigger OCI Function",
+      "causeZh": "Bucket属性object_events_enabled默认为false，未显式开启事件发送",
+      "causeEn": "Bucket object_events_enabled defaults to false",
+      "fixZh": "在Bucket配置中将object_events_enabled设为true并核对OCI Events Rule的Compartment匹配条件",
+      "fixEn": "Set object_events_enabled=true on the bucket and verify OCI Events Rule compartment scope"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_objectstorage_bucket\" \"lab_bucket\" {\n  compartment_id        = var.compartment_ocid\n  namespace             = data.oci_objectstorage_namespace.ns.namespace\n  name                  = \"demo-oci-lab-docs\"\n  access_type           = \"NoPublicAccess\"\n  auto_tiering          = \"InfrequentAccess\"\n  object_events_enabled = true\n}",
+    "preconditionsZh": "需先通过data \"oci_objectstorage_namespace\"查询租户Namespace。",
+    "preconditionsEn": "Resolve tenancy namespace via data source first.",
+    "costNoteZh": "Standard约$0.0255/GB·月(Always Free含20GB)，Archive极低至$0.0026/GB·月。",
+    "costNoteEn": "Standard ~$0.0255/GB-mo (20 GB Always Free); Archive ~$0.0026/GB-mo."
+  },
+  "cliExample": {
+    "code": "oci os bucket list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-s3",
+    "azure": "azure-blob-storage",
+    "gcp": "gcp-cloud-storage"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI Object Storage如何在跨云工具链中复用现有的Amazon S3代码？",
+      "questionEn": "How does OCI Object Storage interoperate with existing S3 tooling?",
+      "answerZh": "OCI原生提供S3 Compatibility API端点(<namespace>.compat.objectstorage.<region>.oraclecloud.com)与Customer Secret Keys，现有AWS SDK或Terraform S3 Backend只需替换endpoint即可直接读写。",
+      "answerEn": "Using the S3 Compatibility API endpoint and Customer Secret Keys, existing AWS SDKs and Terraform S3 backends connect seamlessly."
+    }
+  ],
+  "speechZh": "OCI对象存储不仅具备强一致性和自动冷热分层，还原生兼容Amazon S3协议接口，结合免费FastConnect出站流量，非常契合多云数据流转与容灾备份。",
+  "speechEn": "OCI Object Storage combines strong consistency, Auto-Tiering, and Amazon S3 Compatibility APIs with zero-fee FastConnect egress for effortless multi-cloud data pipelines.",
+  "speechJa": "OCIオブジェクトストレージはS3互換APIとAuto-Tieringを備え、マルチクラウド連携に最適です。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Object/Concepts/objectstorageoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

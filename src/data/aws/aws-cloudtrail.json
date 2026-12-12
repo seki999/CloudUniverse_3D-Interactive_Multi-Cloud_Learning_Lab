@@ -1,0 +1,147 @@
+{
+  "id": "aws-cloudtrail",
+  "platform": "aws",
+  "nameEn": "AWS CloudTrail",
+  "nameZh": "API 操作审计 (AWS CloudTrail)",
+  "nameJa": "AWS CloudTrail",
+  "category": "Security & Governance",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "compliance-governance",
+    "observability",
+    "iam"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "记录AWS账户内几乎所有控制平面API调用(Console、CLI、SDK、IAM与服务间调用)与可选数据平面事件的不可篡改合规审计追踪服务。",
+    "en": "An immutable governance and security audit service recording AWS management-plane API calls (Console, CLI, SDK) and optional data-plane events across all Regions."
+  },
+  "workingPrinciple": {
+    "zh": "每次API调用都会生成结构化JSON审计记录(包含userIdentity、sourceIPAddress、eventName、requestParameters、errorCode等)，实时写入Event History(保留90天)，并通过Organization Trail归档至加密只读S3审计桶并触发EventBridge实时告警。",
+    "en": "Captures structured JSON records (principal, source IP, action, parameters, error code) into 90-day Event History and delivers encrypted, digest-validated archives to central S3 audit buckets and EventBridge."
+  },
+  "internalStructure": {
+    "zh": "Event History(90天默认)、Multi-Region Organization Trail、Management/Data/Insights Events、Log File Validation(SHA-256防篡改摘要链)与CloudTrail Lake。",
+    "en": "Event History, Multi-Region Trails, Management/Data/Insights Events, SHA-256 Log File Integrity Validation, and CloudTrail Lake."
+  },
+  "keyFeatures": {
+    "zh": [
+      "开启Log File Validation通过加密哈希链验证日志是否遭篡改",
+      "捕获谁删除了路由表、改了安全组或提权IAM，是故障复盘与安全取证利器",
+      "CloudTrail Insights自动识别异常API调用突增(如被盗密钥批量开矿机)"
+    ],
+    "en": [
+      "SHA-256 digest chain proves audit logs were not tampered with",
+      "Pinpoints who modified Security Groups, routes, or IAM policies",
+      "CloudTrail Insights detects anomalous API bursts automatically"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "安全应急取证、故障变更回溯(“谁改了这条安全组规则？”)",
+      "ISO27001/SOC2/PCI-DSS强制审计日志归档",
+      "联动EventBridge对Root登录或DeleteTrail立即触发高危告警"
+    ],
+    "en": [
+      "Incident forensics and change attribution",
+      "SOC2/ISO27001/PCI-DSS immutable audit archiving",
+      "Real-time EventBridge alerts on Root logins or IAM privilege escalation"
+    ]
+  },
+  "dependencies": [
+    "aws-s3",
+    "aws-kms"
+  ],
+  "relatedServices": [
+    "aws-iam",
+    "aws-cloudwatch",
+    "aws-eventbridge"
+  ],
+  "networkProtocols": [
+    "HTTPS Audit Delivery (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "全组织开启Multi-Region Trail将日志集中写入独立Log Archive安全账户的S3桶，并启用Object Lock与Log File Validation。",
+    "en": "Deliver Multi-Region Organization Trails to a dedicated Log Archive account S3 bucket with Object Lock and Log File Validation."
+  },
+  "configParameters": [
+    {
+      "name": "is_multi_region_trail",
+      "example": "true",
+      "descZh": "覆盖全部AWS Region避免盲区",
+      "descEn": "Capture events across all AWS Regions"
+    },
+    {
+      "name": "enable_log_file_validation",
+      "example": "true",
+      "descZh": "开启SHA-256日志文件完整性校验",
+      "descEn": "Enable cryptographic log digest validation"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全局多Region托管审计平面，交付目标S3具备11个9持久性。",
+    "en": "Multi-Region managed audit pipeline backed by 11-nines S3 durability."
+  },
+  "commonErrors": {
+    "zh": [
+      "仅建单Region Trail导致攻击者在冷门Region创建资源未被审计",
+      "对高QPS S3桶盲目开启全部Data Events导致账单飙升"
+    ],
+    "en": [
+      "Single-Region trail misses activity in unused Regions",
+      "Enabling Data Events on high-QPS buckets without selectors spikes costs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "生产安全组规则被意外修改但找不到操作记录",
+      "symptomEn": "Security Group changed unexpectedly with missing trail archive",
+      "causeZh": "未配置Multi-Region Trail或仅查看了错误Region的Event History",
+      "causeEn": "No Multi-Region Trail configured or looking in the wrong Region",
+      "fixZh": "在对应Region查询Event History(Authorize/RevokeSecurityGroupIngress)并立即部署组织级Multi-Region Trail",
+      "fixEn": "Filter Event History in the resource Region and deploy an Organization Multi-Region Trail"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_cloudtrail\" \"lab_audit\" {\n  name                       = \"demo-org-audit-trail\"\n  s3_bucket_name             = aws_s3_bucket.lab_docs.id\n  is_multi_region_trail      = true\n  enable_log_file_validation = true\n}",
+    "preconditionsZh": "目标S3桶需附带允许cloudtrail.amazonaws.com写入的Bucket Policy。",
+    "preconditionsEn": "Target S3 bucket must permit cloudtrail.amazonaws.com PutObject.",
+    "costNoteZh": "首个Management Events副本免费；额外副本约$2/十万事件，Data Events约$0.10/十万事件。",
+    "costNoteEn": "First copy of Management Events is free; Data Events ~$0.10 per 100k events."
+  },
+  "cliExample": {
+    "code": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=RevokeSecurityGroupIngress --max-results 5",
+    "preconditionsZh": "需具备cloudtrail:LookupEvents权限。",
+    "preconditionsEn": "Requires cloudtrail:LookupEvents permission.",
+    "costNoteZh": "查询90天Event History免费。",
+    "costNoteEn": "Querying 90-day Event History is free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-monitor",
+    "gcp": "gcp-iam",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何防止获得高权限的攻击者篡改或清空CloudTrail日志？",
+      "questionEn": "How do you protect CloudTrail logs even if a workload account is compromised?",
+      "answerZh": "使用AWS Organizations集中投递到独立安全隔离的Log Archive账户S3桶，开启S3 Object Lock合规模式、Log File Validation，并用SCP禁止成员账户停用Trail。",
+      "answerEn": "Ship logs to an isolated Log Archive account S3 bucket with Object Lock, Log File Validation, and an SCP denying StopLogging/DeleteTrail."
+    }
+  ],
+  "speechZh": "AWS CloudTrail是云端黑匣子，完整记录每一次控制台、CLI和SDK的API操作。遇到安全组被改、路由被删等疑难事故，查CloudTrail可以精确追溯到操作者、来源IP和具体参数。",
+  "speechEn": "AWS CloudTrail acts as your cloud black-box recorder, logging every control-plane API call with caller identity and parameters for security forensics and compliance.",
+  "speechJa": "AWS CloudTrailは全APIコールを記録し、変更追跡とセキュリティ監査を実現します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/cloudtrail/",
+  "verifiedDate": "2026-12-01"
+}

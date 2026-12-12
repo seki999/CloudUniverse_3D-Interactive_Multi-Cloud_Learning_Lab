@@ -1,0 +1,139 @@
+{
+  "id": "k8s-container-runtime",
+  "platform": "kubernetes",
+  "nameEn": "containerd / CRI Runtime",
+  "nameZh": "容器运行时 (containerd / CRI)",
+  "nameJa": "containerd / CRI ランタイム",
+  "category": "Nodes & Runtime",
+  "modelType": "k8s-container",
+  "layer": 4,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "遵循Kubernetes CRI(Container Runtime Interface)标准的底层容器生命周期引擎(主流为containerd与CRI-O)，负责从镜像仓库拉取OCI镜像、解压OverlayFS分层并经runc/gVisor/Kata创建隔离Linux容器进程。",
+    "en": "The CRI-compliant container execution engine (containerd or CRI-O) pulling OCI image layers, mounting OverlayFS filesystems, and launching isolated Linux processes via runc, gVisor, or Kata."
+  },
+  "workingPrinciple": {
+    "zh": "kubelet通过本地Unix Socket发起CRI gRPC调用(RunPodSandbox/CreateContainer/StartContainer)。containerd先拉取镜像并准备OverlayFS合并层，再调用底层OCI运行时runc通过Linux系统调用配置Namespaces与cgroups隔离进程。",
+    "en": "Receives CRI gRPC calls from kubelet over a local Unix socket, pulls OCI image layers into OverlayFS, and delegates to runc (or sandboxed gVisor/Kata) to set up Linux Namespaces and cgroups."
+  },
+  "internalStructure": {
+    "zh": "CRI gRPC Server、Image Puller & Content Store、Snapshotter(OverlayFS)、Shim进程(containerd-shim-runc-v2)与OCI低级运行时(runc / gVisor / Kata Containers)。",
+    "en": "CRI gRPC Server, Content Store, OverlayFS Snapshotter, containerd-shim-runc-v2, and OCI runtime (runc/gVisor/Kata)."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Kubernetes 1.24已彻底移除dockershim，全面直连轻量高效containerd/CRI-O",
+      "Shim进程架构确保containerd守护进程重启时业务容器依然无感持续运行",
+      "通过RuntimeClass支持无缝混部强隔离沙箱(gVisor/Kata)运行不可信代码"
+    ],
+    "en": [
+      "Direct CRI integration without legacy dockershim overhead",
+      "Shim architecture keeps running containers alive across daemon upgrades",
+      "RuntimeClass supports strong gVisor/Kata sandboxing for untrusted workloads"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "所有现代EKS、AKS、GKE、OKE工作节点的默认容器运行底座",
+      "配合RuntimeClass运行AI代码沙箱或多租户不可信函数"
+    ],
+    "en": [
+      "Standard container engine across EKS, AKS, GKE, and OKE",
+      "Sandboxed execution of untrusted AI/user code via RuntimeClass"
+    ]
+  },
+  "dependencies": [
+    "k8s-node"
+  ],
+  "relatedServices": [
+    "k8s-kubelet",
+    "k8s-container",
+    "aws-ecr"
+  ],
+  "networkProtocols": [
+    "CRI gRPC over Unix Socket",
+    "HTTPS OCI Registry v2"
+  ],
+  "securityPermissions": {
+    "zh": "禁用特权容器(privileged: true)、开启Seccomp RuntimeDefault系统调用过滤，对多租户场景启用gVisor/Kata RuntimeClass。",
+    "en": "Forbid privileged containers, enforce Seccomp RuntimeDefault, and use gVisor/Kata RuntimeClasses for multi-tenant isolation."
+  },
+  "configParameters": [
+    {
+      "name": "runtimeClassName",
+      "example": "gvisor",
+      "descZh": "指定强隔离沙箱容器运行时类别",
+      "descEn": "Optional sandboxed RuntimeClass name"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由宿主机systemd托管，Shim解耦保障重启不杀业务进程。",
+    "en": "Supervised by systemd with decoupled containerd-shim processes."
+  },
+  "commonErrors": {
+    "zh": [
+      "私有仓库镜像凭证缺失、镜像标签写错或私有子网无法连仓库导致ImagePullBackOff",
+      "旧脚本仍调用docker ps在containerd节点报错(应改用crictl ps)"
+    ],
+    "en": [
+      "Missing registry secret, typoed tag, or egress block triggers ImagePullBackOff",
+      "Legacy docker CLI absent on modern containerd nodes (use crictl)"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod卡在ErrImagePull / ImagePullBackOff状态",
+      "symptomEn": "Pod stuck in ErrImagePull / ImagePullBackOff",
+      "causeZh": "镜像名/Tag不存在、缺少imagePullSecrets、节点IAM无ECR/OCIR拉取权，或Docker Hub匿名限流429",
+      "causeEn": "Invalid image tag, missing imagePullSecrets/IAM ECR role, or Docker Hub 429 rate limit",
+      "fixZh": "kubectl describe pod核查精确报错，修正Tag、配置私有库Pull-Through Cache或绑定imagePullSecrets",
+      "fixEn": "Inspect kubectl describe pod error, fix tag/auth, or configure registry Pull-Through Cache"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Use RuntimeClass when isolating untrusted workloads on gVisor/Kata nodes\n# spec { runtime_class_name = \"gvisor\" }",
+    "preconditionsZh": "需工作节点已预装gVisor或Kata运行时并注册对应RuntimeClass对象。",
+    "preconditionsEn": "Requires gVisor/Kata runtime installed on worker nodes.",
+    "costNoteZh": "开源CNCF毕业项目免费。",
+    "costNoteEn": "CNCF graduated open-source software (free)."
+  },
+  "cliExample": {
+    "code": "crictl ps && crictl images",
+    "preconditionsZh": "在Worker Node宿主机使用标准CRI诊断工具crictl替代旧docker命令。",
+    "preconditionsEn": "Run on worker node OS using standard crictl CLI.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ecr",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Kubernetes 1.24之后移除了Docker(dockershim)，但这并不影响继续运行Dockerfile构建的镜像？",
+      "questionEn": "Why did K8s 1.24 remove dockershim without breaking Docker images?",
+      "answerZh": "Docker构建的是符合开放OCI标准的镜像；K8s改用标准CRI接口直连containerd省去中间适配层，减少维护负担和内存开销，所有OCI镜像完全兼容。",
+      "answerEn": "Docker builds standard OCI images; containerd implements CRI directly without the extra dockershim wrapper while running all OCI images natively."
+    }
+  ],
+  "speechZh": "containerd是现代Kubernetes节点的标准容器运行时，通过CRI接口接收kubelet指令拉取OCI镜像并启动隔离容器。当出现ImagePullBackOff故障时，重点排查镜像标签、仓库认证以及私有子网出网通路。",
+  "speechEn": "containerd is the standard CRI runtime pulling OCI images and launching isolated containers via runc or gVisor. ImagePullBackOff points directly to bad tags, registry auth, or network egress.",
+  "speechJa": "containerdはCRI経由でOCIイメージの取得とコンテナ起動を担う標準ランタイムです。",
+  "officialDocsUrl": "https://kubernetes.io/docs/setup/production-environment/container-runtimes/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,141 @@
+{
+  "id": "oci-iam",
+  "platform": "oci",
+  "nameEn": "OCI IAM & Compartments",
+  "nameZh": "身份治理与隔间 (OCI IAM / Compartments)",
+  "nameJa": "OCI IAM / コンパートメント",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "OCI全球统一身份治理体系，通过多层嵌套逻辑隔间(Compartments)、类自然语言可读IAM Policy、Identity Domains(OIDC/SAML SSO)与Dynamic Groups实现极简而严密的租户安全隔离。",
+    "en": "OCI’s global identity and governance plane featuring nested Compartments, human-readable IAM Policies, Identity Domains (SSO), and Dynamic Groups for keyless Instance/Resource Principals."
+  },
+  "workingPrinciple": {
+    "zh": "OCI没有复杂难读的JSON策略，而是使用直观的类英语语法：`Allow group <G> to <verb: inspect|read|use|manage> <resource-type> in compartment <C> where <condition>`。所有资源归属特定Compartment，默认严格拒绝一切未授权访问。",
+    "en": "Uses clean English-like Policy syntax (`Allow group X to read|use|manage Y in compartment Z where ...`) scoped to nested Compartments with default-deny semantics and Dynamic Groups for workloads."
+  },
+  "internalStructure": {
+    "zh": "Tenancy Root -> Nested Compartments(最多6层)、Identity Domains、Users & Groups、Dynamic Groups(Instance/Resource/Workload Principals)、Tag-Based Access与Quotas。",
+    "en": "Root Tenancy, 6-level Nested Compartments, Identity Domains, Dynamic Groups, Human-Readable Policies, and Compartment Quotas."
+  },
+  "keyFeatures": {
+    "zh": [
+      "独创6级嵌套Compartments：单租户内清晰实现开发/生产/网络/安全职责隔离与精细配额",
+      "类自然语言IAM Policy(inspect/read/use/manage四级动词)可读性极高不易配错",
+      "Dynamic Groups无缝赋能Compute、Functions与OKE Workload Identity免静态私钥"
+    ],
+    "en": [
+      "6-level nested Compartments cleanly isolate environments, networks, and budgets",
+      "Human-readable 4-verb Policy syntax (inspect/read/use/manage) reduces misconfigurations",
+      "Dynamic Groups power keyless Instance, Resource, and OKE Workload Identities"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "按Network、Security、Prod-OKE、Dev划分Compartment落实最小权限与预算上限",
+      "为OKE Pod与OCI Functions配置无密钥访问Vault和Object Storage",
+      "与企业Microsoft Entra ID或Okta通过Identity Domains实现SAML/OIDC联邦登录"
+    ],
+    "en": [
+      "Isolating Network, Security, and Prod-OKE Compartments with quotas",
+      "Keyless OKE and Function access to Vault and Object Storage",
+      "Enterprise SAML/OIDC federation via Identity Domains"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "oci-vault",
+    "oci-oke",
+    "aws-iam",
+    "azure-entra-id"
+  ],
+  "networkProtocols": [
+    "OCI Request Signature (RSA-SHA256)",
+    "OIDC / SAML 2.0 (HTTPS/443)"
+  ],
+  "securityPermissions": {
+    "zh": "绝不把业务资源放到Root Compartment；禁止给普通开发授予tenancy级manage all-resources；强制MFA与API Key定期轮转。",
+    "en": "Never deploy workloads in the Root Compartment, enforce MFA across Identity Domains, and avoid tenancy-wide manage all-resources."
+  },
+  "configParameters": [
+    {
+      "name": "verb",
+      "example": "inspect / read / use / manage",
+      "descZh": "OCI四级递增权限动词",
+      "descEn": "OCI’s 4 progressive permission verbs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全局同步控制平面(以Home Region为主写区，自动复制到全部订阅Region)。",
+    "en": "Global control plane replicated from Home Region to all subscribed Regions."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为在非Home Region能直接创建IAM Policy(IAM写入必须在Home Region执行)",
+      "把Dynamic Group匹配规则引号/属性名拼错导致实例一直拿不到权限"
+    ],
+    "en": [
+      "Attempting IAM policy writes outside the Tenancy Home Region fails",
+      "Syntax typo in Dynamic Group matching rule silently matches zero instances"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Terraform创建IAM Policy报错404 NotAuthorizedOrNotFound",
+      "symptomEn": "Creating IAM Policy fails with 404 NotAuthorizedOrNotFound",
+      "causeZh": "Terraform OCI Provider指向了非Home Region(如osaka)，而IAM写入必须在Tenancy Home Region执行",
+      "causeEn": "IAM writes must target the Tenancy Home Region rather than secondary regions",
+      "fixZh": "为IAM资源配置指向Home Region的provider alias执行创建，变更会自动全球同步",
+      "fixEn": "Use a Home Region provider alias for IAM resources; OCI replicates changes globally"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_identity_policy\" \"lab_net_ops\" {\n  compartment_id = var.compartment_ocid\n  name           = \"demo-network-readers\"\n  description    = \"Least-privilege network read policy\"\n  statements = [\n    \"Allow group DemoNetOps to read virtual-network-family in compartment DemoLab\"\n  ]\n}",
+    "preconditionsZh": "必须在Tenancy Home Region执行且具备manage policies权限。",
+    "preconditionsEn": "Must execute in the Home Region with manage policies privilege.",
+    "costNoteZh": "OCI IAM、Compartments与Free Identity Domain完全免费。",
+    "costNoteEn": "OCI IAM, Compartments, and Free Identity Domain are free."
+  },
+  "cliExample": {
+    "code": "oci iam compartment list --compartment-id-in-subtree true --output table",
+    "preconditionsZh": "列出当前租户完整隔间树。",
+    "preconditionsEn": "Lists full Compartment hierarchy.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-iam",
+    "azure": "azure-entra-id",
+    "gcp": "gcp-iam",
+    "kubernetes": "k8s-rbac"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI中Compartment和IAM动词(inspect/read/use/manage)的设计如何降低安全误配风险？",
+      "questionEn": "How do Compartments and OCI’s 4 IAM verbs reduce misconfigurations?",
+      "answerZh": "Compartment把所有资源强制归类到清晰的逻辑树便于批量授权和设费用配额；四级动词让审计人员一眼看懂某组究竟是只读(read)、可使用(use)还是可删除管理(manage)。",
+      "answerEn": "Compartments scope blast radius hierarchically while the 4 English-like verbs make auditing read vs use vs manage effortless."
+    }
+  ],
+  "speechZh": "OCI IAM以多层嵌套隔间Compartment和类自然语言策略著称，用inspect、read、use、manage四个清晰动词界定权限，并通过Dynamic Group让计算节点与OKE容器免私钥安全访问云资源。",
+  "speechEn": "OCI IAM combines nested Compartments, readable 4-verb policies, Identity Domains, and Dynamic Groups for clean tenant isolation and keyless workload auth.",
+  "speechJa": "OCI IAMは多層コンパートメントと直感的な英語構文のポリシーで厳格な権限分離を実現します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/overview.htm",
+  "verifiedDate": "2026-12-01"
+}

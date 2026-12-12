@@ -1,0 +1,150 @@
+{
+  "id": "k8s-service",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes Service (ClusterIP / NodePort / LB)",
+  "nameZh": "服务发现与均衡 (Service)",
+  "nameJa": "Kubernetes Service",
+  "category": "Networking & Services",
+  "modelType": "load-balancer",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "为动态生灭、IP随时变化的后端Pod集合提供稳定虚拟IP(ClusterIP)、固定内部DNS名称和四层负载均衡的抽象层，支持ClusterIP、NodePort、LoadBalancer与Headless四种形态。",
+    "en": "A stable virtual IP, internal DNS name, and L4 load-balancing abstraction over ephemeral Pods whose IPs change constantly, offering ClusterIP, NodePort, LoadBalancer, and Headless types."
+  },
+  "workingPrinciple": {
+    "zh": "Service通过Label Selector动态匹配后端Pod，EndpointSlice Controller实时将所有Readiness Probe通过的Pod IP写入EndpointSlice，CoreDNS将<svc>.<ns>.svc.cluster.local解析为ClusterIP，kube-proxy/eBPF再将流量四层分发给健康Pod。",
+    "en": "Label Selectors bind to Ready Pods via EndpointSlices, CoreDNS resolves <svc>.<ns>.svc.cluster.local to the stable ClusterIP, and kube-proxy/eBPF load-balances traffic across Ready backends."
+  },
+  "internalStructure": {
+    "zh": "ClusterIP(集群内默认)、NodePort(30000-32767节点端口)、LoadBalancer(联动云CCM拉起NLB/LB)、ExternalTrafficPolicy(Cluster vs Local源IP保留)与EndpointSlices。",
+    "en": "ClusterIP, NodePort, Cloud LoadBalancer, ExternalTrafficPolicy (Cluster/Local), and EndpointSlices."
+  },
+  "keyFeatures": {
+    "zh": [
+      "将易逝的Pod IP抽象为永久不变的DNS名称与虚拟VIP",
+      "自动剔除Readiness Probe未就绪的Pod实现无缝零抖动流量调度",
+      "ExternalTrafficPolicy: Local避免多余跨节点SNAT跳数并完整保留客户端真实源IP"
+    ],
+    "en": [
+      "Shields callers from ephemeral Pod IP churn via stable DNS and VIP",
+      "Automatically excludes unready Pods from EndpointSlices",
+      "ExternalTrafficPolicy: Local avoids extra node hops and preserves client source IP"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "集群内部微服务间通过http://orders.prod.svc.cluster.local解耦互调",
+      "通过type=LoadBalancer一键在AWS/Azure/GCP/OCI拉起四层云负载均衡",
+      "作为Ingress后端路由目标汇集多副本Pod"
+    ],
+    "en": [
+      "Internal east-west microservice discovery via DNS",
+      "Provisioning cloud L4 Load Balancers declaratively",
+      "Target pool for Ingress and Gateway API routes"
+    ]
+  },
+  "dependencies": [
+    "k8s-kube-proxy",
+    "k8s-coredns"
+  ],
+  "relatedServices": [
+    "k8s-ingress",
+    "k8s-pod",
+    "aws-nlb",
+    "oci-load-balancer"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "SCTP",
+    "CoreDNS A/SRV"
+  ],
+  "securityPermissions": {
+    "zh": "绝大多数内部服务应坚持使用默认ClusterIP(禁止随意开NodePort或公网LoadBalancer)，并配NetworkPolicy限制仅允许授权调用方访问。",
+    "en": "Keep internal services as ClusterIP, avoid unnecessary public LoadBalancers/NodePorts, and restrict callers via NetworkPolicy."
+  },
+  "configParameters": [
+    {
+      "name": "type",
+      "example": "ClusterIP / LoadBalancer",
+      "descZh": "服务暴露模式",
+      "descEn": "Service exposure type"
+    },
+    {
+      "name": "targetPort",
+      "example": "8080",
+      "descZh": "后端Pod容器实际监听端口",
+      "descEn": "Actual container port on backend Pods"
+    }
+  ],
+  "highAvailability": {
+    "zh": "无单点虚拟抽象，自动感知后端多AZ健康Pod增删。",
+    "en": "Virtual abstraction tracking multi-AZ healthy Pods dynamically."
+  },
+  "commonErrors": {
+    "zh": [
+      "Service Selector标签与Pod模板Labels拼写差一个字母导致EndpointSlice为空(访问Connection refused)",
+      "port(Service暴露端口)与targetPort(容器监听端口)填反"
+    ],
+    "en": [
+      "Label Selector typo produces empty EndpointSlices (Connection refused)",
+      "Swapping port and targetPort breaks forwarding"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "curl ClusterIP报Connection refused或超时，但Pod本身显示Running",
+      "symptomEn": "ClusterIP returns Connection refused even though Pods are Running",
+      "causeZh": "Service Selector与Pod标签不匹配，或Pod的Readiness Probe未通过导致Endpoints为空",
+      "causeEn": "Selector mismatch or failing Readiness Probes leave Endpoints empty",
+      "fixZh": "立即执行kubectl get endpoints <svc>检查是否有Pod IP，核对Selector标签与targetPort端口",
+      "fixEn": "Run kubectl get endpoints <svc> to confirm populated Pod IPs and check Selector labels + targetPort"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_service_v1\" \"lab_svc\" {\n  metadata { name = \"demo-api-svc\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    type     = \"ClusterIP\"\n    selector = { app = \"demo-api\" }\n    port { name = \"http\", port = 80, target_port = 8080 }\n  }\n}",
+    "preconditionsZh": "需保证selector与目标Deployment的Pod labels完全一致。",
+    "preconditionsEn": "Ensure selector matches target Pod labels verbatim.",
+    "costNoteZh": "ClusterIP与NodePort免费；LoadBalancer按云厂商LB费率计费。",
+    "costNoteEn": "ClusterIP/NodePort are free; LoadBalancer bills per cloud provider."
+  },
+  "cliExample": {
+    "code": "kubectl get svc,endpointslices -n demo-cloudlab-app",
+    "preconditionsZh": "排障Service必查命令：一眼确认EndpointSlice是否真正收录了健康Pod IP。",
+    "preconditionsEn": "Essential command verifying Service-to-Pod EndpointSlice mapping.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-nlb",
+    "azure": "azure-load-balancer",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "当Service无法访问时，最快的两步黄金排障流程是什么？",
+      "questionEn": "What is the fastest two-step troubleshooting check when a K8s Service is unreachable?",
+      "answerZh": "第一步kubectl get endpoints <svc>看后端IP是否为空(判断Selector和Readiness)；第二步核对Service的targetPort是否与容器真实监听端口一致及是否被NetworkPolicy拦截。",
+      "answerEn": "1) Check kubectl get endpoints <svc> for missing Pod IPs (Selector/Readiness); 2) Verify targetPort matches container port and check NetworkPolicies."
+    }
+  ],
+  "speechZh": "Kubernetes Service为动态漂移的Pod提供永久不变的虚拟IP与内部域名。只要遇到Service访问不通，第一反应就是用kubectl get endpoints检查后端健康Pod列表是否为空。",
+  "speechEn": "Kubernetes Service provides a stable virtual IP and DNS endpoint over ephemeral Pods. Whenever a Service fails, inspect kubectl get endpoints first to confirm Ready backend Pod IPs.",
+  "speechJa": "Kubernetes Serviceは動的に変化するPod群に固定の仮想IPとDNS名を提供する抽象化レイヤーです。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/services-networking/service/",
+  "verifiedDate": "2026-12-01"
+}

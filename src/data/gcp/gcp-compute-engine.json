@@ -1,0 +1,145 @@
+{
+  "id": "gcp-compute-engine",
+  "platform": "gcp",
+  "nameEn": "Google Compute Engine (GCE)",
+  "nameZh": "弹性虚拟机 (Compute Engine)",
+  "nameJa": "Compute Engine",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "Google Cloud核心IaaS虚拟机服务，具备业内独有的宿主机热迁移(Live Migration)免维护停机、自定义vCPU/内存任意配比(Custom Machine Types)与高达91%折扣的Spot VM。",
+    "en": "Google Cloud’s core IaaS VM engine featuring transparent Live Migration during host maintenance, Custom Machine Types for exact vCPU/RAM sizing, and deeply discounted Spot VMs."
+  },
+  "workingPrinciple": {
+    "zh": "运行于Google Titanium硬件卸载与KVM虚拟化层之上。当物理宿主机需打补丁或出现硬件预警时，控制平面自动将运行中VM的内存页在线Live Migration至健康宿主机，业务几乎零感知停顿。",
+    "en": "Runs on Titanium hardware-offloaded KVM hosts. During host maintenance or predictive hardware faults, Live Migration moves running VM memory state seamlessly to healthy hosts with near-zero disruption."
+  },
+  "internalStructure": {
+    "zh": "Machine Family(E2/N2/C3/C4/A3 GPU)、Custom vCPU/Memory、Attached Service Account、Metadata Server(169.254.169.254)、Shielded VM(vTPM)与Persistent/Hyperdisk。",
+    "en": "Machine Family, Custom vCPU/RAM, Service Account, Metadata Server, Shielded VM (vTPM), and Persistent/Hyperdisks."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Live Migration热迁移彻底消除大多数物理宿主机计划维护重启",
+      "Custom Machine Types按实际需要自由组合CPU与内存拒绝资源浪费",
+      "支持OS Login集中通过IAM管理SSH权限，配合IAP实现零公网IP登录"
+    ],
+    "en": [
+      "Live Migration eliminates downtime for most host maintenance events",
+      "Custom Machine Types prevent paying for unused CPU or RAM",
+      "OS Login + IAP enable keyless, zero-public-IP SSH governance"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "需要定制大内存/高主频配比的中间件与自建集群",
+      "A3/G2 GPU深度学习训练与HPC计算节点",
+      "结合Spot VM大幅降低无状态CI/CD与批处理成本"
+    ],
+    "en": [
+      "Right-sized Custom Machine Type enterprise workloads",
+      "A3/G2 GPU AI training and HPC clusters",
+      "Cost-efficient Spot batch and CI/CD runners"
+    ]
+  },
+  "dependencies": [
+    "gcp-subnet",
+    "gcp-persistent-disk",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-mig",
+    "gcp-vpc-firewall",
+    "aws-ec2"
+  ],
+  "networkProtocols": [
+    "HTTPS",
+    "IAP SSH Tunnel (TCP/22 over 443)",
+    "Metadata HTTP"
+  ],
+  "securityPermissions": {
+    "zh": "务必为每类工作负载创建专用最小权限Service Account(弃用默认Compute Engine Editor SA)；开启Shielded VM与OS Login。",
+    "en": "Replace the overly broad Default Compute Engine Service Account with a dedicated least-privilege SA; enable Shielded VM and OS Login."
+  },
+  "configParameters": [
+    {
+      "name": "machine_type",
+      "example": "e2-medium",
+      "descZh": "机型规格(或custom-4-12288自定义)",
+      "descEn": "Standard or custom machine type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "放入Regional MIG跨3个Zone分布部署并配合Global/Regional Load Balancer。",
+    "en": "Manage inside Regional MIGs across 3 Zones behind Load Balancing."
+  },
+  "commonErrors": {
+    "zh": [
+      "沿用默认的Compute Engine Default Service Account(默认带Project Editor高危权限)",
+      "未关闭外部公网IP导致暴露在互联网扫描下"
+    ],
+    "en": [
+      "Using the default Compute Engine Service Account grants excessive Editor role",
+      "Assigning unnecessary ephemeral public IPs exposes VMs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "通过gcloud compute ssh连不上无公网IP的私有VM",
+      "symptomEn": "gcloud compute ssh fails to connect to private VM",
+      "causeZh": "VPC防火墙未放行IAP隧道源网段35.235.240.0/20的TCP 22，或用户缺少IAP-Secured Tunnel User角色",
+      "causeEn": "Firewall blocks IAP range 35.235.240.0/20 on TCP/22 or caller lacks IAP Tunnel User role",
+      "fixZh": "添加入站放行35.235.240.0/20 TCP 22的规则并使用--tunnel-through-iap连接",
+      "fixEn": "Allow 35.235.240.0/20 TCP/22 in VPC Firewall and connect with --tunnel-through-iap"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_instance\" \"lab_vm\" {\n  name         = \"demo-gce-web-01\"\n  machine_type = \"e2-micro\"\n  zone         = \"asia-northeast1-a\"\n  boot_disk { initialize_params { image = \"debian-cloud/debian-12\" } }\n  network_interface { subnetwork = google_compute_subnetwork.lab_sub.id }\n  shielded_instance_config { enable_secure_boot = true }\n}",
+    "preconditionsZh": "不配置access_config块即默认无公网IP；生产请附加专用service_account块。",
+    "preconditionsEn": "Omitting access_config keeps VM private-only; attach a dedicated service_account.",
+    "costNoteZh": "按秒计费(最低1分钟)，e2-micro约$0.008-$0.01/h(us区含免费层1台)。",
+    "costNoteEn": "Per-second billing (e2-micro ~$0.008–$0.01/hr; 1 free in select US regions)."
+  },
+  "cliExample": {
+    "code": "gcloud compute ssh demo-gce-web-01 --zone=asia-northeast1-a --tunnel-through-iap",
+    "preconditionsZh": "需具备roles/iap.tunnelResourceAccessor与Compute Instance Admin角色。",
+    "preconditionsEn": "Requires IAP Tunnel User and instance login IAM roles.",
+    "costNoteZh": "IAP隧道本身免费。",
+    "costNoteEn": "IAP SSH tunneling is free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ec2",
+    "azure": "azure-vm",
+    "oci": "oci-compute"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Compute Engine的Live Migration和Shielded VM分别解决什么问题？",
+      "questionEn": "What problems do Live Migration and Shielded VM solve on GCE?",
+      "answerZh": "Live Migration在宿主机打补丁或故障预警时不停机在线搬迁运行中虚机保证可用性；Shielded VM通过Secure Boot和vTPM防内核级Rootkit恶意篡改。",
+      "answerEn": "Live Migration prevents host-maintenance downtime by moving live VM memory; Shielded VM uses Secure Boot and vTPM to defend against bootkits/rootkits."
+    }
+  ],
+  "speechZh": "Google Compute Engine的一大招牌是宿主机在线热迁移，能在底层物理硬件维护时不重启业务虚机。安全配置切记抛弃默认宽泛Service Account，改用专用最小权限身份与IAP无公网登录。",
+  "speechEn": "Google Compute Engine stands out with transparent Live Migration during host maintenance, Custom Machine Types, and zero-public-IP SSH via Identity-Aware Proxy.",
+  "speechJa": "Compute Engineはライブマイグレーションによる無停止メンテナンスとカスタムマシンタイプが特長です。",
+  "officialDocsUrl": "https://cloud.google.com/compute/docs/instances",
+  "verifiedDate": "2026-12-01"
+}

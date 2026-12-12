@@ -1,0 +1,146 @@
+{
+  "id": "mc-tls-pki",
+  "platform": "multi-cloud",
+  "nameEn": "TLS 1.3 Handshake & X.509 PKI",
+  "nameZh": "TLS 1.3 加密握手与 PKI 证书链",
+  "nameJa": "TLS 1.3 ハンドシェイク / PKI",
+  "category": "Security & Protocols",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "data-security",
+    "network-security"
+  ],
+  "osiLayers": [
+    5,
+    6
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "保障所有公有云API、HTTPS站点、数据库连接与微服务mTLS传输机密性、完整性与防篡改身份校验的现代密码学协议(TLS 1.3 RFC 8446)及X.509数字证书信任体系。",
+    "en": "Modern cryptographic transport security (TLS 1.3 RFC 8446) and X.509 PKI certificate trust chains protecting cloud APIs, web endpoints, databases, and microservice mTLS."
+  },
+  "workingPrinciple": {
+    "zh": "TCP三次握手后，TLS 1.3仅需1-RTT即完成：ClientHello携带SNI主机名、支持加密套件与ECDHE密钥份额 -> ServerHello返回密钥份额、X.509证书链及私钥签名CertificateVerify -> 客户端依据本地受信任根CA校验有效期、域名SAN与证书链 -> 双方派生对称会话密钥(AES-256-GCM)开始高速加密传输。",
+    "en": "After TCP 3-way handshake, TLS 1.3 completes in 1 RTT: ClientHello (SNI + ECDHE key share) -> ServerHello + X.509 certificate chain + CertificateVerify -> client validates chain/SAN/expiry against Root CAs -> symmetric AES-256-GCM encrypted data."
+  },
+  "internalStructure": {
+    "zh": "TCP SYN/SYN-ACK/ACK、TLS 1.3 1-RTT ECDHE密钥交换(天然PFS)、SNI扩展、X.509证书链(Leaf -> Intermediate -> Root CA)、OCSP Stapling与mTLS双向客户端证书校验。",
+    "en": "TCP handshake, TLS 1.3 1-RTT ECDHE (PFS), SNI, X.509 chain (Leaf/Intermediate/Root), OCSP Stapling, and mTLS."
+  },
+  "keyFeatures": {
+    "zh": [
+      "TLS 1.3将握手延迟从TLS 1.2的2-RTT减半至1-RTT并彻底废除弱加密与非PFS算法",
+      "SNI允许单个负载均衡器IP托管成百上千个不同HTTPS域名证书",
+      "mTLS要求客户端与服务端互验证书，是Service Mesh与零信任架构的基石"
+    ],
+    "en": [
+      "TLS 1.3 cuts handshake latency to 1 RTT and enforces forward secrecy",
+      "SNI hosts hundreds of HTTPS domains on a single load balancer IP",
+      "mTLS provides cryptographic mutual identity for zero-trust meshes"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公网CloudFront/ALB/App Gateway/Global LB边缘TLS 1.3终结",
+      "跨云专线内部微服务与数据库连接(如OCI Autonomous DB)端到端加密",
+      "排查证书过期、中间证书缺失与SNI域名不匹配故障"
+    ],
+    "en": [
+      "Edge TLS 1.3 termination on cloud load balancers and CDNs",
+      "End-to-end encrypted cross-cloud microservices and DBs",
+      "Diagnosing cert expiry, incomplete chains, and SAN mismatches"
+    ]
+  },
+  "dependencies": [
+    "mc-global-dns"
+  ],
+  "relatedServices": [
+    "aws-acm",
+    "azure-key-vault",
+    "oci-vault",
+    "mc-zero-trust-mesh"
+  ],
+  "networkProtocols": [
+    "TLS 1.3 (RFC 8446)",
+    "TLS 1.2",
+    "X.509 PKI",
+    "mTLS"
+  ],
+  "securityPermissions": {
+    "zh": "全云统一禁用TLS 1.0/1.1与SHA-1；优先使用ACM/cert-manager自动化续期；配置HSTS强制浏览器仅走HTTPS。",
+    "en": "Disable TLS 1.0/1.1, automate renewal via ACM/cert-manager, and enable HSTS headers."
+  },
+  "configParameters": [
+    {
+      "name": "min_tls_version",
+      "example": "TLSv1.3",
+      "descZh": "允许协商的最低安全协议版本",
+      "descEn": "Minimum accepted TLS protocol version"
+    }
+  ],
+  "highAvailability": {
+    "zh": "证书自动续期配合到期前30天监控告警消除证书过期宕机。",
+    "en": "Automated renewal paired with 30-day expiry alarms prevents cert outages."
+  },
+  "commonErrors": {
+    "zh": [
+      "服务端忘记附带Intermediate中间证书导致curl/Android客户端报unable to verify the first certificate",
+      "证书过期(CERT_HAS_EXPIRED)或请求域名不在SAN列表中(ERR_CERT_COMMON_NAME_INVALID)"
+    ],
+    "en": [
+      "Missing Intermediate CA certificate fails chain validation on Linux/Android clients",
+      "Expired cert or SAN hostname mismatch aborts handshake"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "HTTPS请求握手失败报x509: certificate signed by unknown authority或certificate has expired",
+      "symptomEn": "TLS handshake aborts with unknown authority or expired certificate",
+      "causeZh": "证书已过NotAfter有效期、缺失中间CA证书链、SAN未包含当前访问域名，或私有自签根CA未导入客户端信任库",
+      "causeEn": "Expired cert, missing intermediate CA chain, SAN mismatch, or untrusted private root CA",
+      "fixZh": "用openssl s_client -connect host:443 -servername host检查完整证书链、SAN与有效期，补齐fullchain或自动续期",
+      "fixEn": "Run openssl s_client -servername <host> to inspect chain/SAN/expiry, deploy fullchain, or trigger renewal"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Enforce modern TLS 1.3 policy on cloud load balancers\nlocals {\n  recommended_tls_policies = {\n    aws_alb       = \"ELBSecurityPolicy-TLS13-1-2-2021-06\"\n    azure_appgw   = \"AppGwSslPolicy20220101S\"\n    gcp_ssl_min   = \"TLS_1_2\"\n  }\n}",
+    "preconditionsZh": "在各云负载均衡器Listener上统一绑定最新TLS 1.2+/1.3安全策略。",
+    "preconditionsEn": "Bind modern TLS 1.2+/1.3 policies across all cloud load balancer listeners.",
+    "costNoteZh": "TLS 1.3协议与ACM/Let’s Encrypt公有证书完全免费。",
+    "costNoteEn": "TLS 1.3 and public certs via ACM/Let’s Encrypt are free."
+  },
+  "cliExample": {
+    "code": "openssl s_client -connect api.demo-cloudlab.example:443 -servername api.demo-cloudlab.example -tls1_3 </dev/null",
+    "preconditionsZh": "排查TLS版本、SNI、SAN与证书链完整性的瑞士军刀命令。",
+    "preconditionsEn": "Inspects negotiated TLS version, SNI, SANs, and full certificate chain.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-acm",
+    "azure": "azure-key-vault",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-vault"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么某些网站在桌面Chrome能打开，但Linux curl或Go/Java服务调用却报unknown authority？",
+      "questionEn": "Why might a site load in desktop Chrome yet fail with unknown authority in curl or Go?",
+      "answerZh": "服务端只配了叶子证书漏配了Intermediate中间证书；Chrome会自动走AIA联网补全中间证书，而服务端curl/Go严格校验证书链直接报错，必须部署完整fullchain。",
+      "answerEn": "The server omitted the Intermediate CA cert; browsers fetch it via AIA, whereas curl/Go/Java fail unless the full certificate chain is served."
+    }
+  ],
+  "speechZh": "TLS 1.3将安全握手缩减至一个往返周期，并强制前向保密。排查HTTPS握手失败时，使用openssl s_client一眼就能查清是不是证书过期、域名SAN不匹配或者漏配了中间证书链。",
+  "speechEn": "TLS 1.3 completes encrypted handshakes in 1 RTT with mandatory forward secrecy. Diagnose handshake failures swiftly with openssl s_client checking expiry, SANs, and intermediate chains.",
+  "speechJa": "TLS 1.3は1-RTTでの高速暗号化ハンドシェイクと前方秘匿性を標準化しています。",
+  "officialDocsUrl": "https://datatracker.ietf.org/doc/html/rfc8446",
+  "verifiedDate": "2026-12-01"
+}

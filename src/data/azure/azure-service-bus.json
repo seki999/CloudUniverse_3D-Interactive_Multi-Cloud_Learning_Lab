@@ -1,0 +1,143 @@
+{
+  "id": "azure-service-bus",
+  "platform": "azure",
+  "nameEn": "Azure Service Bus",
+  "nameZh": "企业级消息总线 (Service Bus)",
+  "nameJa": "Azure Service Bus",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的企业级高可靠异步消息代理(Broker)，同时提供点对点Queues与发布订阅Topics/Subscriptions，支持严格FIFO会话、事务、定时投递、幂等去重与死信子队列(DLQ)。",
+    "en": "An enterprise managed message broker uniting point-to-point Queues and Pub/Sub Topics/Subscriptions with FIFO Sessions, transactions, deduplication, scheduled delivery, and built-in Dead-Letter sub-queues."
+  },
+  "workingPrinciple": {
+    "zh": "采用Peek-Lock两阶段确认机制：消费者锁定读取消息并处理，成功后发送Complete删除消息；若锁超时或异常超MaxDeliveryCount，消息自动进入每队列自带的Dead-Letter Sub-Queue供排查重放。",
+    "en": "Uses Peek-Lock delivery: consumers lock messages, process them, and call Complete; expired locks retry until MaxDeliveryCount moves poison pills into each queue’s built-in Dead-Letter sub-queue."
+  },
+  "internalStructure": {
+    "zh": "Service Bus Namespace(Standard/Premium)、Queues、Topics & Subscriptions(SQL/Correlation Filter)、Dead-Letter Sub-Queue、Message Sessions与Geo-Disaster Recovery。",
+    "en": "Namespace, Queues, Topics/Subscriptions with SQL Filters, Dead-Letter Sub-Queues, Sessions, and Geo-DR."
+  },
+  "keyFeatures": {
+    "zh": [
+      "同时囊括点对点队列与Pub/Sub主题(合AWS SQS+SNS于一体)",
+      "内置SQL属性过滤、消息定时投递与原生Duplicate Detection幂等去重",
+      "Premium版提供独享隔离资源、跨3 AZ冗余与Private Endpoint支持"
+    ],
+    "en": [
+      "Combines Queues and Pub/Sub Topics in one enterprise broker",
+      "Built-in SQL filters, scheduled delivery, and duplicate detection",
+      "Premium tier offers dedicated isolation, 3-AZ redundancy, and Private Endpoints"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "金融支付与电商高可靠异步订单解耦",
+      "一对多微服务事件扇出配合SQL Filter精准路由",
+      "与AKS KEDA联动按队列长度秒级弹性拉起消费Pod"
+    ],
+    "en": [
+      "High-reliability financial and e-commerce order decoupling",
+      "Pub/Sub microservice fan-out with SQL Filters",
+      "Event-driven AKS Pod autoscaling with KEDA"
+    ]
+  },
+  "dependencies": [
+    "azure-region",
+    "azure-entra-id"
+  ],
+  "relatedServices": [
+    "azure-functions",
+    "azure-aks",
+    "aws-sqs",
+    "aws-sns"
+  ],
+  "networkProtocols": [
+    "AMQP 1.0 (TCP/5671)",
+    "AMQP over WebSockets (443)",
+    "HTTPS"
+  ],
+  "securityPermissions": {
+    "zh": "禁用SAS密钥，全面改用Entra ID RBAC(Service Bus Data Sender/Receiver)与Premium Private Endpoint。",
+    "en": "Disable SAS local auth in favor of Entra ID Data Sender/Receiver RBAC roles and Private Endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "sku",
+      "example": "Standard / Premium",
+      "descZh": "Standard多租户或Premium独享高可用版",
+      "descEn": "Standard or dedicated Premium SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Premium支持跨3 AZ Zone-Redundant及跨Region元数据Geo-Disaster Recovery别名切换。",
+    "en": "Premium provides 3-AZ Zone Redundancy and cross-Region Geo-DR alias failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "消费者处理耗时超过Lock Duration导致MessageLockLostException并重复投递",
+      "企业防火墙屏蔽AMQP TCP 5671导致连接超时"
+    ],
+    "en": [
+      "Processing beyond Lock Duration throws MessageLockLostException",
+      "Corporate firewall blocking AMQP port 5671 causes timeouts"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "客户端连Service Bus超时或报MessageLockLostException",
+      "symptomEn": "Client times out or hits MessageLockLostException",
+      "causeZh": "防火墙拦截TCP 5671，或消息处理慢于默认60秒Lock Duration且未开启自动续锁",
+      "causeEn": "TCP/5671 blocked by firewall, or processing exceeds Lock Duration without auto-renew",
+      "fixZh": "受限网络切换为AMQP over WebSockets(TCP 443)；在SDK启用maxAutoLockRenewalDuration自动续锁",
+      "fixEn": "Switch transport to AMQP over WebSockets (TCP/443) and configure SDK auto-lock renewal"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_servicebus_namespace\" \"lab_sb\" {\n  name                = \"demo-cloudlab-sb-001\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  sku                 = \"Standard\"\n  local_auth_enabled  = false\n}",
+    "preconditionsZh": "Namespace名称须全球唯一；local_auth_enabled=false强制Entra ID鉴权。",
+    "preconditionsEn": "Globally unique name; local_auth_enabled=false enforces Entra ID.",
+    "costNoteZh": "Standard基础月费约$10/月(含1300万次操作)；Premium约$0.93/MU·h。",
+    "costNoteEn": "Standard ~$10/mo base; Premium ~$0.93/MU-hr."
+  },
+  "cliExample": {
+    "code": "az servicebus queue list -g demo-cloudlab-rg --namespace-name demo-cloudlab-sb-001 -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-sqs",
+    "gcp": "gcp-pubsub",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Service Bus与Azure Event Hubs在定位上有何本质区别？",
+      "questionEn": "How do Azure Service Bus and Azure Event Hubs differ?",
+      "answerZh": "Service Bus是企业消息代理(对标SQS/RabbitMQ)，强于事务、死信、单消息确认与工作流解耦；Event Hubs是大数据实时流引擎(对标Kafka/Kinesis)，强于每秒百万级遥测流与历史回放。",
+      "answerEn": "Service Bus is an enterprise broker for transactional decoupling and DLQs; Event Hubs is a Kafka-compatible high-throughput telemetry streaming engine."
+    }
+  ],
+  "speechZh": "Azure Service Bus集点对点队列与发布订阅主题于一体，原生内置Peek-Lock可靠确认、FIFO会话、消息去重和死信子队列，是企业微服务异步解耦的利器。",
+  "speechEn": "Azure Service Bus unites enterprise Queues and Pub/Sub Topics with Peek-Lock reliability, FIFO sessions, deduplication, and built-in Dead-Letter sub-queues.",
+  "speechJa": "Azure Service BusはキューとPub/Subトピック、FIFOセッション、DLQを統合したエンタープライズメッセージブローカーです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-messaging-overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,148 @@
+{
+  "id": "aws-nacl",
+  "platform": "aws",
+  "nameEn": "Network ACL (NACL)",
+  "nameZh": "网络访问控制列表 (NACL)",
+  "nameJa": "ネットワークACL",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "作用在VPC子网边界的无状态包过滤防火墙，支持显式Allow与Deny规则，并按规则编号从小到大顺序匹配。",
+    "en": "A stateless packet-filtering layer at the VPC subnet boundary supporting both explicit Allow and explicit Deny rules evaluated in ascending rule-number order."
+  },
+  "workingPrinciple": {
+    "zh": "仅当数据包跨越子网边界时触发评估(同子网内通信不经过NACL)。由于无状态特性，必须同时在入站与出站显式放行目标业务端口以及客户端的临时回程端口(1024-65535)。",
+    "en": "Evaluated only when packets enter or leave a subnet. Because it is stateless, both inbound request ports and outbound ephemeral return ports (1024–65535) must be explicitly permitted."
+  },
+  "internalStructure": {
+    "zh": "按Rule Number排序的Inbound规则表、Outbound规则表、末尾默认捕获全部流量的* Deny规则以及关联的子网列表。",
+    "en": "Ordered inbound rule table, ordered outbound rule table, implicit catch-all * Deny rule, and associated subnets."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持显式Deny规则，可快速封禁恶意来源IP段",
+      "按Rule Number从小到大首次匹配即停止评估",
+      "对子网内所有资源强制生效作为外围防线"
+    ],
+    "en": [
+      "Explicit Deny rules to block malicious IP ranges immediately",
+      "First-match evaluation by ascending rule number",
+      "Applies uniformly to every ENI inside associated subnets"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "应急封禁扫描或DDoS来源IP段",
+      "合规审计要求子网级粗粒度隔离",
+      "禁止私有数据库子网任何公网IP直接访问"
+    ],
+    "en": [
+      "Emergency blocking of malicious source CIDRs",
+      "Compliance-mandated subnet perimeter controls",
+      "Blocking non-VPC traffic at database subnet edges"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet"
+  ],
+  "relatedServices": [
+    "aws-security-group",
+    "aws-waf"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "ICMP"
+  ],
+  "securityPermissions": {
+    "zh": "规则编号建议按100、200递增预留插队空间；切记评估临时端口范围，否则会造成单向黑洞。",
+    "en": "Increment rule numbers by 100 to leave room for emergency Deny rules, and always permit ephemeral return ports."
+  },
+  "configParameters": [
+    {
+      "name": "rule_number",
+      "example": "100",
+      "descZh": "规则优先级编号(1-32766)",
+      "descEn": "Rule evaluation priority (1-32766)"
+    },
+    {
+      "name": "rule_action",
+      "example": "deny",
+      "descZh": "allow或deny动作",
+      "descEn": "allow or deny action"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由VPC SDN原生分布式执行，无单点故障。",
+    "en": "Natively distributed in the VPC data plane."
+  },
+  "commonErrors": {
+    "zh": [
+      "自定义NACL默认全拒绝，忘记放行出站临时端口1024-65535导致HTTPS握手超时",
+      "把Deny规则编号设得比Allow更大导致封禁失效"
+    ],
+    "en": [
+      "Custom NACL drops return packets when ephemeral ports 1024-65535 are omitted",
+      "Placing Deny rule at a higher number than an Allow rule renders it ineffective"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "VPC Flow Logs显示入站ACCEPT但回包REJECT",
+      "symptomEn": "VPC Flow Logs show inbound ACCEPT followed by outbound REJECT",
+      "causeZh": "子网NACL未放行TCP临时回程端口(1024-65535)",
+      "causeEn": "Stateless NACL lacks outbound ephemeral port range 1024-65535",
+      "fixZh": "在NACL出站规则添加Allow TCP 1024-65535并确认规则号在Deny之前",
+      "fixEn": "Add outbound Allow rule for TCP 1024-65535 with lower rule number than catch-all Deny"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_network_acl\" \"lab_db_nacl\" {\n  vpc_id     = aws_vpc.lab_vpc.id\n  subnet_ids = [aws_subnet.lab_private_a.id]\n  ingress {\n    protocol   = \"tcp\"\n    rule_no    = 100\n    action     = \"allow\"\n    cidr_block = \"10.20.0.0/16\"\n    from_port  = 5432\n    to_port    = 5432\n  }\n}",
+    "preconditionsZh": "需先创建VPC与子网，同时须补充出站临时端口规则以完成TCP回包。",
+    "preconditionsEn": "Requires VPC and subnet; add corresponding egress ephemeral rules for complete TCP flows.",
+    "costNoteZh": "NACL资源免费。",
+    "costNoteEn": "NACLs are free."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-network-acl-entry --network-acl-id acl-0123456789 --ingress --rule-number 50 --protocol -1 --cidr-block 198.51.100.0/24 --rule-action deny",
+    "preconditionsZh": "使用RFC 5737文档保留测试网段198.51.100.0/24演示封禁。",
+    "preconditionsEn": "Uses RFC 5737 documentation CIDR 198.51.100.0/24 as fictional blocked range.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-nsg",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-nsg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么排查单向不通时要优先看NACL临时端口？",
+      "questionEn": "Why check NACL ephemeral ports for asymmetric packet drops?",
+      "answerZh": "NACL无状态，客户端发起连接使用随机高端口，服务端回包发往该高端口，若NACL未显式放行即被静默丢弃。",
+      "answerEn": "Because NACL is stateless, return traffic targeting the client’s random ephemeral port is dropped unless explicitly allowed."
+    }
+  ],
+  "speechZh": "网络访问控制列表NACL工作在子网边界，是无状态防火墙，支持显式拒绝规则并按编号顺序匹配。配置时切记放行回程临时端口。",
+  "speechEn": "Network ACLs provide stateless subnet-edge filtering with explicit Allow and Deny rules evaluated by number. Always account for return ephemeral ports.",
+  "speechJa": "ネットワークACLはサブネット境界で動作するステートレスなパケットフィルタです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+  "verifiedDate": "2026-12-01"
+}

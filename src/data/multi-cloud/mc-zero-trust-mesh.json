@@ -1,0 +1,146 @@
+{
+  "id": "mc-zero-trust-mesh",
+  "platform": "multi-cloud",
+  "nameEn": "Cross-Cloud Zero-Trust Identity & Service Mesh",
+  "nameZh": "跨云零信任身份与服务网格 (Zero-Trust / Mesh)",
+  "nameJa": "ゼロトラスト / サービスメッシュ",
+  "category": "Security & Protocols",
+  "modelType": "firewall",
+  "layer": 9,
+  "crossCutting": [
+    "iam",
+    "network-security",
+    "data-security"
+  ],
+  "osiLayers": [
+    5,
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "践行“永不信任、始终验证(Never Trust, Always Verify)”的跨云零信任微服务互联框架(SPIFFE/SPIRE + Istio Ambient / Cilium Service Mesh)，不依赖静态IP或内网边界，为每个跨越AWS EKS、Azure AKS、GCP GKE与OCI OKE的Pod颁发自动轮转的短生命周期密码学X.509身份并强制双向mTLS加密。",
+    "en": "A Never-Trust-Always-Verify cross-cloud security fabric (SPIFFE/SPIRE + Istio Ambient / Cilium Mesh) issuing auto-rotated cryptographic X.509 workload identities and mandatory mTLS across EKS, AKS, GKE, and OKE."
+  },
+  "workingPrinciple": {
+    "zh": "即便跨云专线(Direct Connect/FastConnect)本身已是物理私网，零信任网格依然在L4/L7为每个工作负载颁布标准SPIFFE ID(`spiffe://corp.example/ns/prod/sa/orders`)并每小时自动轮转短命证书；每次跨云调用都自动完成双向mTLS握手、L7方法级鉴权(如仅允许GET /v1/health)与自动重试熔断。",
+    "en": "Issues standardized SPIFFE X.509 SVIDs rotated hourly across EKS and OKE; every cross-cloud RPC automatically performs mutual TLS authentication, L7 HTTP method authorization, circuit breaking, and OTel tracing."
+  },
+  "internalStructure": {
+    "zh": "SPIFFE/SPIRE Workload Identity、Ambient Mesh ztunnel/Waypoint或Envoy Sidecar、自动mTLS证书轮转、L7 AuthorizationPolicy与Circuit Breaker熔断器。",
+    "en": "SPIFFE Workload Identity, Ambient ztunnel / Envoy data plane, automated mTLS rotation, L7 AuthorizationPolicies, and Circuit Breakers."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底摆脱脆弱的“内网即安全”城堡护城河假设，就算单云节点失陷也无法横向越权",
+      "Istio Ambient Mode与Cilium免Sidecar架构大幅砍掉每个Pod注入Envoy的内存开销",
+      "统一赋予跨云微服务密码学身份、自动mTLS、重试熔断与全链路黄金指标"
+    ],
+    "en": [
+      "Replaces castle-and-moat perimeter trust with cryptographic per-workload identity",
+      "Sidecarless Istio Ambient and Cilium eBPF dramatically cut mesh RAM overhead",
+      "Unifies mTLS, L7 authorization, circuit breaking, and golden-signal telemetry"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "在AWS Direct Connect ↔ OCI FastConnect物理专线之上叠加端到端应用层双向mTLS加密",
+      "跨EKS/AKS/GKE/OKE实施统一L7微隔离与精细超时熔断"
+    ],
+    "en": [
+      "Overlaying end-to-end mTLS atop AWS-to-OCI private fiber",
+      "Unified L7 authorization and resilience policies across EKS, AKS, GKE, and OKE"
+    ]
+  },
+  "dependencies": [
+    "k8s-cluster",
+    "mc-tls-pki"
+  ],
+  "relatedServices": [
+    "k8s-network-policy",
+    "mc-otel-pipeline",
+    "aws-iam",
+    "oci-iam"
+  ],
+  "networkProtocols": [
+    "mTLS 1.3 (SPIFFE X.509 SVID)",
+    "HTTP/2 / gRPC (HBONE)"
+  ],
+  "securityPermissions": {
+    "zh": "全局开启PeerAuthentication mode: STRICT强制纯mTLS禁止明文降级；结合云OIDC Workload Identity实现跨云无静态密钥互调。",
+    "en": "Set PeerAuthentication mode to STRICT to reject plaintext fallback, and federate cloud identities via OIDC."
+  },
+  "configParameters": [
+    {
+      "name": "mtls_mode",
+      "example": "STRICT",
+      "descZh": "严格强制所有网格内流量双向mTLS加密",
+      "descEn": "Strictly require mutual TLS for all mesh flows"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多集群多Region Mesh控制平面联邦，单云某服务故障时通过Locality Load Balancing自动溢流至健康云集群。",
+    "en": "Multi-cluster Locality Load Balancing automatically spills over to healthy peer clusters on regional degradation."
+  },
+  "commonErrors": {
+    "zh": [
+      "在严格mTLS开启瞬间导致未纳入网格的Prometheus抓取或健康探针失败(需先用PERMISSIVE过渡)",
+      "盲目给每条调用设激进自动Retry引发下游故障时的重试风暴(Retry Storm)"
+    ],
+    "en": [
+      "Flipping directly to STRICT mTLS breaks non-mesh probes (migrate via PERMISSIVE first)",
+      "Aggressive nested retries trigger cascading Retry Storms"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "开启Mesh STRICT mTLS后跨云服务调用报503 UC upstream_reset_before_response_started",
+      "symptomEn": "Cross-cloud calls fail with 503 upstream_reset_before_response_started under STRICT mTLS",
+      "causeZh": "调用端尚未注入网格数据面(发了明文)或两个云集群未配置共同的Root CA信任锚(Trust Bundle)",
+      "causeEn": "Caller sent plaintext outside mesh, or AWS EKS and OCI OKE clusters do not share a common Root CA trust bundle",
+      "fixZh": "先切回PERMISSIVE排查，确认双云Mesh由同一企业Root CA签发各自Intermediate CA并同步Trust Bundle后切回STRICT",
+      "fixEn": "Use PERMISSIVE to validate, establish a shared Root CA trust bundle across both clusters, then enforce STRICT"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Conceptual Istio STRICT mTLS policy across multi-cloud mesh\nlocals {\n  zero_trust_mesh_baseline = {\n    peer_auth_mode = \"STRICT\"\n    trust_domain   = \"corp.demo-cloudlab.example\"\n    cert_rotation  = \"1h\"\n  }\n}",
+    "preconditionsZh": "双云多集群Mesh互通前必须先打通共同的Root CA信任锚。",
+    "preconditionsEn": "Configure a shared Root CA trust anchor before peering multi-cloud meshes.",
+    "costNoteZh": "开源Istio Ambient / Cilium Mesh软件免费，仅消耗少量节点CPU/内存。",
+    "costNoteEn": "Open-source Istio Ambient / Cilium Mesh is free; minimal node CPU/RAM overhead."
+  },
+  "cliExample": {
+    "code": "istioctl analyze -A && istioctl proxy-status",
+    "preconditionsZh": "在启用Istio的多云集群上实时校验mTLS、路由与证书同步健康状态。",
+    "preconditionsEn": "Validates mTLS policies, routes, and xDS proxy sync health.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-network-policy"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "即使AWS与OCI之间已经拉了私有的Direct Connect与FastConnect物理专线，为什么零信任架构仍要求开启mTLS？",
+      "questionEn": "Why does Zero Trust still mandate mTLS even over private AWS Direct Connect & OCI FastConnect fiber?",
+      "answerZh": "零信任假设物理网络随时可能被窃听或内部某台节点已失陷；mTLS不仅加密传输防专线中间节点窥探，更重要的是用每小时轮转的密码学身份认证调用方，从根本上遏制横向移动。",
+      "answerEn": "Zero Trust never equates private network with trusted network: mTLS encrypts end-to-end and cryptographically authenticates every workload identity to block lateral movement."
+    }
+  ],
+  "speechZh": "跨云零信任服务网格彻底打破内网即安全的传统假设，即使在私有物理专线上，也为跨越AWS、Azure、GCP和OCI的每一个微服务颁发自动轮转的密码学身份并强制双向mTLS加密。",
+  "speechEn": "A cross-cloud Zero-Trust Service Mesh replaces perimeter trust with hourly-rotated SPIFFE cryptographic workload identities and mandatory mTLS even across private fiber links.",
+  "speechJa": "ゼロトラスト・サービスメッシュは閉域専用線上でもワークロード単位の暗号IDとmTLSを強制します。",
+  "officialDocsUrl": "https://istio.io/latest/docs/ambient/overview/",
+  "verifiedDate": "2026-12-01"
+}

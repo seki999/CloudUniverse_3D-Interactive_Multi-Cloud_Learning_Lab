@@ -1,0 +1,141 @@
+{
+  "id": "gcp-mig",
+  "platform": "gcp",
+  "nameEn": "Managed Instance Groups (MIG)",
+  "nameZh": "托管实例组 (GCP MIG)",
+  "nameJa": "マネージドインスタンスグループ",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "GCP跨多可用区自动弹性扩缩容、自动故障自愈(Autohealing)与零停机金丝雀滚动更新(Canary Rolling Update)虚拟机集群服务，同时支持无状态与有状态(Stateful MIG)负载。",
+    "en": "GCP’s autoscaling, autohealing, and canary rolling-update VM fleet orchestrator spanning multiple Zones regionally for both stateless and stateful workloads."
+  },
+  "workingPrinciple": {
+    "zh": "基于不可变Instance Template在Regional MIG中跨3个Zone均匀维持目标实例数；结合预测性扩缩(Predictive Autoscaling)提前热身应对周期流量波峰，并依据应用层Health Check自动重建假死节点。",
+    "en": "Maintains fleet counts from immutable Instance Templates across 3 Zones, using Predictive Autoscaling for cyclical peaks and application health checks for automated self-healing."
+  },
+  "internalStructure": {
+    "zh": "Regional MIG、Immutable Instance Template、Autoscaler(CPU/LB Utilization/Custom/Predictive)、Autohealing Policy与Update Policy(Proactive/Canary)。",
+    "en": "Regional MIG, Instance Template, Autoscaler (with Predictive mode), Autohealing Policy, and Canary Update Policy."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Stateful MIG保留固定磁盘与私网IP用于有状态集群自愈",
+      "支持Predictive Autoscaling基于历史负载提前扩容消除冷启动抖动",
+      "内置Canary金丝雀发布可先切10%实例验证新镜像再全量推广"
+    ],
+    "en": [
+      "Stateful MIGs preserve disks and IPs for stateful HA apps",
+      "Predictive Autoscaling scales ahead of recurring traffic peaks",
+      "Built-in Canary updates validate new images on a slice before full rollout"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨3 Zone无状态Web/API自动扩缩集群",
+      "配合Global Cloud LB承接全球弹性流量",
+      "零停机不可变镜像CI/CD滚动交付"
+    ],
+    "en": [
+      "3-Zone stateless autoscaling web fleets",
+      "Backend pool for Global Cloud Load Balancing",
+      "Zero-downtime immutable golden-image rollouts"
+    ]
+  },
+  "dependencies": [
+    "gcp-compute-engine"
+  ],
+  "relatedServices": [
+    "gcp-cloud-lb",
+    "gcp-subnet"
+  ],
+  "networkProtocols": [
+    "GCP Compute Control API (HTTPS/443)"
+  ],
+  "securityPermissions": {
+    "zh": "Instance Template遵循不可变基础设施原则，每次更新创建新版本模板而非手工登录虚机修改。",
+    "en": "Treat Instance Templates as immutable—create new templates per release rather than mutating live VMs."
+  },
+  "configParameters": [
+    {
+      "name": "initial_delay_sec",
+      "example": "180",
+      "descZh": "Autohealing宽限等待启动秒数",
+      "descEn": "Startup grace period before autohealing checks"
+    }
+  ],
+  "highAvailability": {
+    "zh": "始终选用Regional MIG(而非Zonal MIG)以跨3 Zone抗单Zone灾难。",
+    "en": "Always choose Regional MIG over Zonal MIG for 3-Zone resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "initial_delay_sec设得过短导致启动慢的Java应用陷入无限重建死循环",
+      "使用Zonal MIG导致单可用区故障时服务全停"
+    ],
+    "en": [
+      "Too short initial_delay_sec causes endless recreate loops",
+      "Zonal MIG suffers outage on single-Zone failure"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "MIG持续触发Recreate且实例始终无法Stable",
+      "symptomEn": "MIG continuously recreates instances without stabilizing",
+      "causeZh": "应用启动耗时超过auto_healing_policies的initial_delay_sec或健康检查路径报错",
+      "causeEn": "App boot exceeds initial_delay_sec or health-check endpoint returns non-200",
+      "fixZh": "调大initial_delay_sec并用Serial Console Logs排查启动脚本与健康检查路径",
+      "fixEn": "Increase initial_delay_sec and inspect Serial Console logs for startup errors"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_region_instance_group_manager\" \"lab_mig\" {\n  name               = \"demo-tokyo-mig\"\n  base_instance_name = \"demo-web\"\n  region             = \"asia-northeast1\"\n  target_size        = 2\n  version { instance_template = google_compute_instance_template.lab_tpl.id }\n}",
+    "preconditionsZh": "需先定义google_compute_instance_template并配置Autoscaler策略。",
+    "preconditionsEn": "Requires google_compute_instance_template and optional Autoscaler.",
+    "costNoteZh": "MIG管理服务免费，仅按运行中的GCE实例与磁盘计费。",
+    "costNoteEn": "MIG itself is free; pay only for running GCE VMs."
+  },
+  "cliExample": {
+    "code": "gcloud compute instance-groups managed list-instances demo-tokyo-mig --region=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-auto-scaling",
+    "azure": "azure-vmss",
+    "oci": "oci-compute",
+    "kubernetes": "k8s-hpa"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Google推荐用Regional MIG而不是三个独立的Zonal MIG？",
+      "questionEn": "Why prefer one Regional MIG over three separate Zonal MIGs?",
+      "answerZh": "Regional MIG在一个逻辑单元内自动跨3个Zone均匀分布、自动容忍某Zone资源临时不足并支持一键统一滚动升级，运维复杂度远低于多Zonal组。",
+      "answerEn": "A Regional MIG handles 3-Zone balancing, automatic zone capacity redistribution, and unified rolling updates as one resource."
+    }
+  ],
+  "speechZh": "GCP托管实例组MIG自动跨三个可用区维持虚拟机规模，具备预测性提前扩容、健康检查自愈和原生金丝雀滚动更新能力。",
+  "speechEn": "GCP Managed Instance Groups orchestrate 3-Zone VM fleets with Predictive Autoscaling, health-based Autohealing, and built-in canary rollouts.",
+  "speechJa": "MIGは複数ゾーンにまたがる自動スケーリング・自動修復・カナリア更新を提供します。",
+  "officialDocsUrl": "https://cloud.google.com/compute/docs/instance-groups",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,144 @@
+{
+  "id": "gcp-vpc",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Global VPC",
+  "nameZh": "全球虚拟私有云 (GCP VPC)",
+  "nameJa": "Google Cloud VPC",
+  "category": "Networking",
+  "modelType": "vpc",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "全球级软件定义虚拟私有云(Global Resource)！一张GCP VPC天然横跨全球所有GCP Regions与Zones，不同Region子网之间默认免配Peering或TGW即可经Google私网直连互通。",
+    "en": "A truly Global software-defined virtual network! A single GCP VPC spans every GCP Region worldwide, letting subnets in Tokyo and Iowa communicate privately without peering or transit gateways."
+  },
+  "workingPrinciple": {
+    "zh": "由Google Andromeda SDN分布式虚拟交换架构驱动。VPC本身不绑定CIDR，而是由各Region下属的Regional Subnets定义CIDR；通过Private Google Access无需公网IP即可内网直连GCS/BigQuery/Vertex AI。",
+    "en": "Powered by Andromeda SDN. The VPC itself holds no CIDR—Regional Subnets define IP ranges and route across continents natively, while Private Google Access reaches GCP APIs without external IPs."
+  },
+  "internalStructure": {
+    "zh": "Global VPC(强烈推荐Custom Mode禁用Auto Mode)、Regional Subnets、Global Routes、VPC Firewall Policies、Shared VPC与Private Service Connect(PSC)。",
+    "en": "Custom-Mode Global VPC, Regional Subnets, Routes, Firewall Policies, Shared VPC, and Private Service Connect."
+  },
+  "keyFeatures": {
+    "zh": [
+      "独树一帜的全球作用域VPC：跨洲子网零配置内网互通",
+      "支持Shared VPC由网络团队集中管控安全与专线，业务团队专注部署",
+      "支持Private Service Connect(PSC)将托管服务与跨组织API私网映射入VPC"
+    ],
+    "en": [
+      "Uniquely Global VPC routes across Regions natively with zero peering",
+      "Shared VPC cleanly separates network governance from app teams",
+      "Private Service Connect maps managed and partner APIs privately"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "全球多Region微服务与分布式数据库统一私网互联",
+      "企业Shared VPC集中对接Cloud Interconnect与Cloud Armor",
+      "基于Private Google Access构建无公网IP高安全隔离集群"
+    ],
+    "en": [
+      "Multi-Region private microservice mesh without transit hubs",
+      "Enterprise Shared VPC Landing Zones",
+      "Zero-external-IP clusters with Private Google Access"
+    ]
+  },
+  "dependencies": [
+    "gcp-region"
+  ],
+  "relatedServices": [
+    "gcp-subnet",
+    "gcp-cloud-router",
+    "gcp-vpc-firewall",
+    "gcp-cloud-interconnect"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6",
+    "Andromeda SDN"
+  ],
+  "securityPermissions": {
+    "zh": "永远创建Custom Mode VPC(删除默认的auto-mode default VPC)；使用VPC Service Controls设置防数据外泄边界。",
+    "en": "Always create Custom Mode VPCs (delete default VPC) and wrap sensitive APIs with VPC Service Controls."
+  },
+  "configParameters": [
+    {
+      "name": "auto_create_subnetworks",
+      "example": "false",
+      "descZh": "禁用自动子网确保CIDR可控不与AWS/OCI重叠",
+      "descEn": "Disable auto subnets to prevent CIDR collisions"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球SDN控制平面无单点故障。",
+    "en": "Globally redundant Andromeda SDN."
+  },
+  "commonErrors": {
+    "zh": [
+      "误用default Auto Mode VPC导致10.128.0.0/9占用大片网段与多云专线冲突",
+      "忘记设置dynamic_routing_mode=GLOBAL导致Cloud Router仅能向同Region子网通告BGP路由"
+    ],
+    "en": [
+      "Auto-mode VPC CIDR collides with hybrid networks",
+      "REGIONAL dynamic routing prevents cross-Region BGP reachability"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "通过Cloud Interconnect/VPN连接的远端网络只能访问东京子网、无法访问大阪子网",
+      "symptomEn": "Hybrid peer reaches Tokyo subnet but not Osaka subnet in the same VPC",
+      "causeZh": "VPC的routing_mode仍为默认的REGIONAL而非GLOBAL",
+      "causeEn": "VPC dynamic_routing_mode is REGIONAL instead of GLOBAL",
+      "fixZh": "将VPC的routing_mode修改为GLOBAL，使Cloud Router跨全Region学习并通告路由",
+      "fixEn": "Switch VPC routing_mode to GLOBAL so Cloud Router advertises and installs routes across all Regions"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_network\" \"lab_vpc\" {\n  name                    = \"demo-global-vpc\"\n  auto_create_subnetworks = false\n  routing_mode            = \"GLOBAL\"\n}",
+    "preconditionsZh": "需先启用compute.googleapis.com。",
+    "preconditionsEn": "Requires compute.googleapis.com enabled.",
+    "costNoteZh": "创建VPC免费；跨Region与跨Zone内部流量按GB计费。",
+    "costNoteEn": "VPC is free; cross-Zone and cross-Region egress bills per GB."
+  },
+  "cliExample": {
+    "code": "gcloud compute networks list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-vpc",
+    "azure": "azure-vnet",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "对比AWS VPC、Azure VNet与GCP VPC的作用域差异。",
+      "questionEn": "Compare the geographic scope of AWS VPC, Azure VNet, and GCP VPC.",
+      "answerZh": "AWS VPC与Azure VNet均为Regional区域级(跨Region必须Peering/TGW)；唯独GCP VPC是Global全球级，且GCP子网是Regional区域级。",
+      "answerEn": "AWS VPC and Azure VNet are Regional (requiring peering across Regions), whereas GCP VPC is Global with Regional subnets."
+    }
+  ],
+  "speechZh": "GCP的VPC在公有云中独具特色，它是全球级资源。一张Custom模式VPC即可无缝串联全球所有区域的子网，把动态路由模式设为GLOBAL还能让混合云专线一键打通全网。",
+  "speechEn": "Google Cloud VPC is uniquely Global: one Custom-mode VPC connects subnets across every GCP Region natively over Google’s private backbone.",
+  "speechJa": "Google Cloud VPCはグローバルリソースであり、複数リージョンのサブネットを標準で相互接続できます。",
+  "officialDocsUrl": "https://cloud.google.com/vpc/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

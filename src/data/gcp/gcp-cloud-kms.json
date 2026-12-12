@@ -1,0 +1,143 @@
+{
+  "id": "gcp-cloud-kms",
+  "platform": "gcp",
+  "nameEn": "Google Cloud KMS",
+  "nameZh": "密钥管理服务 (Cloud KMS)",
+  "nameJa": "Cloud KMS",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "统一管理对称/非对称加密密钥、FIPS 140-2 Level 3物理HSM密钥(Cloud HSM)与外部离线密钥管理器(Cloud EKM)的云密码学服务，为GCS、BigQuery、Cloud SQL与GKE提供CMEK客户托管加密。",
+    "en": "Google Cloud’s cryptographic key service managing software keys, FIPS 140-2 Level 3 Cloud HSM keys, and external Cloud EKM keys to deliver CMEK encryption across GCS, BigQuery, SQL, and GKE."
+  },
+  "workingPrinciple": {
+    "zh": "密钥以Key Ring -> CryptoKey -> CryptoKeyVersion三级组织并支持定期自动轮转。支持Autokey按需自动为新资源签发独立隔离CMEK密钥，且Cloud EKM允许客户把根密钥保留在云外自持HSM中实现终极数据主权。",
+    "en": "Organizes keys into Key Rings, CryptoKeys, and auto-rotating CryptoKeyVersions. Supports Cloud Autokey for automated CMEK provisioning and Cloud EKM for external customer-held root keys."
+  },
+  "internalStructure": {
+    "zh": "Key Ring(不可删除逻辑分组)、CryptoKey(Symmetric/Asymmetric)、CryptoKeyVersion、Cloud HSM、Cloud EKM与Cloud KMS Autokey。",
+    "en": "Key Ring, CryptoKey, auto-rotating Versions, Cloud HSM, Cloud EKM, and KMS Autokey."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Cloud EKM把加密根密钥握在云外本地HSM实现最高监管数据主权",
+      "全自动按周期(如90天)无缝轮转CryptoKeyVersion",
+      "与Secret Manager无缝搭配，分别托管加密根密钥与业务凭据"
+    ],
+    "en": [
+      "Cloud EKM keeps root keys outside the cloud for strict sovereignty",
+      "Automated periodic key version rotation (e.g. 90 days)",
+      "Integrates with GCS, BigQuery, Spanner, and GKE etcd encryption"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为金融/医疗GCS桶、BigQuery表与Cloud SQL开启CMEK合规加密",
+      "GKE Application-Layer Secrets Encryption保护etcd敏感配置",
+      "使用非对称密钥对软件制品和容器镜像执行Binary Authorization数字签名"
+    ],
+    "en": [
+      "Regulated CMEK encryption on GCS, BigQuery, and Cloud SQL",
+      "GKE etcd application-layer secret encryption",
+      "Asymmetric signing for Binary Authorization"
+    ]
+  },
+  "dependencies": [
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-storage",
+    "gcp-bigquery",
+    "aws-kms",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "HTTPS Cloud KMS API (TCP/443)",
+    "AES-256-GCM / RSA / ECDSA"
+  ],
+  "securityPermissions": {
+    "zh": "将KMS密钥放在独立隔离的Security KMS Project中并设定至少24小时以上销毁保护期(destroy_scheduled_duration)，防止业务项目管理员误毁密钥。",
+    "en": "Isolate KMS keys in a dedicated Security Project separate from workload projects with a multi-day destroy schedule."
+  },
+  "configParameters": [
+    {
+      "name": "rotation_period",
+      "example": "7776000s",
+      "descZh": "90天自动轮转密钥版本周期",
+      "descEn": "Automatic rotation period (90 days)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "支持Regional、Dual-Region与Global密钥环多副本高可用。",
+    "en": "Supports Regional, Dual-Region, and Global resilient Key Rings."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记给目标服务的Google Service Agent授予roles/cloudkms.cryptoKeyEncrypterDecrypter导致创建CMEK资源失败",
+      "试图删除Key Ring(GCP中Key Ring与Key元数据不可删除，仅可销毁密钥版本材料停止计费)"
+    ],
+    "en": [
+      "Missing cryptoKeyEncrypterDecrypter on the service agent fails CMEK creation",
+      "Key Ring names are permanent—destroy key versions instead to stop billing"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "创建启用CMEK加密的Cloud SQL或GCS桶报错Permission denied on KMS key",
+      "symptomEn": "CMEK resource creation fails with KMS Permission denied",
+      "causeZh": "对应服务的Google托管Service Agent未被授予该CryptoKey的Encrypter/Decrypter角色",
+      "causeEn": "Target Google Service Agent lacks roles/cloudkms.cryptoKeyEncrypterDecrypter on the key",
+      "fixZh": "在CryptoKey IAM中为service-<PROJECT_NUM>@gcp-sa-<service>.iam.gserviceaccount.com授予Encrypter/Decrypter角色",
+      "fixEn": "Grant roles/cloudkms.cryptoKeyEncrypterDecrypter to the service’s Google Service Agent"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_kms_key_ring\" \"lab_ring\" {\n  name     = \"demo-lab-keyring\"\n  location = \"asia-northeast1\"\n}\n\nresource \"google_kms_crypto_key\" \"lab_key\" {\n  name            = \"demo-data-cmek\"\n  key_ring        = google_kms_key_ring.lab_ring.id\n  rotation_period = \"7776000s\"\n}",
+    "preconditionsZh": "需先启用cloudkms.googleapis.com；切记Key Ring名称一旦创建即永久保留。",
+    "preconditionsEn": "Requires cloudkms.googleapis.com; Key Ring names are permanent.",
+    "costNoteZh": "每个活跃软件密钥版本仅$0.06/月，API操作$0.03/万次，成本极低。",
+    "costNoteEn": "Active software key versions cost $0.06/mo plus $0.03 per 10k calls."
+  },
+  "cliExample": {
+    "code": "gcloud kms keys list --location=asia-northeast1 --keyring=demo-lab-keyring",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-kms",
+    "azure": "azure-key-vault",
+    "oci": "oci-vault"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么GCP建议把Cloud KMS密钥存放在与业务数据分离的独立Security Project里？",
+      "questionEn": "Why separate Cloud KMS keys into a dedicated Security Project on GCP?",
+      "answerZh": "实现职责分离(Separation of Duties)：即便业务项目Owner被攻破，攻击者也无权销毁独立KMS项目里的加密密钥，且可随时一键撤销业务项目解密权限。",
+      "answerEn": "Enforces Separation of Duties so compromised workload project admins cannot destroy keys and security teams can revoke decryption centrally."
+    }
+  ],
+  "speechZh": "Google Cloud KMS统一管理软件、硬件HSM及云外EKM加密密钥，支持90天自动轮转，建议放在独立安全项目中实现职责分离，保护GCS、BigQuery与GKE的数据主权。",
+  "speechEn": "Google Cloud KMS manages software, HSM, and external EKM keys with automated rotation to deliver CMEK protection across GCS, BigQuery, and GKE.",
+  "speechJa": "Cloud KMSはHSMや外部EKMによるCMEK暗号化と自動ローテーションを提供します。",
+  "officialDocsUrl": "https://cloud.google.com/kms/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

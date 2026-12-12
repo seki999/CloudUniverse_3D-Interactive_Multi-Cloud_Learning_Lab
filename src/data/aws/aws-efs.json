@@ -1,0 +1,151 @@
+{
+  "id": "aws-efs",
+  "platform": "aws",
+  "nameEn": "Amazon EFS",
+  "nameZh": "弹性文件存储 (Amazon EFS)",
+  "nameJa": "Amazon EFS",
+  "category": "Storage",
+  "modelType": "file-storage",
+  "layer": 7,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管、无服务器、跨多可用区共享的POSIX兼容NFSv4弹性文件存储系统，支持数千台EC2、ECS、EKS Pod与Lambda同时挂载读写。",
+    "en": "A serverless, elastic, Multi-AZ POSIX-compliant NFSv4 shared file system mountable concurrently by thousands of EC2 instances, ECS/EKS Pods, and Lambda functions."
+  },
+  "workingPrinciple": {
+    "zh": "在VPC的每个可用区子网内创建EFS Mount Target(弹性网卡)，客户端通过NFSv4.1(TCP 2049)或amazon-efs-utils(内置TLS隧道)就近挂载同AZ接口，容量随写入自动从GB弹性增长至PB无需预配置。",
+    "en": "Exposes per-AZ Mount Target ENIs inside your VPC. Clients mount the local AZ target over NFSv4.1 (TCP/2049) with TLS encryption in transit, scaling capacity elastically without pre-provisioning."
+  },
+  "internalStructure": {
+    "zh": "区域级分布式文件系统、每AZ Mount Target ENI、Access Points(POSIX UID/GID隔离)、EFS Standard/IA/Archive生命周期分层与EFS CSI Driver。",
+    "en": "Regional distributed filesystem, per-AZ Mount Target ENIs, Access Points, lifecycle tiering, and EFS CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Kubernetes ReadWriteMany(RWX)跨AZ多Pod并发共享读写",
+      "真正按实际写入字节计费，无需提前规划磁盘大小",
+      "原生支持TLS传输加密、KMS静态加密与IAM细粒度Access Point授权"
+    ],
+    "en": [
+      "Enables Kubernetes ReadWriteMany (RWX) across AZs",
+      "Pay strictly for bytes stored with automatic petabyte scaling",
+      "TLS in transit, KMS at rest, and IAM-scoped Access Points"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多台Web服务器或EKS Pod跨AZ共享上传文件、CMS内容与AI模型权重",
+      "Lambda突破/tmp容量限制共享大型依赖库或推理模型",
+      "分布式CI/CD构建缓存共享目录"
+    ],
+    "en": [
+      "Cross-AZ shared storage (RWX) for EKS Pods and CMS apps",
+      "Mounting large ML models into AWS Lambda",
+      "Shared CI/CD build caches"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet"
+  ],
+  "relatedServices": [
+    "aws-ebs",
+    "aws-s3",
+    "aws-eks",
+    "aws-lambda"
+  ],
+  "networkProtocols": [
+    "NFSv4.1 (TCP/2049)",
+    "TLS 1.2/1.3 (efs-mount-helper)"
+  ],
+  "securityPermissions": {
+    "zh": "Mount Target安全组仅放行客户端SG的TCP 2049端口；启用IAM Authorization并结合Access Points限制每个应用只能访问专属根目录。",
+    "en": "Allow TCP/2049 on Mount Target SG strictly from client SGs, enforce TLS, and isolate directories via IAM + Access Points."
+  },
+  "configParameters": [
+    {
+      "name": "throughput_mode",
+      "example": "elastic",
+      "descZh": "弹性吞吐量模式自动按I/O扩展",
+      "descEn": "Elastic throughput scales automatically with workload"
+    },
+    {
+      "name": "encrypted",
+      "example": "true",
+      "descZh": "开启KMS静态加密",
+      "descEn": "Enable KMS encryption at rest"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Standard类别自动跨多个AZ同步冗余元数据与数据；每AZ创建Mount Target避免跨AZ挂载延迟与费用。",
+    "en": "Standard class replicates synchronously across multiple AZs; place a Mount Target in every AZ for local latency."
+  },
+  "commonErrors": {
+    "zh": [
+      "Mount Target安全组忘放行TCP 2049导致mount命令挂起超时",
+      "大量小文件随机读写吞吐量受限于Bursting模式积分耗尽"
+    ],
+    "en": [
+      "Mount hangs when TCP 2049 is blocked on Mount Target SG",
+      "Bursting throughput credits exhaust under heavy small-file I/O"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "EC2执行mount -t efs命令卡住直至Connection timed out",
+      "symptomEn": "mount -t efs hangs until Connection timed out",
+      "causeZh": "EFS Mount Target所在安全组未放行来自EC2安全组的TCP 2049入站流量",
+      "causeEn": "Mount Target Security Group blocks inbound TCP/2049 from the EC2 Security Group",
+      "fixZh": "在EFS Mount Target安全组放行TCP 2049来源为EC2/EKS节点安全组",
+      "fixEn": "Permit inbound TCP/2049 from client Security Group on the EFS Mount Target SG"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_efs_file_system\" \"lab_shared_fs\" {\n  creation_token  = \"demo-shared-efs\"\n  encrypted       = true\n  throughput_mode = \"elastic\"\n  tags            = { Name = \"demo-lab-efs\" }\n}",
+    "preconditionsZh": "随后需在每个私有子网创建aws_efs_mount_target并绑定放行TCP 2049的安全组。",
+    "preconditionsEn": "Follow up with aws_efs_mount_target per AZ subnet allowing TCP/2049.",
+    "costNoteZh": "Standard存储约$0.30-$0.36/GB·月(远高于S3/EBS)，配合IA生命周期策略可大幅省钱。",
+    "costNoteEn": "Standard storage ~$0.30-$0.36/GB-month; enable Infrequent Access lifecycle rules to save up to 92%."
+  },
+  "cliExample": {
+    "code": "aws efs describe-mount-targets --file-system-id fs-0demo12345678",
+    "preconditionsZh": "需具备elasticfilesystem:DescribeMountTargets权限。",
+    "preconditionsEn": "Requires elasticfilesystem:DescribeMountTargets permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-files",
+    "gcp": "gcp-filestore",
+    "oci": "oci-file-storage",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "EBS、EFS和S3在架构选型上如何快速区分？",
+      "questionEn": "How do you choose between EBS, EFS, and S3?",
+      "answerZh": "单机/单Pod高性能随机块读写(数据库)选EBS；多机跨AZ并发POSIX文件共享(RWX)选EFS；海量非结构化文件、静态资源与数据湖HTTP读写选S3。",
+      "answerEn": "EBS for single-AZ high-IOPS block disks, EFS for Multi-AZ concurrent POSIX NFS (RWX), and S3 for scalable HTTP object storage."
+    }
+  ],
+  "speechZh": "Amazon EFS是跨可用区共享的托管NFS文件系统，无需预先分配容量，非常适合Kubernetes多Pod并发读写共享文件或Lambda挂载大型AI模型。",
+  "speechEn": "Amazon EFS is a serverless Multi-AZ NFSv4 shared file system supporting ReadWriteMany access across EC2, EKS Pods, and Lambda functions.",
+  "speechJa": "Amazon EFSは複数AZから同時マウント可能なマネージドNFS共有ファイルシステムです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/efs/",
+  "verifiedDate": "2026-12-01"
+}

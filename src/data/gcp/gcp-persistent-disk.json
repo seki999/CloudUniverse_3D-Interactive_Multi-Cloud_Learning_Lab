@@ -1,0 +1,141 @@
+{
+  "id": "gcp-persistent-disk",
+  "platform": "gcp",
+  "nameEn": "Persistent Disk & Hyperdisk",
+  "nameZh": "持久化块存储 (Persistent Disk / Hyperdisk)",
+  "nameJa": "Persistent Disk / Hyperdisk",
+  "category": "Storage",
+  "modelType": "block-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "为Compute Engine与GKE提供的高性能网络块存储，涵盖新一代可动态调优IOPS/吞吐的Hyperdisk(Balanced/Extreme/Throughput)与支持跨双Zone同步复制的Regional Persistent Disk。",
+    "en": "Network-attached block storage for GCE and GKE featuring next-gen Hyperdisk (independently tunable IOPS/throughput) and Regional Persistent Disks replicating synchronously across two Zones."
+  },
+  "workingPrinciple": {
+    "zh": "磁盘数据自动加密并跨底层分布式存储集群纠删码冗余。Regional Persistent Disk自动在同Region的两个不同Zone实时同步写副本，单Zone中断时GKE Pod或VM可在备Zone直接强制挂载同一块盘秒级恢复。",
+    "en": "Encrypts blocks automatically across distributed storage pools. Regional Persistent Disks replicate synchronously across two Zones so GKE StatefulSets or VMs can re-attach immediately across zones."
+  },
+  "internalStructure": {
+    "zh": "Hyperdisk(hyperdisk-balanced/extreme)、Persistent Disk(pd-balanced/pd-ssd)、Regional Disk(双Zone同步)、Snapshot Schedule与GCE PD CSI Driver。",
+    "en": "Hyperdisk families, Persistent Disks, Dual-Zone Regional Disks, Snapshot Schedules, and PD CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Hyperdisk彻底解耦容量、IOPS(最高500,000)与吞吐(最高10,000 MB/s)且支持Storage Pools共享配额",
+      "Regional Persistent Disk原生跨双Zone同步块复制保护有状态负载",
+      "支持在线无停机扩容磁盘尺寸并自动增量快照备份"
+    ],
+    "en": [
+      "Hyperdisk decouples capacity, IOPS (up to 500k), and throughput independently",
+      "Regional Persistent Disks replicate synchronously across two Zones",
+      "Online live disk resizing and incremental snapshots"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "自建高IOPS关系型/NoSQL数据库与SAP HANA存储盘",
+      "GKE有状态StatefulSet(借助Regional PD实现跨可用区容灾)",
+      "Hyperdisk Balanced作为现代C3/C4/N4机型默认高速数据盘"
+    ],
+    "en": [
+      "High-IOPS self-managed databases and SAP HANA",
+      "Cross-Zone resilient GKE StatefulSet PVCs via Regional PD",
+      "Default high-speed storage for C3/C4/N4 VMs"
+    ]
+  },
+  "dependencies": [
+    "gcp-region"
+  ],
+  "relatedServices": [
+    "gcp-compute-engine",
+    "gcp-gke",
+    "gcp-cloud-kms",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "GCP NVMe / VirtIO-SCSI Block Fabric"
+  ],
+  "securityPermissions": {
+    "zh": "默认Google托管加密，高合规场景绑定Cloud KMS CMEK并配置自动化每日快照策略。",
+    "en": "Encrypted at rest by default; attach Cloud KMS CMEK and automated Snapshot Schedules for compliance."
+  },
+  "configParameters": [
+    {
+      "name": "type",
+      "example": "hyperdisk-balanced",
+      "descZh": "新一代容量与性能解耦的高性价比块盘",
+      "descEn": "Next-gen decoupled IOPS/throughput block disk"
+    }
+  ],
+  "highAvailability": {
+    "zh": "高可用有状态服务选用Regional Persistent Disk(跨双Zone同步复制)。",
+    "en": "Use Regional Persistent Disks for synchronous 2-Zone block durability."
+  },
+  "commonErrors": {
+    "zh": [
+      "旧版pd-balanced/pd-ssd性能严格绑定容量，买小盘(10GB)导致IOPS极低拖垮系统",
+      "扩容磁盘容量后忘记在Linux内执行resize2fs/xfs_growfs"
+    ],
+    "en": [
+      "Small legacy pd-ssd volumes suffer low IOPS because performance scales with GiB",
+      "Forgetting OS-level resize2fs/xfs_growfs after cloud disk expansion"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "在GCP控制台把磁盘从50GB扩容至200GB后df -h仍显示50GB",
+      "symptomEn": "df -h still shows 50 GB after resizing disk to 200 GB",
+      "causeZh": "云端仅扩大了底层块设备尺寸，操作系统分区表与文件系统尚未扩展",
+      "causeEn": "Underlying block device grew, but guest partition table and filesystem were not expanded",
+      "fixZh": "在Linux内执行sudo growpart /dev/nvme0n1 1及sudo resize2fs(ext4)或xfs_growfs(xfs)",
+      "fixEn": "Run growpart and resize2fs (ext4) or xfs_growfs (XFS) inside the guest OS"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_disk\" \"lab_hd\" {\n  name             = \"demo-hyperdisk-data\"\n  type             = \"hyperdisk-balanced\"\n  zone             = \"asia-northeast1-a\"\n  size             = 50\n  provisioned_iops = 3600\n}",
+    "preconditionsZh": "Hyperdisk需挂载至兼容机型(如C3/N4/C4等)。",
+    "preconditionsEn": "Hyperdisk requires supported VM families (C3/N4/C4).",
+    "costNoteZh": "hyperdisk-balanced按容量约$0.08/GB·月(含基线3000 IOPS免费)另加超额IOPS费。",
+    "costNoteEn": "~$0.08/GB-month with 3,000 baseline IOPS included."
+  },
+  "cliExample": {
+    "code": "gcloud compute disks list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ebs",
+    "azure": "azure-managed-disks",
+    "oci": "oci-block-volume",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Hyperdisk相比老一代GCP Persistent Disk解决了什么核心痛点？",
+      "questionEn": "What key limitation of legacy Persistent Disk does Hyperdisk solve?",
+      "answerZh": "老版PD的IOPS和吞吐与GB容量强绑定，想要高IOPS被迫买很大容量；Hyperdisk像AWS gp3一样彻底解耦容量、IOPS与吞吐，并能在线热调。",
+      "answerEn": "Legacy PD tied IOPS/throughput to disk size; Hyperdisk decouples capacity, IOPS, and throughput independently and tunes live."
+    }
+  ],
+  "speechZh": "GCP持久化块存储已演进至Hyperdisk，把容量、IOPS和吞吐彻底解耦并支持在线热调；而Regional Persistent Disk还能跨双可用区同步复制，保护有状态K8s应用。",
+  "speechEn": "GCP Persistent Disk and next-gen Hyperdisk decouple IOPS and throughput from capacity, while Regional Persistent Disks replicate synchronously across two Zones.",
+  "speechJa": "Hyperdiskは容量とIOPS・スループットを独立調整でき、Regional PDは2ゾーン同期レプリケーションに対応します。",
+  "officialDocsUrl": "https://cloud.google.com/compute/docs/disks",
+  "verifiedDate": "2026-12-01"
+}

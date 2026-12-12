@@ -1,0 +1,142 @@
+{
+  "id": "gcp-pubsub",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Pub/Sub",
+  "nameZh": "全球消息引擎 (Cloud Pub/Sub)",
+  "nameJa": "Cloud Pub/Sub",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "ha-dr",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全球级全托管异步事件摄取与发布订阅消息总线，自动无限扩展支持每秒数亿条消息，同时支持Push推送、Pull拉取、无代码直写BigQuery/GCS订阅与死信主题(Dead Letter Topic)。",
+    "en": "A globally scalable serverless messaging and event ingestion bus supporting Pull, Push, direct BigQuery/Cloud Storage subscriptions, ordering keys, exactly-once delivery, and Dead-Letter Topics."
+  },
+  "workingPrinciple": {
+    "zh": "发布者将消息发往全局Topic(可设Message Storage Policy限定合规Region存储)，消息同步持久化后按每个独立Subscription的过滤表达式并行投递给Pull消费者、Push HTTPS端点(如Cloud Run)或直接零代码写入BigQuery表。",
+    "en": "Publishers write messages to global Topics (with regional storage residency policies); independent Subscriptions fan out via Pull, Push to Cloud Run, or zero-code Direct BigQuery/GCS ingestion."
+  },
+  "internalStructure": {
+    "zh": "Topic(含Schema验证Avro/Protobuf)、Subscriptions(Pull/Push/BigQuery/GCS)、Ack Deadline、Ordering Keys、Exactly-Once Delivery与Dead-Letter Topic。",
+    "en": "Topics with Schemas, Pull/Push/BigQuery/GCS Subscriptions, Ack Deadline, Ordering Keys, Exactly-Once, and Dead-Letter Topics."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单服务统一支持广播扇出、竞争消费者队列与海量实时流摄取",
+      "BigQuery/GCS Subscription免写Dataflow/Function胶水代码直接落盘分析",
+      "原生支持Exactly-Once精确一次投递、Schema校验与7天消息回放(Seek)"
+    ],
+    "en": [
+      "Unifies Pub/Sub fan-out, competing queues, and real-time streaming",
+      "Direct BigQuery and GCS Subscriptions eliminate glue code",
+      "Supports Exactly-Once delivery, Avro/Protobuf schemas, and 7-day Seek replay"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "微服务异步解耦与事件驱动架构核心总线",
+      "IoT遥测、点击流与审计日志实时零代码直写BigQuery",
+      "结合Cloud Run Push Subscription构建自动弹性扩缩后台Worker"
+    ],
+    "en": [
+      "Event-driven microservice decoupling",
+      "Zero-code real-time ingestion into BigQuery and GCS",
+      "Autoscaling Cloud Run workers via Push Subscriptions"
+    ]
+  },
+  "dependencies": [
+    "gcp-region",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-run",
+    "gcp-cloud-functions",
+    "gcp-bigquery",
+    "aws-sns",
+    "aws-sqs"
+  ],
+  "networkProtocols": [
+    "gRPC / HTTPS (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "在Topic设置Message Storage Policy限定数据仅落盘在合规Region(如asia-northeast1)；Push订阅启用OIDC Token验签防止伪造请求。",
+    "en": "Pin regional residency with Message Storage Policy and enforce OIDC JWT authentication on Push endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "ack_deadline_seconds",
+      "example": "60",
+      "descZh": "消费者确认超时时间(10-600秒)",
+      "descEn": "Acknowledgement deadline in seconds"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球托管服务且每条消息在合规区域内跨至少3 Zone同步持久存储。",
+    "en": "Global service persisting messages synchronously across >=3 Zones."
+  },
+  "commonErrors": {
+    "zh": [
+      "消费者处理超Ack Deadline未续期导致消息反复重投",
+      "配置Dead-Letter Topic后忘记给Pub/Sub Service Agent授予Publish与Subscriber权限导致毒丸消息转存失败"
+    ],
+    "en": [
+      "Exceeding Ack Deadline triggers repeated redelivery",
+      "Missing Pub/Sub Service Agent IAM roles breaks Dead-Letter Topic forwarding"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "消费失败超5次的消息未进入Dead-Letter Topic仍在主订阅不断重试",
+      "symptomEn": "Failed messages never route to Dead-Letter Topic",
+      "causeZh": "Google托管Pub/Sub服务账号缺少对原订阅的Subscriber和对DLQ Topic的Publisher角色",
+      "causeEn": "Pub/Sub Service Agent lacks Subscriber on source sub and Publisher on DLQ topic",
+      "fixZh": "为service-<PROJECT_NUM>@gcp-sa-pubsub.iam.gserviceaccount.com补全源订阅Subscriber和死信Topic Publisher角色",
+      "fixEn": "Grant the Pub/Sub Service Agent Subscriber on the source subscription and Publisher on the DLQ topic"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_pubsub_topic\" \"lab_events\" {\n  name = \"demo-order-events\"\n  message_storage_policy {\n    allowed_persistence_regions = [\"asia-northeast1\"]\n  }\n}",
+    "preconditionsZh": "需先启用pubsub.googleapis.com，随后挂载Subscription与死信策略。",
+    "preconditionsEn": "Requires pubsub.googleapis.com enabled; follow with Subscriptions.",
+    "costNoteZh": "永久免费层含每月10GB吞吐；超出约$40/TiB数据传输计费。",
+    "costNoteEn": "10 GB/month free; ~$40/TiB thereafter."
+  },
+  "cliExample": {
+    "code": "gcloud pubsub topics publish demo-order-events --message='{\"orderId\":\"SIM-4001\"}'",
+    "preconditionsZh": "需具备roles/pubsub.publisher角色。",
+    "preconditionsEn": "Requires roles/pubsub.publisher.",
+    "costNoteZh": "免费层覆盖。",
+    "costNoteEn": "Covered in free tier."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-sqs",
+    "azure": "azure-service-bus",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Cloud Pub/Sub如何用单一概念同时实现广播(Fan-out)和工作队列(Work Queue)？",
+      "questionEn": "How does Cloud Pub/Sub model both Fan-out and Work Queues?",
+      "answerZh": "一个Topic挂载多个不同Subscription即为一对多广播(每个订阅各得一份拷贝)；多个Worker进程共同消费同一个Subscription即为竞争消费者工作队列。",
+      "answerEn": "Multiple Subscriptions on one Topic create 1-to-N fan-out; multiple workers pulling the same Subscription form a competing-consumer queue."
+    }
+  ],
+  "speechZh": "Google Cloud Pub/Sub是全球无服务器消息引擎，既能广播扇出又能充当竞争队列，甚至能免写代码把实时事件流直接写入BigQuery分析表。",
+  "speechEn": "Google Cloud Pub/Sub delivers global serverless messaging uniting fan-out, work queues, and zero-code BigQuery/GCS ingestion with Dead-Letter Topics.",
+  "speechJa": "Cloud Pub/Subはグローバル規模のメッセージ基盤で、BigQueryへの直接取り込みにも対応します。",
+  "officialDocsUrl": "https://cloud.google.com/pubsub/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

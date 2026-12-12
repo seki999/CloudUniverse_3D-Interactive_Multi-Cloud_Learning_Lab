@@ -1,0 +1,147 @@
+{
+  "id": "aws-ebs",
+  "platform": "aws",
+  "nameEn": "Amazon EBS",
+  "nameZh": "弹性块存储 (Amazon EBS)",
+  "nameJa": "Amazon EBS",
+  "category": "Storage",
+  "modelType": "block-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "为EC2实例提供的高性能持久化网络块存储卷(虚拟NVMe磁盘)，绑定到单个可用区(AZ)，支持毫秒级延迟随机读写与增量S3快照备份。",
+    "en": "High-performance persistent network-attached block storage volumes (virtual NVMe disks) scoped to a single Availability Zone for EC2 instances, with incremental snapshots stored in S3."
+  },
+  "workingPrinciple": {
+    "zh": "通过AWS Nitro Card的专用存储网络连接到后端分布式块存储集群，在单AZ内自动多副本冗余。gp3卷允许独立按需配置容量、IOPS(最高16,000)与吞吐量(最高1,000 MB/s)，解耦性能与容量成本。",
+    "en": "Connected over dedicated Nitro storage fabric to AZ-local replicated block servers. gp3 volumes decouple storage GiB, provisioned IOPS, and throughput independently, while snapshots archive incrementally to S3."
+  },
+  "internalStructure": {
+    "zh": "卷类型(gp3通用SSD / io2高IOPS / st1吞吐HDD)、AZ绑定、KMS卷级加密、增量EBS Snapshot(存于跨AZ S3)与EBS CSI驱动(供EKS PV使用)。",
+    "en": "Volume types (gp3/io2/st1), AZ affinity, KMS encryption, incremental S3-backed Snapshots, and EKS EBS CSI integration."
+  },
+  "keyFeatures": {
+    "zh": [
+      "gp3默认提供3,000 IOPS与125 MB/s且比旧版gp2便宜20%",
+      "支持在线弹性扩容与卷类型热切换不停机",
+      "通过EBS CSI Driver为Kubernetes StatefulSet提供持久化PV"
+    ],
+    "en": [
+      "gp3 delivers baseline 3,000 IOPS & 125 MB/s at 20% lower cost than gp2",
+      "Online Elastic Volumes resizing without downtime",
+      "Powers Kubernetes PersistentVolumes via AWS EBS CSI Driver"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "EC2操作系统根盘与自建数据库(PostgreSQL/Elasticsearch/Kafka)数据盘",
+      "Kubernetes有状态应用(PVC)高性能持久化块存储",
+      "通过Data Lifecycle Manager定时快照备份与跨Region拷贝"
+    ],
+    "en": [
+      "EC2 root disks and self-managed database data volumes",
+      "Kubernetes StatefulSet PVCs via EBS CSI Driver",
+      "Automated snapshot DR via Data Lifecycle Manager"
+    ]
+  },
+  "dependencies": [
+    "aws-az"
+  ],
+  "relatedServices": [
+    "aws-ec2",
+    "aws-efs",
+    "aws-kms",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "AWS Nitro NVMe Block Protocol"
+  ],
+  "securityPermissions": {
+    "zh": "在Region账户级启用EBS Encryption by Default，确保所有新建卷与快照自动通过KMS加密。",
+    "en": "Enable EBS Encryption by Default at the Region level so all new volumes and snapshots are KMS-encrypted."
+  },
+  "configParameters": [
+    {
+      "name": "type",
+      "example": "gp3",
+      "descZh": "块存储卷类型",
+      "descEn": "EBS volume type"
+    },
+    {
+      "name": "iops",
+      "example": "3000",
+      "descZh": "预置每秒读写操作数",
+      "descEn": "Provisioned IOPS"
+    }
+  ],
+  "highAvailability": {
+    "zh": "单EBS卷局限于单AZ内冗余；跨AZ恢复需从S3快照在目标AZ重建卷或使用多AZ数据库复制。",
+    "en": "Scoped to one AZ; cross-AZ recovery requires restoring an S3 snapshot into another AZ or app-level replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "试图将ap-northeast-1a的EBS卷挂载到1c的EC2导致报错InvalidVolume.ZoneMismatch",
+      "Kubernetes Pod跨AZ重建时因绑定单AZ EBS PV卡在Pending"
+    ],
+    "en": [
+      "Cannot attach an EBS volume to an EC2 in a different AZ",
+      "K8s Pod fails to schedule across AZs due to single-AZ EBS PV affinity"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "EKS Pod使用EBS PVC时处于Pending并提示volume node affinity conflict",
+      "symptomEn": "EKS Pod stuck Pending with volume node affinity conflict",
+      "causeZh": "已绑定的EBS卷位于AZ-a，但调度器试图在AZ-b启动Pod",
+      "causeEn": "Bound EBS volume lives in AZ-a while available node capacity is only in AZ-b",
+      "fixZh": "在StorageClass配置volumeBindingMode: WaitForFirstConsumer，确保先选定节点再创建同AZ EBS卷",
+      "fixEn": "Set volumeBindingMode: WaitForFirstConsumer on the StorageClass to align volume and Pod AZ"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_ebs_volume\" \"lab_data_vol\" {\n  availability_zone = \"ap-northeast-1a\"\n  size              = 20\n  type              = \"gp3\"\n  iops              = 3000\n  encrypted         = true\n  tags              = { Name = \"demo-gp3-data\" }\n}",
+    "preconditionsZh": "必须与待挂载EC2处于同一Availability Zone。",
+    "preconditionsEn": "Must match the target EC2 instance Availability Zone.",
+    "costNoteZh": "gp3按预置容量计费(约$0.08-$0.096/GB·月)，即使实例已停止EBS仍继续计费。",
+    "costNoteEn": "gp3 bills per provisioned GB-month (~$0.08-$0.096/GB) even when attached EC2 is stopped."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-snapshot --volume-id vol-0demo12345678 --description \"demo-lab-backup\"",
+    "preconditionsZh": "需具备ec2:CreateSnapshot权限。",
+    "preconditionsEn": "Requires ec2:CreateSnapshot permission.",
+    "costNoteZh": "快照按实际增量变更数据量计费(约$0.05/GB·月)。",
+    "costNoteEn": "Snapshots bill per incremental GB stored (~$0.05/GB-month)."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-managed-disks",
+    "gcp": "gcp-persistent-disk",
+    "oci": "oci-block-volume",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "停止EC2实例后EBS还收费吗？如何避免孤儿卷浪费？",
+      "questionEn": "Does EBS still charge when EC2 is stopped, and how do you avoid waste?",
+      "answerZh": "会继续按预置容量收费；应为临时卷开启DeleteOnTermination并定期审计status=available的未挂载孤儿卷。",
+      "answerEn": "Yes, provisioned EBS bills regardless of EC2 state; enable DeleteOnTermination and audit unattached available volumes."
+    }
+  ],
+  "speechZh": "Amazon EBS是绑定在单个可用区的持久化块存储磁盘，首选gp3类型实现容量与IOPS解耦。在Kubernetes中使用EBS持久化卷时，务必设置WaitForFirstConsumer避免跨可用区亲和性冲突。",
+  "speechEn": "Amazon EBS provides AZ-scoped persistent NVMe block storage for EC2 and Kubernetes PVCs. Prefer gp3 volumes and WaitForFirstConsumer binding to prevent cross-AZ affinity conflicts.",
+  "speechJa": "Amazon EBSは単一AZに紐づくEC2向け永続ブロックストレージです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/ebs/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,142 @@
+{
+  "id": "gcp-spanner",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Spanner",
+  "nameZh": "全球强一致关系库 (Cloud Spanner)",
+  "nameJa": "Cloud Spanner",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "业界独一无二的全球水平扩展、同时具备外部强一致ACID事务、标准SQL(含PostgreSQL方言)与高达99.999%可用性SLA的分布式关系型数据库，由Google TrueTime原子钟/GPS硬件支撑。",
+    "en": "A globally distributed, horizontally scalable relational database uniting strong external consistency (ACID), PostgreSQL/GoogleSQL dialects, and 99.999% SLA powered by Google TrueTime atomic clocks."
+  },
+  "workingPrinciple": {
+    "zh": "表数据按主键自动切分Splits分布至全球多Paxos组；写入经两阶段提交(2PC)+Paxos共识落盘，并由TrueTime原子钟/GPS同步时间界限保障全球任意大陆读取均具备严格外部线性一致性，同时提供Zero-Downtime无停机在线Schema变更。",
+    "en": "Auto-shards tables into Paxos-replicated Splits using 2PC and TrueTime atomic/GPS clocks to guarantee global external consistency, unlimited horizontal write scaling, and zero-downtime schema changes."
+  },
+  "internalStructure": {
+    "zh": "Instance(Regional/Multi-Region)、Processing Units(最低100 PU低门槛起步)、Paxos Splits、Interleaved Tables(父子表物理共置)、Spanner Graph与Vector Search。",
+    "en": "Regional/Multi-Region Instance, Processing Units (from 100 PU), Paxos Splits, Interleaved Tables, Graph & Vector Search."
+  },
+  "keyFeatures": {
+    "zh": [
+      "打破传统CAP工程局限：跨洲多活写入仍提供全球严格外部强一致ACID事务",
+      "五个九(99.999%)可用性SLA，每年前后允许停机时间不足5分钟",
+      "支持最小100 Processing Units(1/10节点)大幅降低中小团队起步门槛"
+    ],
+    "en": [
+      "Global external ACID consistency across continents via TrueTime",
+      "99.999% SLA (<5.26 min downtime/year) in multi-Region configs",
+      "Starts at 100 Processing Units (1/10 node) for accessible adoption"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "全球金融账本、实时支付清算、游戏全球玩家经济系统",
+      "单库突破TB/PB且需要跨洲多主强一致写入的超大规模核心系统",
+      "替代复杂手工分库分表(Sharding)的MySQL/Postgres中间件"
+    ],
+    "en": [
+      "Global banking ledgers, payment rails, and retail inventory",
+      "Eliminating painful manual MySQL/PostgreSQL sharding",
+      "Multi-continent active-active ACID platforms"
+    ]
+  },
+  "dependencies": [
+    "gcp-region",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-sql",
+    "gcp-bigquery",
+    "aws-aurora",
+    "azure-cosmos-db"
+  ],
+  "networkProtocols": [
+    "gRPC / HTTP/2 (TCP/443)",
+    "PostgreSQL Wire (PGAdapter)"
+  ],
+  "securityPermissions": {
+    "zh": "支持Fine-Grained Access Control列级/行级权限、IAM身份认证、VPC Service Controls与CMEK加密。",
+    "en": "Supports column/row Fine-Grained Access Control, IAM auth, VPC Service Controls, and CMEK."
+  },
+  "configParameters": [
+    {
+      "name": "processing_units",
+      "example": "100",
+      "descZh": "弹性计算容量单位(1000 PU = 1 Node)",
+      "descEn": "Compute capacity in Processing Units (1000 PU = 1 Node)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Multi-Region配置(如nam-eur-asia1)跨大洲自动容忍整Region宕机享99.999% SLA。",
+    "en": "Multi-Region configurations survive entire Region failures with 99.999% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "使用单调递增自增ID或当前时间戳作为主键引发严重Hotspotting热点写瓶颈",
+      "事务范围过大未用Interleaved Tables导致跨Split分布式2PC开销增加"
+    ],
+    "en": [
+      "Monotonically increasing PKs or timestamps cause severe write hotspotting",
+      "Skipping Interleaved Tables adds cross-split 2PC latency on parent-child JOINs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Spanner写入延迟突增且Key Visualizer热图出现明亮单条红带",
+      "symptomEn": "Write latency spikes with bright hot stripe in Key Visualizer",
+      "causeZh": "主键使用自增序列或时间前缀导致全部新写入集中在最右侧单一Split分片",
+      "causeEn": "Sequential primary key concentrated all inserts into the rightmost Split",
+      "fixZh": "改用UUIDv4或Bit-Reversed Sequence作为主键，并用Interleaved Tables共置父子高频关联表",
+      "fixEn": "Use UUIDv4 or Bit-Reversed Sequences as PKs and interleave tightly coupled child tables"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_spanner_instance\" \"lab_spanner\" {\n  name             = \"demo-lab-spanner\"\n  config           = \"regional-asia-northeast1\"\n  display_name     = \"Demo Spanner Lab\"\n  processing_units = 100\n}",
+    "preconditionsZh": "需先启用spanner.googleapis.com；100 PU为最小可用规格。",
+    "preconditionsEn": "Requires spanner.googleapis.com; 100 PU is minimum billable unit.",
+    "costNoteZh": "注意费用：100 PU Regional约$0.11-$0.13/小时(约$80-$95/月)，实验后请及时销毁！",
+    "costNoteEn": "Cost warning: 100 PU Regional costs ~$80–$95/month. Destroy after labs!"
+  },
+  "cliExample": {
+    "code": "gcloud spanner instances list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-aurora",
+    "azure": "azure-cosmos-db",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Spanner能实现跨洲强一致事务，而设计表时又为何严禁使用自增主键？",
+      "questionEn": "How does Spanner achieve global strong consistency, and why avoid auto-increment PKs?",
+      "answerZh": "它借助数据中心部署的原子钟与GPS(TrueTime API)精确界定全局提交时间戳；由于Spanner按主键字典序切分Splits，自增主键会把全部写入砸向最后一个Split造成严重热点。",
+      "answerEn": "TrueTime atomic/GPS clocks order global commits; because Splits partition lexicographically by PK, auto-increment keys funnel all writes into one hot Split."
+    }
+  ],
+  "speechZh": "Google Cloud Spanner依托原子钟TrueTime硬件，是业界唯一同时兼得水平无限扩展、标准SQL强一致ACID事务和五个九SLA的全球分布式关系数据库。建表切记避开自增主键防热点。",
+  "speechEn": "Backed by TrueTime atomic clocks, Google Cloud Spanner uniquely delivers horizontal scaling, globally consistent ACID SQL transactions, and 99.999% SLA.",
+  "speechJa": "Cloud SpannerはTrueTimeによりグローバル強一貫性と無制限の水平スケーリングを両立します。",
+  "officialDocsUrl": "https://cloud.google.com/spanner/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,144 @@
+{
+  "id": "aws-redshift",
+  "platform": "aws",
+  "nameEn": "Amazon Redshift",
+  "nameZh": "云数据仓库 (Amazon Redshift)",
+  "nameJa": "Amazon Redshift",
+  "category": "AI & Data Analytics",
+  "modelType": "database",
+  "layer": 11,
+  "crossCutting": [
+    "data-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "大规模并行处理(MPP)列式PB级云数据仓库，提供Redshift Serverless自动扩缩容与RA3计算存储分离节点，支持与Aurora/DynamoDB零ETL(Zero-ETL)实时同步分析。",
+    "en": "A petabyte-scale Massively Parallel Processing (MPP) columnar cloud data warehouse offering Redshift Serverless and compute-storage-decoupled RA3 nodes with Zero-ETL integrations."
+  },
+  "workingPrinciple": {
+    "zh": "Leader Node解析SQL并编译MPP执行计划分发给多个Compute Nodes并行扫描列式压缩块；Redshift Spectrum可直接联查S3冷数据，Zero-ETL可在秒级将Aurora/RDS事务表同步到数仓分析。",
+    "en": "A Leader Node compiles MPP execution plans across parallel Compute Nodes scanning columnar blocks, extending seamlessly into S3 via Spectrum and ingesting OLTP tables via Zero-ETL."
+  },
+  "internalStructure": {
+    "zh": "Workgroup/Namespace(Serverless)或RA3 Cluster(Leader+Compute Nodes)、Managed Storage(S3底层)、Distribution/Sort Keys、Materialized Views与Zero-ETL管道。",
+    "en": "Serverless Workgroup/Namespace or RA3 Cluster, Managed Storage, Dist/Sort Keys, Materialized Views, and Zero-ETL."
+  },
+  "keyFeatures": {
+    "zh": [
+      "列式存储+Zone Maps+并行MPP对数十亿行聚合分析提速百倍",
+      "Redshift Serverless闲置自动暂停零计算费，按RPU秒级计费",
+      "支持Data Sharing跨账户安全共享实时数仓表零拷贝"
+    ],
+    "en": [
+      "Columnar MPP architecture aggregates billions of rows rapidly",
+      "Redshift Serverless scales RPUs automatically and pauses when idle",
+      "Zero-copy Data Sharing across AWS accounts"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业级BI经营分析、财务报表与多维OLAP仓库",
+      "Aurora核心交易库Zero-ETL近实时同步分析报表",
+      "大规模客户行为漏斗与留存建模"
+    ],
+    "en": [
+      "Enterprise BI dashboards and OLAP reporting",
+      "Near-real-time Zero-ETL analytics from Aurora/RDS",
+      "Large-scale funnel and cohort modeling"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-security-group",
+    "aws-s3"
+  ],
+  "relatedServices": [
+    "aws-athena",
+    "aws-aurora",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "PostgreSQL Wire Protocol (TCP/5439)",
+    "HTTPS Data API"
+  ],
+  "securityPermissions": {
+    "zh": "私有子网隔离、强制require_ssl=true、KMS全量加密并通过IAM Role从S3执行COPY加载数据。",
+    "en": "Deploy in private subnets with require_ssl=true, KMS encryption, and IAM-authorized S3 COPY loads."
+  },
+  "configParameters": [
+    {
+      "name": "base_capacity",
+      "example": "32 RPU",
+      "descZh": "Serverless基础计算容量单位",
+      "descEn": "Serverless base capacity in RPUs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Managed Storage跨AZ自动快照至S3；RA3支持Multi-AZ部署实现跨AZ自动故障切换。",
+    "en": "Managed Storage snapshots to S3 automatically; RA3 supports Multi-AZ clusters."
+  },
+  "commonErrors": {
+    "zh": [
+      "用单条INSERT逐行写入数仓极慢(应改为从S3并行COPY)",
+      "Distribution Key选择倾斜导致单节点磁盘与计算过载"
+    ],
+    "en": [
+      "Row-by-row INSERTs perform poorly (use parallel S3 COPY instead)",
+      "Skewed Distribution Keys overload a single compute slice"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "复杂JOIN查询耗尽磁盘临时空间且某计算节点CPU 100%",
+      "symptomEn": "JOIN query spills to disk with one compute slice at 100% CPU",
+      "causeZh": "表数据分布键(DISTKEY)严重倾斜或缺少ANALYZE统计信息导致广播重分布",
+      "causeEn": "Skewed DISTKEY or stale table statistics forcing costly broadcast redistribution",
+      "fixZh": "启用AUTO表分布优化并核查SVV_TABLE_INFO的数据倾斜率，大表按高频JOIN键对齐DISTKEY",
+      "fixEn": "Use AUTO distribution or align DISTKEY on high-cardinality JOIN keys and inspect SVV_TABLE_INFO"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_redshiftserverless_namespace\" \"lab_ns\" {\n  namespace_name = \"demo-lab-dw-ns\"\n  db_name        = \"analytics\"\n}",
+    "preconditionsZh": "需配套aws_redshiftserverless_workgroup绑定私有子网与安全组。",
+    "preconditionsEn": "Pair with aws_redshiftserverless_workgroup attached to private subnets.",
+    "costNoteZh": "注意费用：Redshift Serverless按实际活跃RPU-小时计费(最低8-32 RPU，约$0.375/RPU·h)，闲置自动休眠。",
+    "costNoteEn": "Cost warning: billed per active RPU-hour (~$0.375/RPU-hr) plus managed storage; auto-pauses when idle."
+  },
+  "cliExample": {
+    "code": "aws redshift-data execute-statement --workgroup-name demo-lab-wg --database analytics --sql \"SELECT current_date;\"",
+    "preconditionsZh": "使用无连接池的Redshift Data API，需具备redshift-data:ExecuteStatement权限。",
+    "preconditionsEn": "Uses serverless Redshift Data API; requires redshift-data:ExecuteStatement.",
+    "costNoteZh": "唤醒Serverless后按秒计费。",
+    "costNoteEn": "Bills per second while active."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-sql",
+    "gcp": "gcp-bigquery",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "RDS/Aurora与Redshift在OLTP与OLAP上的架构本质区别是什么？",
+      "questionEn": "What separates Aurora (OLTP) from Redshift (OLAP) architecturally?",
+      "answerZh": "Aurora采用行式存储擅长高并发单行事务增删改；Redshift采用MPP列式存储+向量化压缩，擅长扫描少量列汇总数十亿行分析计算。",
+      "answerEn": "Aurora uses row storage optimized for high-concurrency point transactions, whereas Redshift uses columnar MPP storage for massive analytical aggregations."
+    }
+  ],
+  "speechZh": "Amazon Redshift是大规模并行列式云数据仓库，擅长对数十亿行数据执行秒级OLAP分析。结合Serverless自动休眠与Zero-ETL同步，让BI分析更加轻盈高效。",
+  "speechEn": "Amazon Redshift is an MPP columnar data warehouse built for petabyte-scale OLAP analytics, featuring Serverless auto-scaling and Zero-ETL sync from Aurora.",
+  "speechJa": "Amazon RedshiftはMPP列指向のクラウドデータウェアハウスで大規模OLAP分析を高速化します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/redshift/",
+  "verifiedDate": "2026-12-01"
+}

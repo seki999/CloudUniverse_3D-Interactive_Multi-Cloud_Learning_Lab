@@ -1,0 +1,145 @@
+{
+  "id": "k8s-network-policy",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes NetworkPolicy",
+  "nameZh": "容器网络策略 (NetworkPolicy)",
+  "nameJa": "Kubernetes NetworkPolicy",
+  "category": "Security & Governance",
+  "modelType": "firewall",
+  "layer": 9,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "Kubernetes原生的Pod级东西向与南北向零信任微隔离防火墙规则，基于Pod标签、Namespace标签与IP CIDR精确控制哪些Pod之间允许在哪些端口上通信。",
+    "en": "Kubernetes’s native Pod-level L3/L4 zero-trust micro-segmentation firewall governing ingress and egress flows by Pod labels, Namespace labels, and IP CIDRs."
+  },
+  "workingPrinciple": {
+    "zh": "默认情况下集群内所有命名空间的所有Pod全网扁平互通！一旦某个Pod被至少一条NetworkPolicy的podSelector选中，该方向(Ingress或Egress)即立刻切换为默认拒绝(Default Deny)，仅放行策略白名单中显式允许的流量；实际拦截由底层支持策略的CNI插件(Cilium eBPF、Calico、AWS VPC CNI Network Policy)执行。",
+    "en": "Pods communicate freely by default until selected by a NetworkPolicy, which switches that direction (Ingress/Egress) to Default Deny except explicitly listed Pod/Namespace/CIDR allow rules—enforced by the CNI (Cilium, Calico, AWS VPC CNI)."
+  },
+  "internalStructure": {
+    "zh": "podSelector(受保护靶标Pod)、policyTypes(Ingress/Egress)、ingress.from / egress.to(podSelector + namespaceSelector + ipBlock)与ports白名单。",
+    "en": "podSelector, policyTypes (Ingress/Egress), ingress.from / egress.to (Pod, Namespace, IPBlock), and port rules."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底打破K8s默认全网扁平互通风险，遏制容器失陷后的东西向横向移动",
+      "基于动态标签(如app=frontend -> app=db)而非脆弱易变的Pod IP实施微隔离",
+      "配合CiliumNetworkPolicy更可扩展至L7 HTTP路径、DNS FQDN域名级零信任控制"
+    ],
+    "en": [
+      "Stops east-west lateral movement inside flat cluster networks",
+      "Label-based rules track dynamic Pod IPs automatically",
+      "Cilium extends enforcement to L7 HTTP methods and DNS FQDNs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "核心生产命名空间先下发Default-Deny-All基线，再逐条放行Frontend -> API -> DB",
+      "阻断业务Pod访问云元数据IP 169.254.169.254防SSRF凭证窃取",
+      "隔离多租户命名空间禁止测试环境Pod触碰生产数据库Pod"
+    ],
+    "en": [
+      "Default-Deny-All namespace baseline with explicit Frontend -> API -> DB allows",
+      "Blocking Pod egress to cloud IMDS 169.254.169.254",
+      "Strict multi-tenant namespace isolation"
+    ]
+  },
+  "dependencies": [
+    "k8s-pod",
+    "k8s-coredns"
+  ],
+  "relatedServices": [
+    "aws-security-group",
+    "azure-nsg",
+    "gcp-vpc-firewall",
+    "oci-nsg"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "SCTP (CNI eBPF/iptables)"
+  ],
+  "securityPermissions": {
+    "zh": "实施Egress Default Deny时切记必须额外放行UDP/TCP 53至kube-system CoreDNS；确认集群所用CNI确实开启了NetworkPolicy引擎(如旧Flannel默认完全忽略NetworkPolicy！)。",
+    "en": "Always permit UDP/TCP 53 to kube-system CoreDNS under Egress Default Deny, and confirm your CNI actually enforces NetworkPolicies (plain Flannel ignores them!)."
+  },
+  "configParameters": [
+    {
+      "name": "policyTypes",
+      "example": "[\"Ingress\", \"Egress\"]",
+      "descZh": "生效的隔离方向",
+      "descEn": "Enforced traffic directions"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由每台节点的CNI插件(如Cilium eBPF)内核态分布式线速执行。",
+    "en": "Enforced distributedly in kernel space by the CNI on every node."
+  },
+  "commonErrors": {
+    "zh": [
+      "写完Default Deny Egress却忘放行CoreDNS 53端口导致所有微服务瞬间全部DNS超时宕机",
+      "把同一个from条目下的podSelector与namespaceSelector写成了两项列表导致逻辑从AND变成OR意外大放水！"
+    ],
+    "en": [
+      "Egress Default Deny forgetting UDP/53 breaks cluster DNS completely",
+      "Splitting podSelector and namespaceSelector into separate YAML list items turns AND into OR, leaking traffic!"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "上线NetworkPolicy后微服务突然互相访问超时或报DNS解析失败",
+      "symptomEn": "Services time out or lose DNS right after applying NetworkPolicy",
+      "causeZh": "缺少允许来源Pod标签的Ingress规则、缺少目标端口放行，或Egress策略拦截了发往CoreDNS的UDP/TCP 53流量",
+      "causeEn": "Missing Ingress allow for caller label/port, or Egress policy blocked CoreDNS UDP/TCP 53",
+      "fixZh": "核对podSelector/namespaceSelector的AND与OR缩进语法，补全放行CoreDNS 53及精准业务端口，并用Cilium Hubble观测丢包流",
+      "fixEn": "Fix YAML AND/OR selector indentation, allow CoreDNS UDP/TCP 53 + app ports, and verify live flows with Cilium Hubble"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_network_policy_v1\" \"lab_db_guard\" {\n  metadata { name = \"demo-db-ingress-only-api\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    pod_selector { match_labels = { app = \"demo-db\" } }\n    policy_types = [\"Ingress\"]\n    ingress {\n      from { pod_selector { match_labels = { app = \"demo-api\" } } }\n      ports { protocol = \"TCP\", port = \"5432\" }\n    }\n  }\n}",
+    "preconditionsZh": "需集群运行支持NetworkPolicy的CNI(Cilium/Calico/AWS VPC CNI)。",
+    "preconditionsEn": "Requires a NetworkPolicy-capable CNI (Cilium, Calico, AWS VPC CNI).",
+    "costNoteZh": "免费内置安全对象。",
+    "costNoteEn": "Free built-in security resource."
+  },
+  "cliExample": {
+    "code": "kubectl get networkpolicy -n demo-cloudlab-app -o wide",
+    "preconditionsZh": "检查目标命名空间当前生效的Pod隔离策略。",
+    "preconditionsEn": "Lists active NetworkPolicies in the target namespace.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-security-group",
+    "azure": "azure-nsg",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-nsg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "NetworkPolicy YAML中ingress.from里的“-”短横线缩进为何是面试与生产最高频的安全坑点？",
+      "questionEn": "Why is YAML dash placement in NetworkPolicy ingress.from a notorious security pitfall?",
+      "answerZh": "namespaceSelector与podSelector写在同一个“-”列表项下是逻辑AND(仅允许指定命名空间里的指定Pod)；若写成两个“-”列表项就变成逻辑OR(允许该命名空间全部Pod OR 任何命名空间里匹配标签的Pod)，直接导致越权大放水！",
+      "answerEn": "Putting namespaceSelector and podSelector in one list item is logical AND; separating them with two dashes makes them logical OR, accidentally exposing traffic!"
+    }
+  ],
+  "speechZh": "Kubernetes NetworkPolicy打破了集群默认全网扁平互通的隐患，按Pod标签实施零信任微隔离。编写时牢记两点：出站全拒绝别忘放行CoreDNS 53端口，以及仔细核对YAML中AND与OR的短横线缩进。",
+  "speechEn": "Kubernetes NetworkPolicy enforces Pod-level zero-trust micro-segmentation using dynamic labels. Always allow CoreDNS port 53 under Egress Default Deny and verify AND vs OR YAML selector syntax.",
+  "speechJa": "NetworkPolicyはPodラベル単位でゼロトラスト隔離を行い、Egress制限時はCoreDNS 53番の許可が必須です。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,140 @@
+{
+  "id": "mc-otel-pipeline",
+  "platform": "multi-cloud",
+  "nameEn": "OpenTelemetry Unified Observability",
+  "nameZh": "统一可观测管道 (OpenTelemetry)",
+  "nameJa": "OpenTelemetry 統合可観測性",
+  "category": "Multi-Cloud Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SaaS",
+  "definition": {
+    "zh": "CNCF厂商中立统一可观测性标准(OpenTelemetry)，通过单一SDK、OTLP协议与Collector管道无缝汇聚AWS、Azure、GCP、OCI及Kubernetes全栈的Traces分布式链路、Metrics指标与Logs结构化日志。",
+    "en": "The vendor-neutral CNCF observability standard unifying distributed Traces, Metrics, and correlated Logs across AWS, Azure, GCP, OCI, and Kubernetes via OTLP and OpenTelemetry Collectors."
+  },
+  "workingPrinciple": {
+    "zh": "微服务注入W3C TraceContext请求头实现跨云调用链串联(如AWS API GW -> Lambda -> FastConnect -> OCI OKE)；OTel Collector接收OTLP(gRPC 4317 / HTTP 4318)数据，完成批量压缩、PII脱敏与尾部采样(Tail Sampling仅保留慢请求与报错链路)，再按需路由到CloudWatch、Prometheus、Grafana Tempo或OpenSearch。",
+    "en": "Propagates W3C TraceContext across cloud boundaries into OTel Collectors (OTLP gRPC/4317, HTTP/4318) that batch, redact PII, tail-sample errors/slow traces, and fan out to Prometheus, Tempo, CloudWatch, or OpenSearch."
+  },
+  "internalStructure": {
+    "zh": "OTel SDK & Auto-Instrumentation、W3C TraceContext、OTel Collector(Receivers -> Processors -> Exporters)、Tail Sampling与三支柱关联(TraceID绑定Log/Metric)。",
+    "en": "OTel SDKs, W3C TraceContext, OTel Collector (Receivers/Processors/Exporters), Tail Sampling, and Trace-Log-Metric correlation."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底摆脱云厂商专属监控SDK锁定，一份代码同时向多云监控后端输出",
+      "通过TraceID一键从报错指标跳转到完整跨云火焰图与精确关联日志",
+      "Tail-Based Sampling保留100%报错与慢请求链路同时砍掉90%正常冗余Trace存储费"
+    ],
+    "en": [
+      "Eliminates vendor-locked telemetry agents across multi-cloud fleets",
+      "Correlates Metrics, Logs, and Traces seamlessly via shared TraceIDs",
+      "Tail Sampling retains 100% of error/slow traces while cutting storage 90%"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "追踪跨越AWS、运营商专线与OCI OKE的端到端微服务延迟瓶颈",
+      "统一替代多套分散的专有日志、APM与指标采集Agent降低节点资源税"
+    ],
+    "en": [
+      "Tracing end-to-end latency across AWS, FastConnect, and OCI OKE",
+      "Consolidating disparate vendor agents into one OTel Collector"
+    ]
+  },
+  "dependencies": [
+    "k8s-daemonset"
+  ],
+  "relatedServices": [
+    "aws-cloudwatch",
+    "azure-monitor",
+    "oci-monitoring",
+    "mc-syslog-collector"
+  ],
+  "networkProtocols": [
+    "OTLP gRPC (TCP/4317)",
+    "OTLP HTTP (TCP/4318)",
+    "W3C TraceContext"
+  ],
+  "securityPermissions": {
+    "zh": "在Collector Processors层使用redaction/attributes处理器自动抹除Authorization Header、密码与身份证/邮箱等PII再导出。",
+    "en": "Configure Collector redaction processors to strip Authorization headers and PII before exporting."
+  },
+  "configParameters": [
+    {
+      "name": "otlp_grpc_port",
+      "example": "4317",
+      "descZh": "标准OTLP gRPC接收端口",
+      "descEn": "Standard OTLP gRPC ingestion port"
+    }
+  ],
+  "highAvailability": {
+    "zh": "采用两层架构：每节点DaemonSet轻量化收集 -> 中心Gateway Deployment多副本执行尾部采样与导出。",
+    "en": "Deploy a 2-tier Agent DaemonSet -> HA Gateway Deployment architecture for consistent Tail Sampling."
+  },
+  "commonErrors": {
+    "zh": [
+      "盲目开启100%全量链路采样在高QPS生产环境产生天价追踪存储账单",
+      "跨异步队列(SQS/Kafka)忘记显式透传traceparent导致分布式调用链在消息队列处断裂"
+    ],
+    "en": [
+      "100% head sampling causes massive trace storage bills",
+      "Forgetting traceparent header injection across SQS/Kafka breaks trace continuity"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "分布式调用链在经过SQS/Kafka或跨云网关后断成两截",
+      "symptomEn": "Distributed trace breaks into disconnected fragments across queues or gateways",
+      "causeZh": "上游生产者未将W3C traceparent写入消息Attributes，或中间代理剥离了traceparent请求头",
+      "causeEn": "Producer omitted traceparent message attribute or proxy stripped the header",
+      "fixZh": "在消息队列SDK启用OTel自动上下文注入/提取并配置网关透传traceparent与tracestate头",
+      "fixEn": "Enable OTel context propagation on queue producers/consumers and preserve traceparent/tracestate headers in gateways"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Standard OTel Collector OTLP receiver config reference\nlocals {\n  otel_endpoints = { grpc = \"otel-gateway.obs.svc:4317\", http = \"otel-gateway.obs.svc:4318\" }\n}",
+    "preconditionsZh": "可使用OpenTelemetry Operator在EKS/AKS/GKE/OKE一键管理Collector与零代码自动注入。",
+    "preconditionsEn": "Deploy via OpenTelemetry Operator across EKS/AKS/GKE/OKE.",
+    "costNoteZh": "OpenTelemetry标准与Collector完全开源免费，仅支付所选后端存储费。",
+    "costNoteEn": "OpenTelemetry is open-source and free; pay only for chosen telemetry backends."
+  },
+  "cliExample": {
+    "code": "kubectl get pods -n observability -l app.kubernetes.io/name=opentelemetry-collector",
+    "preconditionsZh": "检查多云K8s集群中OTel Collector运行状态。",
+    "preconditionsEn": "Inspects running OpenTelemetry Collector Pods.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OpenTelemetry的Head Sampling与Tail Sampling在生产排障上有什么关键差别？",
+      "questionEn": "How do Head Sampling and Tail Sampling differ in OpenTelemetry?",
+      "answerZh": "Head Sampling在请求入口随机丢弃95%链路可能漏掉偶发500故障；Tail Sampling在Collector网关等整条跨云调用结束后再决策，100%留存所有报错和超时慢链路，仅对正常请求抽样。",
+      "answerEn": "Head Sampling decides randomly at ingress and may drop rare errors; Tail Sampling inspects completed traces to keep 100% of errors and high-latency outliers."
+    }
+  ],
+  "speechZh": "OpenTelemetry是多云可观测性的统一语言，用一个标准管道同时打通跨云链路追踪、指标和日志，借助W3C TraceContext让工程师一眼看透请求在AWS、专线和OCI上的每一毫秒耗时。",
+  "speechEn": "OpenTelemetry unifies Traces, Metrics, and Logs across AWS, Azure, GCP, OCI, and Kubernetes with vendor-neutral OTLP pipelines and intelligent Tail Sampling.",
+  "speechJa": "OpenTelemetryはマルチクラウドのトレース・メトリクス・ログをベンダー中立に統合する標準規格です。",
+  "officialDocsUrl": "https://opentelemetry.io/docs/",
+  "verifiedDate": "2026-12-01"
+}

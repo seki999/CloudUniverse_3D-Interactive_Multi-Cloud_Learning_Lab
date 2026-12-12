@@ -1,0 +1,155 @@
+{
+  "id": "aws-alb",
+  "platform": "aws",
+  "nameEn": "Application Load Balancer (ALB)",
+  "nameZh": "应用型负载均衡 (ALB)",
+  "nameJa": "Application Load Balancer",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "工作在OSI第7层(HTTP/HTTPS/gRPC/WebSocket)的弹性应用负载均衡器，支持基于路径、主机头、HTTP Header和查询参数的细粒度内容路由。",
+    "en": "An OSI Layer 7 load balancer for HTTP, HTTPS, gRPC, and WebSocket traffic offering path-based, host-based, header, and query-string routing."
+  },
+  "workingPrinciple": {
+    "zh": "ALB在客户端终结TLS连接并解析完整HTTP请求报文，按Listener优先级规则将请求转发给对应Target Group中的EC2实例、IP(如EKS/Fargate Pod)或Lambda函数，并持续执行L7健康检查剔除异常后端。",
+    "en": "Terminates client TLS, inspects HTTP/gRPC headers and paths, evaluates prioritized Listener rules, and routes requests to healthy Target Group members (EC2, Pod IPs, or Lambda) while injecting X-Forwarded-For."
+  },
+  "internalStructure": {
+    "zh": "跨AZ分布式LB节点、Listeners(80/443与ACM TLS证书)、Listener Rules、Target Groups(支持IP/Instance/Lambda模式)与健康检查器。",
+    "en": "Multi-AZ LB nodes, Listeners with ACM TLS certs, prioritized routing rules, Target Groups (instance/IP/Lambda), and HTTP health checkers."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持基于Path(/api/*)与Host(app.example)的微服务精准路由",
+      "原生支持HTTPS/TLS终结、OIDC/Cognito认证与AWS WAF挂载",
+      "自动注入X-Forwarded-For保留真实客户端IP"
+    ],
+    "en": [
+      "Fine-grained Path, Host, and Header routing for microservices",
+      "Native ACM TLS termination, OIDC auth, and AWS WAF integration",
+      "Preserves client IP via X-Forwarded-For headers"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公有子网作为Web与微服务集群的统一HTTPS入口",
+      "配合EKS AWS Load Balancer Controller实现Kubernetes Ingress",
+      "蓝绿/金丝雀发布按权重分配流量(Weighted Target Groups)"
+    ],
+    "en": [
+      "Public HTTPS entry point for web and microservice tiers",
+      "Backing Kubernetes Ingress via AWS Load Balancer Controller",
+      "Canary and blue/green weighted traffic shifting"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet"
+  ],
+  "relatedServices": [
+    "aws-nlb",
+    "aws-ec2",
+    "aws-auto-scaling",
+    "aws-waf",
+    "aws-route53"
+  ],
+  "networkProtocols": [
+    "HTTP/1.1",
+    "HTTP/2",
+    "gRPC",
+    "WebSocket",
+    "HTTPS/TLS 1.3 (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "强制80端口301重定向至443；选用ELBSecurityPolicy-TLS13-1-2安全策略并绑定AWS WAF防御SQLi/XSS/CC攻击。",
+    "en": "Redirect HTTP 80 to HTTPS 443, enforce TLS 1.3 policies, and attach AWS WAF."
+  },
+  "configParameters": [
+    {
+      "name": "target_type",
+      "example": "ip",
+      "descZh": "目标类型(instance/ip/lambda)",
+      "descEn": "Target registration mode (instance, ip, or lambda)"
+    },
+    {
+      "name": "idle_timeout",
+      "example": "60",
+      "descZh": "连接空闲超时时间(秒)",
+      "descEn": "Connection idle timeout in seconds"
+    }
+  ],
+  "highAvailability": {
+    "zh": "必须至少跨2个AZ部署；默认启用Cross-Zone Load Balancing确保各AZ后端均匀承压。",
+    "en": "Requires at least two AZs; Cross-Zone Load Balancing is enabled by default for even distribution."
+  },
+  "commonErrors": {
+    "zh": [
+      "后端安全组未放行ALB SG导致504 Gateway Timeout",
+      "健康检查路径返回302/404导致全部目标被判Unhealthy报503",
+      "后端应用keep-alive短于ALB idle timeout导致间歇性502"
+    ],
+    "en": [
+      "Backend SG blocking ALB triggers HTTP 504",
+      "Health-check path returning 302/404 marks targets Unhealthy (HTTP 503)",
+      "Backend keep-alive shorter than ALB idle timeout causes sporadic 502"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "访问ALB返回502 Bad Gateway或504 Gateway Timeout",
+      "symptomEn": "ALB returns 502 Bad Gateway or 504 Gateway Timeout",
+      "causeZh": "504常因安全组阻断或应用响应超时；502常因后端提前断开连接或返回畸形HTTP头",
+      "causeEn": "504 indicates SG block or slow backend; 502 indicates malformed response or backend keep-alive race",
+      "fixZh": "核对Target Group健康状态、安全组规则，并设置后端HTTP keep-alive略大于ALB idle_timeout(如65s > 60s)",
+      "fixEn": "Inspect Target Group health and SG rules, and set app keep-alive slightly higher than ALB idle timeout (e.g., 65s vs 60s)"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_lb\" \"lab_alb\" {\n  name               = \"demo-web-alb\"\n  internal           = false\n  load_balancer_type = \"application\"\n  security_groups    = [aws_security_group.lab_alb_sg.id]\n  subnets            = [aws_subnet.lab_public_a.id, aws_subnet.lab_public_b.id]\n}",
+    "preconditionsZh": "必须提供至少两个不同AZ的子网及安全组。",
+    "preconditionsEn": "Requires at least two subnets in distinct AZs and a Security Group.",
+    "costNoteZh": "按小时(约$0.0225/小时)加LCU(Load Balancer Capacity Units)计费。",
+    "costNoteEn": "Billed hourly (~$0.0225/hr) plus LCU usage."
+  },
+  "cliExample": {
+    "code": "aws elbv2 describe-target-health --target-group-arn arn:aws:elasticloadbalancing:ap-northeast-1:111122223333:targetgroup/demo-tg/abc123",
+    "preconditionsZh": "使用虚构账户111122223333占位ARN，实际运行时替换为真实ARN。",
+    "preconditionsEn": "Replace fictional account 111122223333 ARN with your target group ARN.",
+    "costNoteZh": "只读查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-app-gateway",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么后端服务的HTTP Keep-Alive时间应大于ALB的Idle Timeout？",
+      "questionEn": "Why should backend HTTP keep-alive exceed ALB idle timeout?",
+      "answerZh": "若后端先关闭空闲连接而ALB恰好复用该连接发请求，就会产生竞态触发偶发502 Bad Gateway。",
+      "answerEn": "If the backend closes an idle socket just as ALB reuses it, a race condition causes intermittent 502 Bad Gateway errors."
+    }
+  ],
+  "speechZh": "Application Load Balancer工作在OSI第七层，能深度理解HTTP、HTTPS和gRPC协议，根据URL路径和域名将请求路由到不同微服务，并天然支持TLS终结与WAF安全防护。",
+  "speechEn": "Application Load Balancer operates at OSI Layer 7 for HTTP, HTTPS, and gRPC, enabling path and host-based microservice routing with native TLS termination and WAF integration.",
+  "speechJa": "ALBはOSI第7層で動作し、パスやホスト名に応じた高度なルーティングとTLS終端を提供します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,142 @@
+{
+  "id": "aws-kinesis",
+  "platform": "aws",
+  "nameEn": "Amazon Kinesis Data Streams",
+  "nameZh": "实时流数据引擎 (Kinesis Data Streams)",
+  "nameJa": "Amazon Kinesis Data Streams",
+  "category": "AI & Data Analytics",
+  "modelType": "message-queue",
+  "layer": 11,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管、低延迟、高吞吐的实时分布式流数据摄取与分发服务，支持多消费者并行独立读取与长达365天的流历史回溯重放。",
+    "en": "A managed real-time distributed data streaming service supporting multiple independent consumers, strict per-partition ordering, and up to 365-day replay retention."
+  },
+  "workingPrinciple": {
+    "zh": "生产者携带Partition Key写入数据记录，按哈希写入对应Shard分片(单Shard写1MB/s或1000条/s、读2MB/s)。多个下游(Lambda、Flink、Firehose)可各自维护偏移量独立实时消费同一流数据。",
+    "en": "Producers write records hashed by Partition Key into Shards (1 MB/s write, 2 MB/s read each). Multiple independent consumers (Lambda, Flink, Firehose) track their own iterators and replay streams up to 365 days."
+  },
+  "internalStructure": {
+    "zh": "On-Demand/Provisioned Stream、Shards分片、Partition Key、Enhanced Fan-Out(独享每消费者2MB/s HTTP/2推送)与Data Retention Window。",
+    "en": "On-Demand/Provisioned Streams, Shards, Partition Keys, Enhanced Fan-Out (dedicated 2 MB/s per consumer), and Retention Window."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持多套不同业务系统独立重复消费同一份实时事件流",
+      "同一Partition Key内严格保障毫秒级先后顺序",
+      "On-Demand模式自动弹性扩缩分片无需手工Split/Merge"
+    ],
+    "en": [
+      "Multiple independent consumers read and replay the same stream",
+      "Strict ordering guaranteed per Partition Key",
+      "On-Demand mode auto-scales shards automatically"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "实时点击流分析、IoT传感器遥测、金融实时反欺诈",
+      "将VPC Flow Logs/CloudWatch Logs实时汇入Firehose写S3数据湖",
+      "流式AI特征实时计算与异常检测"
+    ],
+    "en": [
+      "Clickstream analytics, IoT telemetry, and real-time fraud detection",
+      "Streaming logs into Firehose and S3 data lakes",
+      "Real-time feature engineering for ML/AI"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-s3",
+    "aws-sqs",
+    "aws-opensearch"
+  ],
+  "networkProtocols": [
+    "HTTPS PutRecord/PutRecords (TCP/443)",
+    "HTTP/2 SubscribeToShard"
+  ],
+  "securityPermissions": {
+    "zh": "启用KMS静态加密流数据；通过Interface Endpoint私有接入Kinesis控制与数据面。",
+    "en": "Enable KMS stream encryption at rest and use VPC Interface Endpoints for private ingestion."
+  },
+  "configParameters": [
+    {
+      "name": "stream_mode",
+      "example": "ON_DEMAND",
+      "descZh": "按需自动扩缩或预置分片模式",
+      "descEn": "ON_DEMAND or PROVISIONED shard mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "每条流记录同步复制至区域内3个AZ，保障零单点丢失。",
+    "en": "Synchronously replicates stream records across 3 AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "热点Partition Key打爆单个Shard 1MB/s上限报ProvisionedThroughputExceededException",
+      "Lambda消费者单条异常卡住整条Shard且未配置BisectBatchOnFunctionError"
+    ],
+    "en": [
+      "Hot Partition Key saturates a single shard (1 MB/s)",
+      "Poison record stalls shard progress without BisectBatchOnFunctionError"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Kinesis IteratorAgeMilliseconds持续飙升，实时消费严重滞后",
+      "symptomEn": "IteratorAgeMilliseconds climbs steadily indicating consumer lag",
+      "causeZh": "消费者处理慢、毒丸消息阻塞批次重试，或分片数不足导致读取瓶颈",
+      "causeEn": "Slow consumer, poison record retrying indefinitely, or insufficient shards",
+      "fixZh": "对Lambda开启ParallelizationFactor(最高10并发/Shard)、BisectBatchOnFunctionError与On-Failure目标，或启用Enhanced Fan-Out",
+      "fixEn": "Increase Lambda ParallelizationFactor, enable BisectBatchOnFunctionError + failure destination, or enable Enhanced Fan-Out"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_kinesis_stream\" \"lab_telemetry\" {\n  name             = \"demo-telemetry-stream\"\n  retention_period = 24\n  stream_mode_details {\n    stream_mode = \"ON_DEMAND\"\n  }\n}",
+    "preconditionsZh": "需具备kinesis:CreateStream权限。",
+    "preconditionsEn": "Requires kinesis:CreateStream permission.",
+    "costNoteZh": "On-Demand按小时(约$0.04/流·h)加写入/读取GB流量计费。",
+    "costNoteEn": "On-Demand bills ~$0.04/stream-hr plus per-GB data ingested/retrieved."
+  },
+  "cliExample": {
+    "code": "aws kinesis put-record --stream-name demo-telemetry-stream --partition-key \"sensor-01\" --data \"eyJ0ZW1wIjoyNC41fQ==\"",
+    "preconditionsZh": "需具备kinesis:PutRecord权限。",
+    "preconditionsEn": "Requires kinesis:PutRecord permission.",
+    "costNoteZh": "单条测试记录费用极低。",
+    "costNoteEn": "Minimal test cost."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-service-bus",
+    "gcp": "gcp-pubsub",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "SQS和Kinesis Data Streams该如何选型？",
+      "questionEn": "How do you choose between SQS and Kinesis Data Streams?",
+      "answerZh": "消息消费完即删、一对一异步解耦选SQS；需要多消费者独立读取同一流、支持历史回放、实时窗口聚合分析选Kinesis。",
+      "answerEn": "Pick SQS for work-queue decoupling where messages are deleted once processed; pick Kinesis for multi-consumer streaming, replay, and real-time analytics."
+    }
+  ],
+  "speechZh": "Amazon Kinesis Data Streams面向实时大规模流数据，允许多个下游系统各自独立读取并回放长达一年的历史流，非常适合IoT遥测、点击流和实时风控。",
+  "speechEn": "Amazon Kinesis Data Streams ingests high-volume real-time streams with ordered shards, multiple independent consumers, and up to 365-day replay.",
+  "speechJa": "Amazon Kinesis Data Streamsは複数コンシューマーによるリアルタイム処理とリプレイを実現するストリーム基盤です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/streams/latest/dev/introduction.html",
+  "verifiedDate": "2026-12-01"
+}

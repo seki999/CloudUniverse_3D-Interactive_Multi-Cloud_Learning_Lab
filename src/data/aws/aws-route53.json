@@ -1,0 +1,150 @@
+{
+  "id": "aws-route53",
+  "platform": "aws",
+  "nameEn": "Amazon Route 53",
+  "nameZh": "权威域名服务 (Amazon Route 53)",
+  "nameJa": "Amazon Route 53",
+  "category": "Networking & Edge",
+  "modelType": "dns",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS提供的100% SLA全球高可用Anycast权威DNS服务，支持域名注册、智能流量路由、端点健康检查、私有托管区以及混合云Resolver转发。",
+    "en": "AWS’s 100% SLA global Anycast authoritative DNS service offering intelligent traffic routing, endpoint health checks, Private Hosted Zones, and hybrid DNS Resolvers."
+  },
+  "workingPrinciple": {
+    "zh": "客户端经递归解析器查询根域、顶级域后命中Route 53全球Anycast权威节点。Route 53依据托管区记录(A/AAAA/CNAME/Alias)及路由策略(加权、延迟、地理、故障转移)结合实时健康检查返回最优目标IP。",
+    "en": "Recursive resolvers traverse Root and TLD servers to reach Route 53 Anycast nameservers, which evaluate records (A/AAAA/Alias) and routing policies (Latency, Weighted, Failover) backed by global health checkers."
+  },
+  "internalStructure": {
+    "zh": "Public/Private Hosted Zone、Resource Record Sets(含AWS原生免费Alias记录)、全球Health Check探测集群、Route 53 Resolver Inbound/Outbound Endpoints。",
+    "en": "Public/Private Hosted Zones, Record Sets (including native Alias records), distributed health checkers, and hybrid Resolver Endpoints."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Zone Apex裸域直接指向ALB/CloudFront/S3的Alias记录且免查询费",
+      "提供简单/加权/延迟/故障转移/地理位置/多值等7种路由策略",
+      "100%可用性SLA保障"
+    ],
+    "en": [
+      "Free Alias records at zone apex pointing to ALB/CloudFront/S3",
+      "7 routing policies including Latency, Geolocation, and Failover",
+      "Backed by a 100% availability SLA"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨Region多活架构的延迟路由与自动DNS故障切换",
+      "VPC内部微服务私有域名解析(Private Hosted Zone)",
+      "混合云通过Route 53 Resolver打通本地AD DNS与AWS私有域名"
+    ],
+    "en": [
+      "Multi-region active-active latency routing and automated failover",
+      "Internal VPC service naming via Private Hosted Zones",
+      "Hybrid DNS forwarding between on-prem and VPCs"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-cloudfront",
+    "aws-vpc",
+    "mc-global-dns"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)",
+    "DNSSEC",
+    "DoH"
+  ],
+  "securityPermissions": {
+    "zh": "公有托管区应启用DNSSEC签名防缓存投毒；启用Route 53 Resolver DNS Firewall拦截已知恶意C2域名查询。",
+    "en": "Enable DNSSEC signing on public zones and Route 53 Resolver DNS Firewall to block malicious domains."
+  },
+  "configParameters": [
+    {
+      "name": "record_type",
+      "example": "A (Alias)",
+      "descZh": "DNS记录类型",
+      "descEn": "DNS record type"
+    },
+    {
+      "name": "ttl",
+      "example": "60",
+      "descZh": "客户端缓存生存时间(秒)",
+      "descEn": "Time-to-live cache duration in seconds"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球分布4套不同TLD的权威NS记录组成Anycast网络，具备100% SLA。",
+    "en": "Global Anycast authoritative network across four diverse TLDs with 100% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "TTL设置过高(如86400s)导致故障切换后客户端长时间缓存旧IP",
+      "注册商NS记录未更新为Hosted Zone的4个NS导致解析返回NXDOMAIN"
+    ],
+    "en": [
+      "Excessively high TTL delays failover convergence",
+      "Registrar NS delegation mismatch causes NXDOMAIN"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "客户端解析域名返回NXDOMAIN或SERVFAIL",
+      "symptomEn": "DNS lookup returns NXDOMAIN or SERVFAIL",
+      "causeZh": "域名NS未正确委派至Hosted Zone、或Private Hosted Zone未关联到当前VPC",
+      "causeEn": "NS delegation mismatch or Private Hosted Zone not associated with the querying VPC",
+      "fixZh": "使用dig +trace验证权威NS链，并确认Private Hosted Zone已关联目标VPC且VPC开启DNS解析",
+      "fixEn": "Run dig +trace to verify NS delegation and confirm Private Hosted Zone VPC association"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_route53_record\" \"lab_app_alias\" {\n  zone_id = \"Z0DEMO123456789\" # Fictional Hosted Zone ID\n  name    = \"api.demo-cloudlab.example\"\n  type    = \"A\"\n  alias {\n    name                   = aws_lb.lab_alb.dns_name\n    zone_id                = aws_lb.lab_alb.zone_id\n    evaluate_target_health = true\n  }\n}",
+    "preconditionsZh": "需先创建Hosted Zone与目标ALB，示例域名使用RFC 2606保留域名.example。",
+    "preconditionsEn": "Requires Hosted Zone and ALB; uses RFC 2606 reserved .example domain.",
+    "costNoteZh": "每个Hosted Zone约$0.50/月，标准查询约$0.40/百万次，Alias指向AWS资源免费。",
+    "costNoteEn": "Hosted Zone ~$0.50/mo, queries ~$0.40/million; Alias queries to AWS resources are free."
+  },
+  "cliExample": {
+    "code": "aws route53 test-dns-answer --hosted-zone-id Z0DEMO123456789 --record-name api.demo-cloudlab.example --record-type A",
+    "preconditionsZh": "需具备route53:TestDNSAnswer权限。",
+    "preconditionsEn": "Requires route53:TestDNSAnswer permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-dns",
+    "gcp": "gcp-cloud-dns",
+    "oci": "oci-vcn",
+    "kubernetes": "k8s-coredns"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Alias记录相比CNAME有什么优势？",
+      "questionEn": "Why prefer Route 53 Alias records over CNAME?",
+      "answerZh": "Alias可用于根域名(Zone Apex)，查询指向ALB/S3/CloudFront免费，且由Route 53直接返回A记录减少一次递归查询。",
+      "answerEn": "Alias works at the zone apex, incurs no query charge for AWS targets, and returns A records directly in one lookup."
+    }
+  ],
+  "speechZh": "Amazon Route 53是具备百分之百可用性SLA的全球Anycast权威DNS服务。它不仅解析域名，还能配合健康检查执行延迟路由与跨区域故障切换，并支持免费的Alias根域记录。",
+  "speechEn": "Amazon Route 53 is a globally distributed Anycast authoritative DNS service with a 100% SLA, offering health-checked failover, latency routing, and free zone-apex Alias records.",
+  "speechJa": "Amazon Route 53は100% SLAを誇るグローバルAnycast DNSサービスです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/Welcome.html",
+  "verifiedDate": "2026-12-01"
+}

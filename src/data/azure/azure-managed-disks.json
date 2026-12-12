@@ -1,0 +1,141 @@
+{
+  "id": "azure-managed-disks",
+  "platform": "azure",
+  "nameEn": "Azure Managed Disks",
+  "nameZh": "托管块存储磁盘 (Managed Disks)",
+  "nameJa": "Azure マネージドディスク",
+  "category": "Storage",
+  "modelType": "block-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "为Azure VM与AKS持久化卷提供的高可用托管块存储服务，涵盖Ultra Disk、Premium SSD v2、Premium SSD、Standard SSD与Standard HDD，支持ZRS跨3 AZ同步块冗余。",
+    "en": "Managed block storage volumes for Azure VMs and AKS PVCs spanning Ultra Disk, Premium SSD v2, Premium SSD, and Standard SSD, including Zone-Redundant ZRS block volumes."
+  },
+  "workingPrinciple": {
+    "zh": "默认在底层同步保存3份副本，Premium SSD v2支持独立调节容量、IOPS(最高80,000)与吞吐(1,200 MB/s)；ZRS Managed Disks更支持跨3个AZ同步块复制，使单AZ故障时AKS Pod可在另一AZ直接重挂同一磁盘！",
+    "en": "Replicates 3 copies synchronously; Premium SSD v2 decouples GiB, IOPS, and throughput, while ZRS disks replicate synchronously across 3 AZs so AKS Pods can re-attach volumes across zones on failure."
+  },
+  "internalStructure": {
+    "zh": "Disk SKU(PremiumV2_LRS / Premium_ZRS / UltraSSD_LRS)、Disk Encryption Set(Key Vault CMK)、Incremental Snapshots与Azure Disk CSI Driver。",
+    "en": "Disk SKUs, Disk Encryption Sets (Key Vault CMK), Incremental Snapshots, and Azure Disk CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "ZRS托管磁盘支持跨AZ同步复制，突破传统单AZ块存储局限",
+      "Premium SSD v2可在线热调IOPS与吞吐量不停机",
+      "增量快照仅按变更块计费并存于低成本存储"
+    ],
+    "en": [
+      "ZRS block disks replicate synchronously across 3 AZs",
+      "Premium SSD v2 dynamically tunes IOPS and throughput live",
+      "Incremental snapshots bill strictly for changed blocks"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Azure VM系统盘与自建SQL Server/PostgreSQL高IOPS数据盘",
+      "AKS StatefulSet持久化PV(借助ZRS实现跨AZ容灾重调度)",
+      "高吞吐实时日志与SAP HANA低延迟存储"
+    ],
+    "en": [
+      "High-IOPS VM OS and database data disks",
+      "Cross-AZ resilient AKS StatefulSet PVCs via ZRS",
+      "SAP HANA and latency-sensitive workloads"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-vm",
+    "azure-aks",
+    "azure-key-vault",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "Azure Storage Block / NVMe Protocol"
+  ],
+  "securityPermissions": {
+    "zh": "使用Disk Encryption Set关联Azure Key Vault客户托管密钥(CMK)加密，并关闭磁盘公网导出(network_access_policy=DenyAll)。",
+    "en": "Use Disk Encryption Sets with Key Vault CMKs and set network_access_policy=DenyAll to block public disk export."
+  },
+  "configParameters": [
+    {
+      "name": "storage_account_type",
+      "example": "Premium_ZRS",
+      "descZh": "跨3 AZ冗余的高性能SSD类型",
+      "descEn": "Zone-Redundant Premium SSD SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "关键有状态节点与AKS PVC选用Premium_ZRS实现跨3 AZ块级同步容灾。",
+    "en": "Select Premium_ZRS for synchronous 3-AZ block resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "删除VM时忘记开启delete_os_disk_on_termination留下大量计费孤儿盘",
+      "低规格VM挂载超高IOPS磁盘被VM宿主机IOPS上限卡死"
+    ],
+    "en": [
+      "Orphaned unattached disks keep billing after VM deletion",
+      "VM SKU IOPS cap throttles attached high-IOPS disk"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "数据库磁盘延迟高但磁盘IOPS监控未满",
+      "symptomEn": "High disk latency despite disk IOPS below provisioned cap",
+      "causeZh": "碰到了VM实例本身的Uncached Disk IOPS上限(VM Throttling)或未开启只读磁盘缓存",
+      "causeEn": "Hit VM-level uncached IOPS ceiling rather than disk cap",
+      "fixZh": "检查Azure Monitor的VM Cached/Uncached IOPS Consumed Percentage指标，调优VM规格或为数据盘开启ReadOnly缓存",
+      "fixEn": "Check VM Uncached IOPS Consumed Percentage metrics and right-size VM SKU or enable ReadOnly caching"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_managed_disk\" \"lab_disk\" {\n  name                 = \"demo-data-zrs-disk\"\n  location             = azurerm_resource_group.lab_rg.location\n  resource_group_name  = azurerm_resource_group.lab_rg.name\n  storage_account_type = \"Premium_ZRS\"\n  create_option        = \"Empty\"\n  disk_size_gb         = 32\n}",
+    "preconditionsZh": "需先创建Resource Group且区域支持可用区。",
+    "preconditionsEn": "Requires AZ-enabled Region and Resource Group.",
+    "costNoteZh": "Premium ZRS 32GB(P4)约$6-$7/月，按预置档位计费。",
+    "costNoteEn": "32 GB Premium_ZRS bills ~$6–$7/month."
+  },
+  "cliExample": {
+    "code": "az disk list -g demo-cloudlab-rg --query \"[].{Name:name,Sku:sku.name,State:diskState,GB:diskSizeGb}\" -o table",
+    "preconditionsZh": "可快速筛查diskState=Unattached的孤儿磁盘节省费用。",
+    "preconditionsEn": "Useful to audit Unattached orphan disks.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ebs",
+    "gcp": "gcp-persistent-disk",
+    "oci": "oci-block-volume",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Managed Disk的ZRS相比AWS普通EBS有什么独特优势？",
+      "questionEn": "What unique resilience edge does Azure ZRS Managed Disk have over standard AWS EBS?",
+      "answerZh": "普通EBS局限于单个AZ，AZ宕机需靠快照重建；Azure ZRS块磁盘同步复制到3个AZ，允许VM或AKS Pod在另一健康AZ直接重新挂载同一卷而无需快照恢复。",
+      "answerEn": "ZRS disks replicate synchronously across 3 AZs, allowing immediate cross-AZ re-attachment without waiting for snapshot restoration."
+    }
+  ],
+  "speechZh": "Azure托管磁盘提供从标准SSD到Ultra Disk的多级块存储，其ZRS版本支持跨三个可用区同步复制，让AKS有状态容器能在可用区故障时直接跨区重挂磁盘。",
+  "speechEn": "Azure Managed Disks deliver high-IOPS block storage up to Ultra Disk, with ZRS enabling synchronous 3-AZ block replication for resilient AKS StatefulSets.",
+  "speechJa": "AzureマネージドディスクはZRSにより3AZ間の同期ブロック冗長化を実現します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-machines/managed-disks-overview",
+  "verifiedDate": "2026-12-01"
+}

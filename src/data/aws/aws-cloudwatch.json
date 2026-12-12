@@ -1,0 +1,149 @@
+{
+  "id": "aws-cloudwatch",
+  "platform": "aws",
+  "nameEn": "Amazon CloudWatch",
+  "nameZh": "监控与可观测平台 (CloudWatch)",
+  "nameJa": "Amazon CloudWatch",
+  "category": "Observability & Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS统一监控与可观测性平台，集中采集Metrics指标、Logs日志、告警Alarms、合成拨测Synthetics、容器洞察Container Insights与分布式链路追踪。",
+    "en": "AWS’s unified observability platform consolidating time-series Metrics, centralized Logs, threshold/anomaly Alarms, Synthetic canaries, and Container Insights."
+  },
+  "workingPrinciple": {
+    "zh": "AWS服务自动推送基础指标(EC2 CPU、ALB 5XX、RDS连接数、DX光功率等)；安装CloudWatch Agent后可采集OS内存/磁盘/Syslog与自定义业务指标。Alarm评估指标窗口触发Auto Scaling或SNS告警通知。",
+    "en": "Ingests native AWS service metrics plus OS-level memory/disk/Syslog telemetry via CloudWatch Agent, evaluating threshold or anomaly Alarms to trigger Auto Scaling, Lambda remediation, or SNS alerts."
+  },
+  "internalStructure": {
+    "zh": "Metrics Namespaces、Log Groups & Streams(Logs Insights SQL查询)、Alarms(Composite Alarms)、Dashboards、Synthetics Canaries与Metric Streams。",
+    "en": "Metrics Namespaces, Log Groups/Insights, Composite Alarms, Dashboards, Synthetics Canaries, and Metric Streams."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Logs Insights提供类SQL高并发日志检索与统计聚合",
+      "支持复合告警(Composite Alarms)大幅降低告警风暴噪音",
+      "支持Metric Streams实时对接OpenTelemetry/Prometheus/Datadog"
+    ],
+    "en": [
+      "Logs Insights interactive log analytics",
+      "Composite Alarms reduce alert fatigue",
+      "Real-time Metric Streams for OpenTelemetry/Prometheus integration"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "监控EC2、Lambda错误率、ALB延迟、Direct Connect状态与跨云拨测",
+      "驱动Auto Scaling自动扩缩容与故障自动自愈",
+      "集中收集分析VPC Flow Logs与容器标准输出日志"
+    ],
+    "en": [
+      "Monitoring compute, ALB 5XX, Lambda errors, and Direct Connect health",
+      "Driving Auto Scaling and automated remediation",
+      "Centralizing VPC Flow Logs and container stdout"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-sns",
+    "aws-auto-scaling",
+    "aws-cloudtrail",
+    "mc-otel-pipeline"
+  ],
+  "networkProtocols": [
+    "HTTPS Telemetry API (TCP/443)",
+    "OTLP / StatsD / Embedded Metric Format"
+  ],
+  "securityPermissions": {
+    "zh": "务必为Log Group设置合理Retention保留期(如30/90天)防存储费无限膨胀，并启用KMS加密与敏感数据脱敏策略(Data Protection)。",
+    "en": "Configure explicit Log Group retention policies to control costs, enable KMS encryption, and apply PII masking policies."
+  },
+  "configParameters": [
+    {
+      "name": "retention_in_days",
+      "example": "30",
+      "descZh": "日志自动过期保留天数",
+      "descEn": "Log group retention in days"
+    },
+    {
+      "name": "evaluation_periods",
+      "example": "3",
+      "descZh": "触发告警需连续超阈值周期数",
+      "descEn": "Consecutive periods before alarming"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域托管多AZ监控服务，支持Cross-Account Observability跨账户统一大屏。",
+    "en": "Regional Multi-AZ managed service with Cross-Account Observability."
+  },
+  "commonErrors": {
+    "zh": [
+      "Log Group默认永不过期导致数TB旧日志产生巨额月账单",
+      "高基数自定义指标未控制维度导致自定义指标费用失控"
+    ],
+    "en": [
+      "Default Never Expire log retention bloats monthly bills",
+      "High-cardinality custom metrics cause runaway metric fees"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "EC2看不到内存利用率和磁盘剩余空间指标",
+      "symptomEn": "Memory and disk utilization metrics missing for EC2",
+      "causeZh": "AWS宿主机层Hypervisor无法感知OS内部内存与文件系统使用率，未安装CloudWatch Agent",
+      "causeEn": "Hypervisor lacks OS memory/disk visibility without CloudWatch Agent",
+      "fixZh": "安装并配置CloudWatch Agent且为EC2 IAM Role授予CloudWatchAgentServerPolicy",
+      "fixEn": "Install CloudWatch Agent and attach CloudWatchAgentServerPolicy to the EC2 IAM Role"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_cloudwatch_log_group\" \"lab_app_logs\" {\n  name              = \"/demo/cloudlab/app\"\n  retention_in_days = 30\n}",
+    "preconditionsZh": "需具备logs:CreateLogGroup与logs:PutRetentionPolicy权限。",
+    "preconditionsEn": "Requires logs:CreateLogGroup and logs:PutRetentionPolicy permissions.",
+    "costNoteZh": "日志写入约$0.50-$0.76/GB，存储约$0.03/GB·月；标准告警约$0.10/个·月。",
+    "costNoteEn": "Log ingestion ~$0.50-$0.76/GB, storage ~$0.03/GB-mo, standard alarms ~$0.10/mo."
+  },
+  "cliExample": {
+    "code": "aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name CPUUtilization --start-time 2026-12-12T00:00:00Z --end-time 2026-12-12T01:00:00Z --period 300 --statistics Average",
+    "preconditionsZh": "需具备cloudwatch:GetMetricStatistics权限。",
+    "preconditionsEn": "Requires cloudwatch:GetMetricStatistics permission.",
+    "costNoteZh": "免费套餐内覆盖基础API调用。",
+    "costNoteEn": "Covered within free tier."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "CloudWatch和CloudTrail的核心区别是什么？",
+      "questionEn": "What is the core difference between CloudWatch and CloudTrail?",
+      "answerZh": "CloudWatch关注“性能和运行态监控”(CPU、延迟、应用日志、告警)；CloudTrail关注“安全治理与API审计”(谁在何时从哪个IP调用了哪个AWS控制面API)。",
+      "answerEn": "CloudWatch monitors operational performance (metrics, app logs, alarms); CloudTrail audits governance and API activity (who called what AWS API, when, and from where)."
+    }
+  ],
+  "speechZh": "Amazon CloudWatch是AWS核心可观测平台，集中采集指标、日志与告警，驱动自动扩缩容和运维响应。记住设置日志过期天数以防账单膨胀，内存与磁盘指标需通过Agent采集。",
+  "speechEn": "Amazon CloudWatch unifies metrics, logs, and alarms to drive scaling and incident response. Set log retention periods to control cost and deploy the CloudWatch Agent for OS memory/disk visibility.",
+  "speechJa": "Amazon CloudWatchはメトリクス・ログ・アラームを統合管理するAWSの可観測性基盤です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/cloudwatch/",
+  "verifiedDate": "2026-12-01"
+}

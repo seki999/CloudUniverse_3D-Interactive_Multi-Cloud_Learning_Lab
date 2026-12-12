@@ -1,0 +1,147 @@
+{
+  "id": "aws-dxgw",
+  "platform": "aws",
+  "nameEn": "Direct Connect Gateway (DXGW)",
+  "nameZh": "专线网关 (Direct Connect Gateway)",
+  "nameJa": "Direct Connect ゲートウェイ",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "AWS全局级逻辑路由汇聚网关，用于在物理Direct Connect虚拟接口(Private/Transit VIF)与分布在全球任意Region的VGW或Transit Gateway之间建立跨区域私网互联。",
+    "en": "A global AWS logical routing gateway bridging Direct Connect Virtual Interfaces (Private/Transit VIF) to VGWs or Transit Gateways located in any commercial AWS Region."
+  },
+  "workingPrinciple": {
+    "zh": "DXGW本身不处理数据平面转发限速，而是通过全局控制平面将Direct Connect站点收到的BGP路由与关联的VGW/TGW允许前缀列表(Allowed Prefixes)同步。注意DXGW禁止在不同VGW之间通过DXGW互相中转流量(需借助TGW)。",
+    "en": "DXGW coordinates BGP routing globally between Direct Connect VIFs and associated VGWs/TGWs using Allowed Prefix lists. It does not route VPC-to-VPC traffic between attached VGWs directly."
+  },
+  "internalStructure": {
+    "zh": "全局唯一Amazon Side ASN、VIF关联表(Private VIF接VGW / Transit VIF接TGW)、以及每个Gateway Association的Allowed Prefixes白名单。",
+    "en": "Global Amazon-side ASN, VIF associations (Private VIF for VGW, Transit VIF for TGW), and Allowed Prefixes per association."
+  },
+  "keyFeatures": {
+    "zh": [
+      "打破Direct Connect物理接入点与目标VPC所在Region的地域绑定",
+      "单条物理专线经DXGW可连接最多10个VGW或6个TGW",
+      "支持通过Allowed Prefixes精确控制向对端云/本地宣告的CIDR"
+    ],
+    "en": [
+      "Decouples physical Direct Connect PoP from destination AWS Regions",
+      "Connects one DX link to up to 10 VGWs or 6 TGWs globally",
+      "Granular BGP advertisement control via Allowed Prefixes"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC → VGW → DXGW → Direct Connect → 运营商 → OCI FastConnect跨云架构",
+      "日本东京物理专线接入，同时访问新加坡与美国Region的VPC",
+      "配合Transit VIF将企业骨干网接入多个区域TGW"
+    ],
+    "en": [
+      "AWS-to-OCI dedicated cross-cloud interconnect via VGW and DXGW",
+      "Accessing multi-Region VPCs from a single Direct Connect PoP",
+      "Connecting Transit VIFs to multiple regional Transit Gateways"
+    ]
+  },
+  "dependencies": [
+    "aws-direct-connect"
+  ],
+  "relatedServices": [
+    "aws-vgw",
+    "aws-transit-gateway",
+    "oci-fastconnect",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "eBGP (TCP/179)",
+    "AWS Global Private Backbone"
+  ],
+  "securityPermissions": {
+    "zh": "严格配置Allowed Prefixes防止将非预期VPC网段泄露给外部合作方或对端云；DXGW默认不开启VGW间传递路由。",
+    "en": "Configure strict Allowed Prefixes to control BGP advertisements; DXGW isolates attached VGWs from talking to each other."
+  },
+  "configParameters": [
+    {
+      "name": "amazon_side_asn",
+      "example": "64513",
+      "descZh": "DXGW全局ASN(须与VGW和客户ASN不同)",
+      "descEn": "Global DXGW ASN (distinct from VGW and customer ASN)"
+    },
+    {
+      "name": "allowed_prefixes",
+      "example": "10.20.0.0/16",
+      "descZh": "允许向对端BGP通告的AWS网段",
+      "descEn": "AWS CIDRs permitted for BGP advertisement"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全局托管逻辑资源，搭配双Direct Connect站点与双VIF实现99.99% SLA冗余。",
+    "en": "Globally redundant logical construct; pair with dual Direct Connect locations and dual VIFs for 99.99% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "DXGW的Allowed Prefixes未包含新扩容的VPC CIDR导致对端OCI学不到路由",
+      "误用Public VIF试图绑定DXGW(仅Private/Transit VIF支持)"
+    ],
+    "en": [
+      "Omitting a VPC CIDR from Allowed Prefixes prevents remote cloud from learning it",
+      "Attempting to attach a Public VIF to DXGW (only Private/Transit VIFs supported)"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OCI DRG路由表未学习到AWS 10.20.0.0/16网段",
+      "symptomEn": "OCI DRG does not receive AWS 10.20.0.0/16 BGP prefix",
+      "causeZh": "DXGW关联VGW时的Allowed Prefixes缺少该CIDR，或BGP邻居处于Idle",
+      "causeEn": "Allowed Prefixes on DXGW association omits the CIDR or BGP is Idle",
+      "fixZh": "检查DXGW Association的Allowed Prefixes并核实Private VIF的BGP状态",
+      "fixEn": "Update DXGW Allowed Prefixes and verify Private VIF BGP Established state"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_dx_gateway\" \"lab_dxgw\" {\n  name            = \"demo-crosscloud-dxgw\"\n  amazon_side_asn = \"64513\"\n}\n\nresource \"aws_dx_gateway_association\" \"lab_vgw_assoc\" {\n  dx_gateway_id         = aws_dx_gateway.lab_dxgw.id\n  associated_gateway_id = aws_vpn_gateway.lab_vgw.id\n  allowed_prefixes      = [\"10.20.0.0/16\"]\n}",
+    "preconditionsZh": "需保证DXGW ASN与关联VGW及对端运营商ASN互不冲突。",
+    "preconditionsEn": "DXGW ASN must not collide with VGW or peer carrier/OCI ASNs.",
+    "costNoteZh": "DXGW本身免费；底层Direct Connect端口小时费及出站流量费照常计收。",
+    "costNoteEn": "DXGW itself is free; underlying Direct Connect port hours and egress charges apply."
+  },
+  "cliExample": {
+    "code": "aws directconnect create-direct-connect-gateway --direct-connect-gateway-name demo-crosscloud-dxgw --amazon-side-asn 64513",
+    "preconditionsZh": "需具备directconnect:CreateDirectConnectGateway权限。",
+    "preconditionsEn": "Requires directconnect:CreateDirectConnectGateway permission.",
+    "costNoteZh": "DXGW逻辑资源无费用。",
+    "costNoteEn": "No fee for the DXGW construct itself."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-interconnect",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "请区分Direct Connect物理连接、VIF与DXGW的职责。",
+      "questionEn": "Distinguish Direct Connect physical connection, VIF, and DXGW.",
+      "answerZh": "物理连接是L1/L2光纤端口(1G/10G/100G)；VIF是在物理连接上划分的802.1Q VLAN逻辑子接口并跑BGP；DXGW则是L3全局网关，把VIF连接到全球任意Region的VGW或TGW。",
+      "answerEn": "Physical DX is the L1/L2 optical port; VIF is an 802.1Q VLAN logical sub-interface running BGP; DXGW is the global L3 gateway bridging VIFs to multi-Region VGWs/TGWs."
+    }
+  ],
+  "speechZh": "Direct Connect Gateway是AWS全局逻辑网关，它在物理专线的虚拟接口VIF与各个区域的VGW或Transit Gateway之间搭起桥梁，实现跨区域、跨云的私网BGP路由汇聚。",
+  "speechEn": "Direct Connect Gateway is a global AWS routing construct connecting Direct Connect Virtual Interfaces to VGWs or Transit Gateways across Regions, enabling seamless multi-cloud BGP connectivity.",
+  "speechJa": "Direct Connect GatewayはVIFと複数リージョンのVGW/TGWをグローバルに接続する論理ゲートウェイです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-gateways-intro.html",
+  "verifiedDate": "2026-12-01"
+}

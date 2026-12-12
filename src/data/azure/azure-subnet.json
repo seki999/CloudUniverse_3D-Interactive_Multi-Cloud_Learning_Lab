@@ -1,0 +1,139 @@
+{
+  "id": "azure-subnet",
+  "platform": "azure",
+  "nameEn": "Azure Subnet & UDR Route Table",
+  "nameZh": "Azure 子网与自定义路由 (UDR)",
+  "nameJa": "Azure サブネット / UDR",
+  "category": "Networking",
+  "modelType": "subnet",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "VNet地址空间划出的逻辑子网段，配合User-Defined Route(UDR)自定义路由表覆写Azure默认系统路由，实现强制隧道(Forced Tunneling)与Hub防火墙流量牵引。",
+    "en": "CIDR subdivisions inside an Azure VNet paired with User-Defined Route (UDR) tables to override default system routes for forced tunneling and Hub firewall inspection."
+  },
+  "workingPrinciple": {
+    "zh": "Azure在每个子网保留5个IP(.0,.1,.2,.3及末位)。关联Route Table后，UDR规则按最长前缀匹配优先于BGP与系统默认路由，将0.0.0.0/0或东西向流量指向VirtualAppliance(Azure Firewall)、VirtualNetworkGateway或None(黑洞丢弃)。",
+    "en": "Reserves 5 IPs per subnet. Associated UDRs override BGP and system routes via LPM, steering traffic to a VirtualAppliance (Azure Firewall), VirtualNetworkGateway, or None."
+  },
+  "internalStructure": {
+    "zh": "Subnet CIDR、Delegation(委派给App Service/PostgreSQL Flexible等托管服务)、关联的NSG、关联的UDR Route Table与NAT Gateway绑定。",
+    "en": "Subnet CIDR, Service Delegation, associated NSG, UDR Route Table, and NAT Gateway attachment."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Subnet Delegation将子网独占委派给托管PaaS服务注入私网",
+      "UDR支持将下一跳设为VirtualAppliance实现东西向全流量审计",
+      "支持关闭BGP Route Propagation防止ExpressRoute意外覆写本地防火墙路由"
+    ],
+    "en": [
+      "Subnet Delegation injects managed PaaS services natively",
+      "UDR VirtualAppliance next hop enables centralized firewall inspection",
+      "Disable BGP propagation toggle prevents unexpected route overrides"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Spoke VNet将0.0.0.0/0经UDR强制引流到Hub Azure Firewall",
+      "隔离数据库子网配合Service Delegation部署PostgreSQL Flexible Server",
+      "通过None下一跳黑洞阻断高敏子网外联"
+    ],
+    "en": [
+      "Forced tunneling 0.0.0.0/0 from Spokes to Hub Azure Firewall",
+      "Delegated subnets for Azure SQL Managed Instance or PostgreSQL",
+      "Dropping unauthorized egress via NextHopType=None"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet"
+  ],
+  "relatedServices": [
+    "azure-nsg",
+    "azure-firewall",
+    "azure-nat-gateway"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6 L3 Routing"
+  ],
+  "securityPermissions": {
+    "zh": "务必对每个业务子网显式关联NSG并规划私有出口(NAT或Azure Firewall)，避免依赖将被逐步退场的Azure默认出网IP。",
+    "en": "Attach an explicit NSG and deterministic egress (NAT Gateway or Firewall) to every workload subnet."
+  },
+  "configParameters": [
+    {
+      "name": "next_hop_type",
+      "example": "VirtualAppliance",
+      "descZh": "UDR下一跳类型",
+      "descEn": "UDR next hop type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "子网及UDR由Azure SDN跨全部AZ托管。",
+    "en": "Managed across all AZs by Azure SDN."
+  },
+  "commonErrors": {
+    "zh": [
+      "在GatewaySubnet上错误配置0.0.0.0/0->VirtualAppliance导致VPN/ExpressRoute控制面瘫痪",
+      "忘记开启NVA网卡IP Forwarding导致流量进防火墙后被丢弃"
+    ],
+    "en": [
+      "Applying 0.0.0.0/0 UDR to GatewaySubnet breaks ExpressRoute/VPN",
+      "Forgetting IP Forwarding on NVA NIC drops forwarded packets"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "配置UDR引流到Hub防火墙后外网与跨Spoke均超时",
+      "symptomEn": "Traffic times out after attaching UDR pointing to Hub Firewall",
+      "causeZh": "防火墙规则未放行目标端口或存在非对称路由(回程未经过防火墙)",
+      "causeEn": "Firewall policy denies traffic or asymmetric return route bypasses firewall",
+      "fixZh": "用Network Watcher Next Hop和IP Flow Verify验证往返双向对称路径并检查防火墙策略",
+      "fixEn": "Run Network Watcher Next Hop & IP Flow Verify to confirm symmetric routing and firewall rules"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_subnet\" \"lab_app\" {\n  name                 = \"demo-app-subnet\"\n  resource_group_name  = azurerm_resource_group.lab_rg.name\n  virtual_network_name = azurerm_virtual_network.lab_vnet.name\n  address_prefixes     = [\"10.30.10.0/24\"]\n}",
+    "preconditionsZh": "需先存在VNet且CIDR位于其address_space内。",
+    "preconditionsEn": "Requires VNet and CIDR within address_space.",
+    "costNoteZh": "子网与UDR路由表完全免费。",
+    "costNoteEn": "Subnets and UDR Route Tables are free."
+  },
+  "cliExample": {
+    "code": "az network vnet subnet list -g demo-cloudlab-rg --vnet-name demo-lab-vnet -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-subnet",
+    "gcp": "gcp-subnet",
+    "oci": "oci-subnet"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure路由优先级中UDR、BGP与System Routes谁优先？",
+      "questionEn": "What is Azure’s route precedence among UDR, BGP, and System Routes?",
+      "answerZh": "先按最长前缀匹配(LPM)；若前缀长度相同，严格遵循UDR > BGP路由 > Azure系统默认路由。",
+      "answerEn": "Longest Prefix Match wins first; on equal prefix length, UDR > BGP > System Routes."
+    }
+  ],
+  "speechZh": "Azure子网配合UDR自定义路由表，能够覆写系统默认路由，将业务流量精准牵引至Hub里的Azure Firewall进行统一审计。",
+  "speechEn": "Azure Subnets combined with UDR Route Tables override default system routes to steer east-west and outbound traffic through centralized firewalls.",
+  "speechJa": "AzureサブネットとUDRはシステムルートを上書きし、ファイアウォール経由の通信制御を実現します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview",
+  "verifiedDate": "2026-12-01"
+}

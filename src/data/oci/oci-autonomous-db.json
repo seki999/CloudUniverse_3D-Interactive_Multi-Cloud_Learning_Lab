@@ -1,0 +1,144 @@
+{
+  "id": "oci-autonomous-db",
+  "platform": "oci",
+  "nameEn": "Oracle Autonomous Database (ADB)",
+  "nameZh": "自治数据库 (Autonomous Database)",
+  "nameJa": "Oracle Autonomous Database",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "运行在Exadata硬件底座上的全自动驾驶云原生融合数据库(支持OLTP ATP、数仓ADW、JSON文档与AI Vector Search 23ai)，自动完成在线打补丁、索引调优、3倍弹性扩缩与Autonomous Data Guard容灾。",
+    "en": "Oracle’s self-driving, self-securing, self-repairing converged database on Exadata supporting OLTP (ATP), Data Warehouse (ADW), JSON, and AI Vector Search 23ai with 3x online auto-scaling."
+  },
+  "workingPrinciple": {
+    "zh": "控制平面持续通过机器学习监控SQL执行计划，自动创建/验证索引、在线执行零停机安全补丁并按负载自动在1x至3x ECPU间无感扩缩；同时提供Oracle Database@AWS/Azure/GCP将真实Exadata原生嵌入多云数据中心！",
+    "en": "Continuously auto-tunes indexes, applies zero-downtime patches, and auto-scales up to 3x ECPUs on Exadata, while also running natively inside AWS, Azure, and GCP data centers via Oracle Database@Multicloud."
+  },
+  "internalStructure": {
+    "zh": "Serverless / Dedicated Exadata部署、ECPU自动3倍扩缩、Autonomous Data Guard(同区+跨区容灾)、Private Endpoint(mTLS Wallet或无Wallet TLS)与AI Vector Search 23ai。",
+    "en": "Serverless/Dedicated Exadata, 3x ECPU Auto-Scaling, Autonomous Data Guard, Private Endpoint, and AI Vector Search 23ai."
+  },
+  "keyFeatures": {
+    "zh": [
+      "真正自动驾驶：自动打补丁、自动建索引、自动3倍算力弹性伸缩",
+      "23ai融合数据库在单引擎内同时处理关系事务SQL、JSON与RAG AI向量相似度检索",
+      "支持Oracle Database@AWS/Azure/GCP实现超低延迟跨云融合架构"
+    ],
+    "en": [
+      "Self-patching, self-indexing, and 3x automatic ECPU scaling",
+      "Converged 23ai engine unifies SQL OLTP, JSON, and AI Vector Search",
+      "Available natively inside AWS, Azure, and GCP via Multicloud partnerships"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业核心金融/ERP高可用Oracle OLTP(ATP)与PB级数据仓库(ADW)",
+      "结合OCI OKE或AWS跨云应用提供统一关系+AI向量数据库",
+      "Always Free永久免费提供2个自治数据库实例供学习与开发"
+    ],
+    "en": [
+      "Mission-critical enterprise OLTP (ATP) and analytics (ADW)",
+      "Unified relational + RAG vector store for OKE and multi-cloud apps",
+      "Always Free 2-instance lab sandbox"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn",
+    "oci-subnet"
+  ],
+  "relatedServices": [
+    "oci-oke",
+    "oci-object-storage",
+    "aws-aurora",
+    "azure-sql"
+  ],
+  "networkProtocols": [
+    "Oracle Net Services / TCPS (TCP/1522)",
+    "HTTPS ORDS REST API"
+  ],
+  "securityPermissions": {
+    "zh": "始终部署在VCN Private Endpoint隔离公网；启用mTLS Wallet或严格NSG限制的TLS 1.3，并开启Data Safe审计与敏感列脱敏。",
+    "en": "Deploy with Private Endpoint, enforce mTLS/TLS 1.3, restrict via NSG, and audit using Oracle Data Safe."
+  },
+  "configParameters": [
+    {
+      "name": "db_workload",
+      "example": "OLTP / DW",
+      "descZh": "事务型ATP(OLTP)或分析数仓ADW(DW)",
+      "descEn": "Workload type: OLTP or DW"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Exadata RAC底层天然高可用，开启Autonomous Data Guard实现同Region与跨Region(如东京-大阪)自动容灾。",
+    "en": "Backed by Exadata RAC with Autonomous Data Guard for local and cross-Region failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "连接mTLS启用库时客户端未配置Wallet或tnsnames.ora导致ORA-12506/TLS握手拒绝",
+      "未将VCN Private Endpoint DNS解析打通至跨云AWS侧导致跨云连接报Unknown Host"
+    ],
+    "en": [
+      "Missing Wallet on mTLS-required ADB causes ORA-12506 handshake failure",
+      "Private Endpoint hostname fails cross-cloud resolution without DNS forwarding"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "应用从OKE或AWS连Autonomous DB报ORA-12506: TNS:listener rejected connection",
+      "symptomEn": "Connection fails with ORA-12506 TNS listener rejected",
+      "causeZh": "ADB开启了ACL白名单或is_mtls_connection_required=true但客户端未带Wallet且IP不在ACL中",
+      "causeEn": "mTLS Wallet required or client CIDR omitted from ADB Private Endpoint NSG/ACL",
+      "fixZh": "使用Private Endpoint+NSG放行TCP 1522，配置标准Wallet或按需在私网内关闭强制mTLS改用标准TLS 1.3",
+      "fixEn": "Permit TCP/1522 on the ADB Private Endpoint NSG and supply the mTLS Wallet (or enable 1-way TLS inside private VCN)"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_database_autonomous_database\" \"lab_adb\" {\n  compartment_id           = var.compartment_ocid\n  db_name                  = \"demolab23ai\"\n  display_name             = \"demo-autonomous-23ai\"\n  db_workload              = \"OLTP\"\n  compute_model            = \"ECPU\"\n  compute_count            = 2\n  data_storage_size_in_tbs = 1\n  is_free_tier             = true\n  admin_password           = \"DemoLab#Pass2026!\" # Fictional placeholder only\n}",
+    "preconditionsZh": "示例密码仅作语法占位，生产务必通过OCI Vault动态注入切勿硬编码！is_free_tier=true可享永久免费版。",
+    "preconditionsEn": "Fictional placeholder password only—use OCI Vault in production! is_free_tier=true uses Always Free.",
+    "costNoteZh": "Always Free永久免费含2个实例；付费Serverless按ECPU小时计费(自带BYOL大幅折扣)。",
+    "costNoteEn": "Always Free includes 2 instances; paid Serverless bills per ECPU-hr + TB storage."
+  },
+  "cliExample": {
+    "code": "oci db autonomous-database list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-aurora",
+    "azure": "azure-sql",
+    "gcp": "gcp-spanner"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Oracle Autonomous Database的“融合数据库(Converged Database)”理念与传统拆库架构有何区别？",
+      "questionEn": "How does Oracle’s Converged Database philosophy differ from single-purpose databases?",
+      "answerZh": "它在同一ACID事务引擎中统一支持关系表、JSON文档、图数据与23ai AI向量检索，免去在RDS+MongoDB+独立向量库之间维护脆弱ETL同步的复杂度。",
+      "answerEn": "It runs SQL OLTP, JSON, graph, and AI Vector Search inside one ACID engine, eliminating fragile cross-database ETL sync."
+    }
+  ],
+  "speechZh": "Oracle自治数据库运行在Exadata硬件底座上，能够全自动打补丁、调优索引并三倍弹性扩缩算力，23ai版本更把关系事务与RAG AI向量检索融为一体。",
+  "speechEn": "Oracle Autonomous Database on Exadata automates patching, indexing, and 3x ECPU scaling while uniting SQL OLTP, JSON, and 23ai AI Vector Search in one converged engine.",
+  "speechJa": "Oracle Autonomous Databaseは自動パッチ適用・自動チューニング・23aiベクトル検索を統合した自律型DBです。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-overview.html",
+  "verifiedDate": "2026-12-01"
+}

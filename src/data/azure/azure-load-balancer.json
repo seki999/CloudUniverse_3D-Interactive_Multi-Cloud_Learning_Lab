@@ -1,0 +1,141 @@
+{
+  "id": "azure-load-balancer",
+  "platform": "azure",
+  "nameEn": "Azure Load Balancer",
+  "nameZh": "四层负载均衡 (Azure Load Balancer)",
+  "nameJa": "Azure Load Balancer",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "超低延迟、每秒数百万流的OSI第4层(TCP/UDP)负载均衡器，提供Public与Internal两种形态，原生保留客户端源IP，并支持HA Ports模式作为NVA防火墙透明转发网关。",
+    "en": "An ultra-low-latency OSI Layer 4 (TCP/UDP) load balancer available in Public and Internal modes with native source-IP preservation and HA Ports for NVA firewall clusters."
+  },
+  "workingPrinciple": {
+    "zh": "基于SDN五元组哈希(源IP/端口、目标IP/端口、协议)直接将TCP/UDP数据包路由至健康后端VM或AKS节点(DSR/Floating IP可选)，不终结TLS也不解析HTTP内容。",
+    "en": "Distributes TCP/UDP flows via 5-tuple hash directly to healthy backend pools without terminating TLS or inspecting HTTP, supporting HA Ports for transparent NVA appliances."
+  },
+  "internalStructure": {
+    "zh": "Standard SKU(跨AZ安全默认拒绝)、Frontend IP、Backend Pool、Health Probes(TCP/HTTP/HTTPS)、Load Balancing Rules与HA Ports。",
+    "en": "Standard SKU, Frontend IPs, Backend Pools, Health Probes, L4 Rules, and HA Ports."
+  },
+  "keyFeatures": {
+    "zh": [
+      "微秒级L4转发吞吐，轻松支撑百万级并发TCP/UDP流",
+      "HA Ports单规则转发全部端口，是高可用第三方防火墙NVA的标准前端",
+      "Standard SKU天然Zone-Redundant跨3 AZ且默认安全关闭"
+    ],
+    "en": [
+      "Microsecond L4 forwarding at millions of flows",
+      "HA Ports balances all ports/protocols to active-active NVA firewalls",
+      "Standard SKU is Zone-Redundant and secure by default"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Kubernetes Service type=LoadBalancer在AKS上的默认底层实现",
+      "数据库集群、SAP与非HTTP协议的内部四层高可用入口",
+      "高可用第三方NVA防火墙集群前置HA Ports分发"
+    ],
+    "en": [
+      "Default backing for AKS Service type=LoadBalancer",
+      "Internal L4 balancing for databases and non-HTTP TCP/UDP services",
+      "Fronting active-active NVA firewalls via HA Ports"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet"
+  ],
+  "relatedServices": [
+    "azure-app-gateway",
+    "azure-vmss",
+    "azure-aks",
+    "azure-nat-gateway"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP"
+  ],
+  "securityPermissions": {
+    "zh": "始终采用Standard SKU(Basic已退役)并配置明确NSG，切记放行AzureLoadBalancer健康探测流量。",
+    "en": "Always deploy Standard SKU with explicit NSG rules allowing AzureLoadBalancer probes."
+  },
+  "configParameters": [
+    {
+      "name": "sku",
+      "example": "Standard",
+      "descZh": "Standard跨AZ生产规格",
+      "descEn": "Standard production SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Standard Frontend IP默认配置zones=[\"1\",\"2\",\"3\"]实现跨3 AZ冗余。",
+    "en": "Standard Frontend IPs are Zone-Redundant across zones 1, 2, 3."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为Standard LB后端VM自动有公网出站能力(Standard默认关闭，需配NAT Gateway)",
+      "开启Floating IP却忘在VM操作系统环回网卡配对应VIP导致丢包"
+    ],
+    "en": [
+      "Standard LB does not provide implicit outbound access without explicit NAT/outbound rules",
+      "Floating IP enabled without guest OS loopback VIP drops packets"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Internal LB后后端全部健康但跨子网访问无响应",
+      "symptomEn": "Healthy Internal LB targets unreachable across subnets",
+      "causeZh": "后端VM安全组拦截客户端原始IP(因L4 LB透传真实客户端IP而非替换成LB IP)",
+      "causeEn": "L4 LB preserves client source IP; backend NSG blocked the original client CIDR",
+      "fixZh": "在后端子网NSG中放行真实客户端网段到目标端口的入站流量",
+      "fixEn": "Allow original client CIDR (not just LB IP) on backend NSG"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_lb\" \"lab_ilb\" {\n  name                = \"demo-internal-l4-lb\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  sku                 = \"Standard\"\n  frontend_ip_configuration {\n    name      = \"internal-fe\"\n    subnet_id = azurerm_subnet.lab_app.id\n  }\n}",
+    "preconditionsZh": "需先创建VNet与子网，随后添加Backend Pool、Probe和Rule。",
+    "preconditionsEn": "Requires VNet/subnet plus Backend Pool, Probe, and Rules.",
+    "costNoteZh": "Standard LB按规则数(约$0.025/h起)及处理数据GB($0.005/GB)计费。",
+    "costNoteEn": "Standard SKU bills ~$0.025/hr (first 5 rules) plus $0.005/GB."
+  },
+  "cliExample": {
+    "code": "az network lb list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-nlb",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer",
+    "kubernetes": "k8s-service"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Standard Azure Load Balancer搭配后端VM时必须额外规划出网方式？",
+      "questionEn": "Why must you design explicit outbound access behind Standard Azure Load Balancer?",
+      "answerZh": "Standard SKU遵循默认安全零公网暴露原则，没有公网IP的后端VM不会隐式获得出网，应挂载Azure NAT Gateway确保稳定出站。",
+      "answerEn": "Standard SKU is secure-by-default with no implicit outbound access; pair subnets with Azure NAT Gateway."
+    }
+  ],
+  "speechZh": "Azure Load Balancer提供微秒级第四层TCP和UDP负载均衡，原生透传客户端真实源IP，既是AKS四层服务的底层引擎，也能以HA Ports模式承载企业防火墙集群。",
+  "speechEn": "Azure Load Balancer delivers microsecond Layer 4 TCP/UDP forwarding with source-IP preservation, backing AKS Services and HA Ports NVA clusters.",
+  "speechJa": "Azure Load Balancerは超低遅延のL4負荷分散とHAポート機能を提供します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/load-balancer/load-balancer-overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,151 @@
+{
+  "id": "gcp-gke",
+  "platform": "gcp",
+  "nameEn": "Google Kubernetes Engine (GKE)",
+  "nameZh": "托管 Kubernetes (Google GKE)",
+  "nameJa": "Google Kubernetes Engine",
+  "category": "Containers & Orchestration",
+  "modelType": "k8s-cluster",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "由Kubernetes发源地Google打造的行业标杆全托管K8s平台，提供全自动托管节点并按Pod计费的GKE Autopilot与高度定制化的GKE Standard，支持Dataplane V2(Cilium eBPF)与Gateway API。",
+    "en": "Google’s industry-leading managed Kubernetes platform offering hands-free per-Pod-billed GKE Autopilot and customizable Standard modes with Cilium eBPF Dataplane V2 and Gateway API."
+  },
+  "workingPrinciple": {
+    "zh": "Regional GKE跨3个Zone运行高可用控制平面，VPC-Native模式使用子网Secondary IP Ranges为每个Pod分配别名IP直连Cloud Load Balancing(NEG)；Workload Identity Federation让Kubernetes ServiceAccount免密钥映射为GCP IAM Service Account。",
+    "en": "Regional GKE runs a 3-Zone HA control plane with VPC-native Alias IPs per Pod (via Subnet Secondary Ranges), eBPF Dataplane V2, and keyless Workload Identity Federation."
+  },
+  "internalStructure": {
+    "zh": "Autopilot / Standard Cluster、3-Zone Regional Control Plane、Dataplane V2(Cilium eBPF)、Workload Identity Federation、Multi-Cluster Gateway与Fleet多集群治理。",
+    "en": "Autopilot/Standard Cluster, 3-Zone Control Plane, Dataplane V2 (eBPF), Workload Identity, and Multi-Cluster Fleet."
+  },
+  "keyFeatures": {
+    "zh": [
+      "GKE Autopilot彻底接管节点安全加固与扩缩容，仅按Pod请求的CPU/内存计费",
+      "Dataplane V2原生基于eBPF同时提供极速路由、NetworkPolicy与网络流日志",
+      "原生支持高达65,000节点超大规模集群与GPU/TPU AI调度"
+    ],
+    "en": [
+      "GKE Autopilot eliminates node management and bills strictly per Pod request",
+      "Dataplane V2 (Cilium eBPF) unifies fast routing, NetworkPolicy, and observability",
+      "Scales to massive fleets and TPU/GPU AI training"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业大规模云原生微服务与多集群全球高可用架构",
+      "采用GKE Autopilot实现极低运维成本且安全基线合规的生产集群",
+      "大规模AI GPU/TPU分布式推理与训练平台"
+    ],
+    "en": [
+      "Enterprise multi-cluster global Kubernetes fleets",
+      "Low-ops, CIS-hardened production workloads on GKE Autopilot",
+      "Large-scale GPU/TPU AI training and inference"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-subnet",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-lb",
+    "gcp-cloud-nat",
+    "k8s-cluster",
+    "aws-eks"
+  ],
+  "networkProtocols": [
+    "Kubernetes API (HTTPS/443)",
+    "Dataplane V2 eBPF",
+    "gRPC"
+  ],
+  "securityPermissions": {
+    "zh": "强制开启Workload Identity、Dataplane V2、Private Nodes(无公网IP)与Binary Authorization镜像签名校验。",
+    "en": "Enforce Workload Identity, Dataplane V2, Private Nodes, and Binary Authorization image attestation."
+  },
+  "configParameters": [
+    {
+      "name": "enable_autopilot",
+      "example": "true",
+      "descZh": "开启全托管按Pod计费的Autopilot模式",
+      "descEn": "Enable hands-free Autopilot mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "始终创建Regional Cluster(跨3 Zone控制面+节点)并配置Release Channel自动安全升级。",
+    "en": "Always run Regional clusters across 3 Zones with Regular Release Channel auto-upgrades."
+  },
+  "commonErrors": {
+    "zh": [
+      "Pod Secondary IP网段规划过小(每节点默认分配/24即256 IP)导致集群迅速无法扩容新节点",
+      "误用旧版基于路由的集群而非VPC-Native导致无法使用NEG容器原生均衡"
+    ],
+    "en": [
+      "Undersized Pod Secondary CIDR blocks node scaling (default /24 per node)",
+      "Legacy routes-based cluster lacks Container-Native NEG support"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "GKE节点扩容失败报IP_SPACE_EXHAUSTED",
+      "symptomEn": "GKE node scale-out fails with IP_SPACE_EXHAUSTED",
+      "causeZh": "子网Pod Secondary Range被每个节点默认占用的/24块耗尽(即使节点上只跑了20个Pod)",
+      "causeEn": "Default max-pods-per-node=110 consumes a full /24 Pod range per node",
+      "fixZh": "新建节点池调低--max-pods-per-node(如32仅占/26)或为集群追加额外Pod Secondary Range",
+      "fixEn": "Set lower max-pods-per-node (e.g. 32 -> /26) or add additional Pod Secondary Ranges"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_container_cluster\" \"lab_gke\" {\n  name             = \"demo-gke-autopilot\"\n  location         = \"asia-northeast1\"\n  enable_autopilot = true\n  network          = google_compute_network.lab_vpc.id\n  subnetwork       = google_compute_subnetwork.lab_sub.id\n}",
+    "preconditionsZh": "需先启用container.googleapis.com并为子网规划充足Secondary IP Ranges。",
+    "preconditionsEn": "Requires container.googleapis.com and sufficient subnet IP ranges.",
+    "costNoteZh": "每月每个计费账号有1个免费集群管理费($0.10/h免除)；Autopilot按Pod请求的vCPU/内存秒计费。",
+    "costNoteEn": "One cluster management fee ($0.10/hr) free per billing account; Autopilot bills per Pod vCPU/RAM."
+  },
+  "cliExample": {
+    "code": "gcloud container clusters get-credentials demo-gke-autopilot --region=asia-northeast1",
+    "preconditionsZh": "需安装gke-gcloud-auth-plugin。",
+    "preconditionsEn": "Requires gke-gcloud-auth-plugin.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "oci": "oci-oke",
+    "kubernetes": "k8s-cluster"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "GKE Autopilot与AWS EKS Fargate在无服务器K8s理念上有何异同？",
+      "questionEn": "How does GKE Autopilot compare with AWS EKS Fargate?",
+      "answerZh": "二者均免节点运维按Pod付费，但GKE Autopilot底层仍由Google自动调度真实多租户隔离优化节点，因此支持DaemonSet(经批准)、GPU、更强网络策略和更低单价；EKS Fargate单Pod独占微虚机不支持DaemonSet和GPU。",
+      "answerEn": "Both eliminate node ops and bill per Pod, but GKE Autopilot supports GPUs, approved DaemonSets, and full eBPF Dataplane V2 whereas EKS Fargate isolates single Pods in microVMs without DaemonSets/GPUs."
+    }
+  ],
+  "speechZh": "Google Kubernetes Engine是业界标杆托管K8s服务，其Autopilot模式让你彻底告别节点运维、只为Pod实际申请的资源付费，并原生内置基于Cilium eBPF的Dataplane V2。",
+  "speechEn": "Google Kubernetes Engine sets the industry benchmark with hands-free per-Pod GKE Autopilot, Cilium eBPF Dataplane V2, and keyless Workload Identity.",
+  "speechJa": "GKEはノード管理不要のAutopilotモードとeBPFベースのDataplane V2を備えるマネージドK8sです。",
+  "officialDocsUrl": "https://cloud.google.com/kubernetes-engine/docs/concepts/kubernetes-engine-overview",
+  "verifiedDate": "2026-12-01"
+}

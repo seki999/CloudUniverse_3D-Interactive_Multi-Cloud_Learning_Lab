@@ -1,0 +1,140 @@
+{
+  "id": "k8s-scheduler",
+  "platform": "kubernetes",
+  "nameEn": "kube-scheduler",
+  "nameZh": "调度器 (kube-scheduler)",
+  "nameJa": "kube-scheduler",
+  "category": "Cluster & Control Plane",
+  "modelType": "router",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "持续监听未绑定节点(spec.nodeName为空)的新建Pod，通过过滤(Filtering)与打分(Scoring)两阶段插件框架为每个Pod选出最优Worker Node的智能调度控制组件。",
+    "en": "The Control Plane component watching unbound Pods and selecting the optimal Worker Node via a two-phase Filtering (predicates) and Scoring (priorities) scheduling framework."
+  },
+  "workingPrinciple": {
+    "zh": "阶段一Filtering淘汰所有不满足硬约束的节点(CPU/内存Requests不足、Taints污点未容忍、NodeSelector/NodeAffinity不符、单AZ PV卷亲和冲突)；阶段二Scoring对候选节点按资源均衡度、拓扑跨AZ分散(TopologySpreadConstraints)与Pod反亲和性打分，选最高分节点写回Binding至API Server。",
+    "en": "Phase 1 (Filtering) eliminates nodes violating resource requests, taints, selectors, or PV zone affinity. Phase 2 (Scoring) ranks remaining nodes by balance, TopologySpreadConstraints, and anti-affinity before posting the Binding."
+  },
+  "internalStructure": {
+    "zh": "Scheduling Queue(含PriorityClass抢占)、Filtering插件链、Scoring插件链、Binding异步绑定周期与Preemption低优先级驱逐机制。",
+    "en": "Priority Scheduling Queue, Filtering plugins, Scoring plugins, Binding cycle, and Preemption."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Taints/Tolerations精准隔离GPU、高内存或Spot专用节点池",
+      "TopologySpreadConstraints优雅确保同一微服务副本均匀跨越所有物理AZ/FD",
+      "支持PriorityClass在资源紧张时抢占低优先级离线任务保障核心业务"
+    ],
+    "en": [
+      "Taints and Tolerations cleanly dedicate GPU or Spot node pools",
+      "TopologySpreadConstraints spread replicas evenly across AZs",
+      "PriorityClasses preempt batch jobs to protect critical services"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "Pod创建生命周期核心步骤：将Pending Pod绑定至最优健康节点",
+      "高可用部署强制跨AZ打散副本消除单区故障",
+      "AI/ML GPU独占节点调度与亲和性优化"
+    ],
+    "en": [
+      "Binding Pending Pods to optimal healthy nodes",
+      "Multi-AZ Pod spreading for high availability",
+      "Dedicated GPU/ARM workload placement"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver"
+  ],
+  "relatedServices": [
+    "k8s-pod",
+    "k8s-node",
+    "k8s-pv-pvc"
+  ],
+  "networkProtocols": [
+    "HTTPS Watch/Bind to kube-apiserver (TCP/6443)"
+  ],
+  "securityPermissions": {
+    "zh": "通过Taints将敏感PCI合规业务隔离在专用硬件节点池；限制普通用户创建过高PriorityClass防抢占核心系统组件。",
+    "en": "Isolate regulated workloads onto tainted dedicated node pools and restrict high PriorityClass creation via RBAC/ResourceQuota."
+  },
+  "configParameters": [
+    {
+      "name": "topologyKey",
+      "example": "topology.kubernetes.io/zone",
+      "descZh": "跨AZ均匀打散Pod的拓扑标签键",
+      "descEn": "Topology key for Multi-AZ Pod spreading"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多副本通过Lease对象自动Leader Election，主挂备秒级接管。",
+    "en": "Multi-replica active-standby via Lease Leader Election."
+  },
+  "commonErrors": {
+    "zh": [
+      "Pod requests设得大于集群最大单节点剩余内存导致永久Pending(Insufficient memory)",
+      "存在未容忍的节点Taint(如node.kubernetes.io/unschedulable或gpu=true)导致无法调度"
+    ],
+    "en": [
+      "Requests exceeding largest node allocatable capacity leave Pods Pending",
+      "Untolerated node Taints block scheduling"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod持续处于Pending状态，事件报0/3 nodes are available: Insufficient cpu / had untolerated taint",
+      "symptomEn": "Pod stuck Pending with 0/3 nodes available",
+      "causeZh": "节点剩余Allocatable资源不足、Taint未配置对应Toleration，或PVC绑定的EBS卷与可用节点不在同一AZ",
+      "causeEn": "Insufficient allocatable CPU/RAM, untolerated Taint, or PV AZ affinity mismatch",
+      "fixZh": "执行kubectl describe pod查看FailedScheduling确切原因，调优Requests、补齐Toleration或触发Cluster Autoscaler/Karpenter扩容",
+      "fixEn": "Run kubectl describe pod to read FailedScheduling reasons and adjust requests, tolerations, or node autoscaling"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Snippet showing Multi-AZ TopologySpreadConstraints for kube-scheduler\n# topology_spread_constraint {\n#   max_skew           = 1\n#   topology_key       = \"topology.kubernetes.io/zone\"\n#   when_unsatisfiable = \"DoNotSchedule\"\n# }",
+    "preconditionsZh": "在Deployment/Pod的spec中配置topologySpreadConstraints即可由kube-scheduler自动跨AZ打散。",
+    "preconditionsEn": "Configure topologySpreadConstraints inside Deployment Pod templates.",
+    "costNoteZh": "内置核心组件免费。",
+    "costNoteEn": "Built-in core component (free)."
+  },
+  "cliExample": {
+    "code": "kubectl get events --field-selector reason=FailedScheduling -A",
+    "preconditionsZh": "一键查看全集群所有调度失败Pod的精确原因。",
+    "preconditionsEn": "Lists all FailedScheduling events cluster-wide.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "kube-scheduler是依据容器的requests还是limits来做节点过滤调度的？",
+      "questionEn": "Does kube-scheduler filter nodes based on container requests or limits?",
+      "answerZh": "严格依据requests！调度器累加节点上已有Pod的requests总和，绝不看limits；若requests设得远低于实际峰值则易引发节点内存超售OOMKilled。",
+      "answerEn": "Strictly based on requests—never limits. Under-specifying memory requests risks node overcommitment and OOMKills."
+    }
+  ],
+  "speechZh": "kube-scheduler负责把待调度的Pod精准分配到最合适的Worker节点。它先按资源请求、污点和存储卷可用区过滤候选节点，再按跨区均匀度打分绑定，切记调度只看requests而不看limits。",
+  "speechEn": "kube-scheduler watches unbound Pods, filtering candidate nodes by resource requests, taints, and zone affinity before scoring for optimal Multi-AZ balance.",
+  "speechJa": "kube-schedulerはフィルタリングとスコアリングの2段階でPending状態のPodに最適なノードを割り当てます。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/",
+  "verifiedDate": "2026-12-01"
+}

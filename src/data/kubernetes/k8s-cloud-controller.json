@@ -1,0 +1,142 @@
+{
+  "id": "k8s-cloud-controller",
+  "platform": "kubernetes",
+  "nameEn": "cloud-controller-manager (CCM)",
+  "nameZh": "云控制器管理器 (CCM)",
+  "nameJa": "cloud-controller-manager",
+  "category": "Cluster & Control Plane",
+  "modelType": "gateway",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "devops-iac"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "解耦Kubernetes核心代码与各家公有云厂商(AWS/Azure/GCP/OCI)专属API的桥梁控制组件，负责自动向底层云平台申请LoadBalancer、同步节点可用区拓扑标签与更新云路由。",
+    "en": "The cloud-integration bridge decoupling core Kubernetes from vendor APIs (AWS/Azure/GCP/OCI), provisioning cloud Load Balancers, tagging node AZ topology, and synchronizing cloud routes."
+  },
+  "workingPrinciple": {
+    "zh": "监听集群中Node与Service(type: LoadBalancer)事件：当新Node加入时，CCM调用云API给Node打上topology.kubernetes.io/zone与instance-type标签；当创建LoadBalancer Service时，CCM自动调用AWS NLB/ALB、Azure LB、GCP LB或OCI NLB API完成创建并回写EXTERNAL-IP。",
+    "en": "Watches Nodes and LoadBalancer Services: labels Nodes with cloud region/zone/shape metadata, removes terminated cloud VMs, and calls AWS/Azure/GCP/OCI APIs to provision Load Balancers and populate EXTERNAL-IP."
+  },
+  "internalStructure": {
+    "zh": "Node Controller(云元数据与生命周期校验)、Service Controller(云LB自动编排)、Route Controller(云路由同步)与云厂商专用IAM凭证。",
+    "en": "Cloud Node Controller, Cloud Service Controller (LB provisioning), Route Controller, and cloud IAM credentials."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底将AWS/Azure/GCP/OCI驱动代码移出Kubernetes核心仓库实现独立快速迭代",
+      "一条kubectl apply Service YAML即可全自动拉起对应云的负载均衡器与健康检查",
+      "自动为节点注入标准Region/AZ拓扑标签支撑kube-scheduler跨区高可用打散"
+    ],
+    "en": [
+      "Decouples vendor cloud drivers from Kubernetes core releases",
+      "Auto-provisions cloud LBs declaratively from K8s Service YAML",
+      "Injects standardized Region/AZ labels for Multi-AZ scheduling"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "EKS AWS Load Balancer Controller、OCI CCM(自动创建免费OCI NLB)、AKS/GKE云LB联动",
+      "在Node被AWS Spot回收或物理删除后自动清理集群残留NotReady幽灵节点"
+    ],
+    "en": [
+      "Automated ALB/NLB/OCI NLB provisioning from K8s Services",
+      "Automatically pruning terminated cloud VMs from kubectl get nodes"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver"
+  ],
+  "relatedServices": [
+    "k8s-service",
+    "aws-alb",
+    "oci-load-balancer"
+  ],
+  "networkProtocols": [
+    "HTTPS Cloud Vendor APIs (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "CCM拥有创建云端负载均衡器与修改安全组的强大权限，必须严格最小化其IAM角色作用域至当前集群VPC与子网。",
+    "en": "Scope CCM’s cloud IAM role strictly to the cluster’s VPC/VCN and tagged subnets."
+  },
+  "configParameters": [
+    {
+      "name": "cloud-provider",
+      "example": "external",
+      "descZh": "现代K8s统一启用外部云控制器模式",
+      "descEn": "Modern external cloud-provider mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由EKS/AKS/GKE/OKE托管控制平面多副本自动运行。",
+    "en": "Managed HA inside EKS/AKS/GKE/OKE control planes."
+  },
+  "commonErrors": {
+    "zh": [
+      "云子网缺少kubernetes.io/role/elb标签导致AWS CCM找不到子网创建LB失败",
+      "删除K8s集群前未删LoadBalancer Service导致云端遗留孤儿LB锁死VPC删除"
+    ],
+    "en": [
+      "Missing subnet discovery tags prevent cloud LB creation",
+      "Orphaned cloud LBs block VPC deletion when tearing down clusters"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "LoadBalancer Service的Events报Error syncing load balancer: could not find any suitable subnets",
+      "symptomEn": "Service event reports could not find any suitable subnets",
+      "causeZh": "VPC公有或私有子网缺少云CCM要求的自动发现标签(如AWS kubernetes.io/role/elb=1)",
+      "causeEn": "VPC subnets lack required CCM auto-discovery tags",
+      "fixZh": "为目标公有/私有子网补全对应云平台CCM标签并确认CCM IAM角色具EC2/ELB权限",
+      "fixEn": "Tag public/private subnets per cloud CCM specification and verify IAM permissions"
+    }
+  ],
+  "terraformExample": {
+    "code": "# AWS EKS subnet tag required by Cloud Controller Manager / AWS LB Controller\n# tags = {\n#   \"kubernetes.io/role/elb\"              = \"1\"\n#   \"kubernetes.io/cluster/demo-eks\"      = \"shared\"\n# }",
+    "preconditionsZh": "每家云厂商CCM均依赖特定子网标签或注解定位LB部署子网。",
+    "preconditionsEn": "Each cloud CCM relies on specific subnet tags or cluster LB subnet settings.",
+    "costNoteZh": "CCM本身免费，但创建的云Load Balancer按云厂商费率计费(OCI NLB免费)。",
+    "costNoteEn": "CCM is free; provisioned cloud LBs bill per vendor pricing (OCI NLB is free)."
+  },
+  "cliExample": {
+    "code": "kubectl get nodes --show-labels | grep topology.kubernetes.io/zone",
+    "preconditionsZh": "验证CCM已正确同步底层云可用区标签。",
+    "preconditionsEn": "Verifies CCM synced cloud Availability Zone topology labels.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "云控制器管理器(CCM)在多云Kubernetes可移植性中扮演什么关键角色？",
+      "questionEn": "What role does cloud-controller-manager play in multi-cloud Kubernetes portability?",
+      "answerZh": "它把标准的K8s抽象(Node拓扑标签、Service type=LoadBalancer)翻译为各云厂商(AWS/Azure/GCP/OCI)的底层网络API，让上层业务YAML在四大云间保持高度一致。",
+      "answerEn": "It translates standard K8s primitives (LoadBalancer Services, topology labels) into vendor-specific cloud APIs so workload manifests stay portable."
+    }
+  ],
+  "speechZh": "云控制器管理器CCM是Kubernetes对接AWS、Azure、GCP和OCI的翻译官，负责自动同步底层云可用区标签，并在你创建LoadBalancer服务时一键拉起对应的云负载均衡器。",
+  "speechEn": "cloud-controller-manager bridges Kubernetes with AWS, Azure, GCP, and OCI APIs, tagging nodes with AZ topology and provisioning cloud Load Balancers declaratively.",
+  "speechJa": "cloud-controller-managerはKubernetesと各クラウドベンダーAPIを橋渡しし、LB自動構築やAZラベル付与を担います。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/architecture/cloud-controller/",
+  "verifiedDate": "2026-12-01"
+}

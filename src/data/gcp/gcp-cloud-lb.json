@@ -1,0 +1,146 @@
+{
+  "id": "gcp-cloud-lb",
+  "platform": "gcp",
+  "nameEn": "Global Cloud Load Balancing",
+  "nameZh": "全球负载均衡 (Cloud Load Balancing)",
+  "nameJa": "Cloud Load Balancing",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "由Google全球前端代理(GFE/Envoy)与Maglev驱动的软件定义Anycast负载均衡体系，单个全球静态IP即可把用户流量无缝分发至分布在全球多个Region的后端，无需预热即可承接百万RPS突发。",
+    "en": "Google’s software-defined Anycast load balancing fabric (GFE/Envoy + Maglev) routing millions of RPS with zero pre-warming behind a single global static IP across worldwide Regions."
+  },
+  "workingPrinciple": {
+    "zh": "客户端请求经Anycast BGP就近进入全球100+ Google边缘GFE终结TLS 1.3与HTTP/3，随后沿Google私有光纤直接转发到延迟最低且有余量的Region后端(MIG、GKE NEG、Cloud Run或GCS)；若整个Region宕机，边缘秒级自动溢流至次近健康Region。",
+    "en": "Anycast BGP terminates TLS 1.3 and HTTP/3 at the nearest Google Front End (GFE), forwarding over Google’s backbone to the closest healthy Region (MIG, GKE NEG, Cloud Run, GCS) with instant cross-Region spillover."
+  },
+  "internalStructure": {
+    "zh": "Global Anycast Forwarding Rule(单IP)、Target HTTPS Proxy(Google Managed TLS证书)、URL Map(路径/主机/权重路由)、Backend Services(Cloud CDN + Cloud Armor)与Container-Native NEG。",
+    "en": "Global Anycast Forwarding Rule, Target Proxy, URL Map, Backend Services (CDN/Cloud Armor), and GKE NEGs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单一全球Anycast IP自动跨全球多Region智能就近调度与秒级容灾",
+      "彻底软件定义零预热(No Pre-warming)，瞬间吸收千万级突发流量",
+      "通过Container-Native NEG直接把流量送到GKE Pod IP绕过kube-proxy"
+    ],
+    "en": [
+      "Single global Anycast IP spans multiple Regions with instant failover",
+      "Zero pre-warming handles instant million-RPS bursts",
+      "Container-native NEGs route directly to GKE Pod IPs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "全球多Region双活高并发Web/API统一入口(搭配Cloud CDN与Cloud Armor)",
+      "作为GKE Gateway API / Multi-Cluster Ingress的全球数据平面",
+      "把静态GCS桶与动态Cloud Run微服务挂载在同一域名不同路径下"
+    ],
+    "en": [
+      "Global multi-Region active-active web/API front door",
+      "Data plane for GKE Gateway API and Multi-Cluster Ingress",
+      "Unifying Cloud Storage static assets and Cloud Run APIs under one domain"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc"
+  ],
+  "relatedServices": [
+    "gcp-vpc-firewall",
+    "gcp-gke",
+    "gcp-cloud-run",
+    "gcp-mig"
+  ],
+  "networkProtocols": [
+    "HTTP/3 (QUIC)",
+    "HTTP/2",
+    "gRPC",
+    "TCP/UDP (Maglev)"
+  ],
+  "securityPermissions": {
+    "zh": "在Backend Service绑定Cloud Armor WAF策略、开启Google Managed SSL证书与TLS 1.3，后端VM保持无公网IP。",
+    "en": "Attach Cloud Armor WAF policies, Google-managed TLS certificates, and keep backend compute private-only."
+  },
+  "configParameters": [
+    {
+      "name": "load_balancing_scheme",
+      "example": "EXTERNAL_MANAGED",
+      "descZh": "现代基于Envoy的全球托管L7负载均衡模式",
+      "descEn": "Modern Envoy-based global managed L7 scheme"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球边缘分布式Anycast原生多Region容灾；单个Region满载自动向次近Region溢流。",
+    "en": "Global edge Anycast automatically spills over across Regions when one Region is degraded or saturated."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置VPC Firewall放行35.191.0.0/16与130.211.0.0/22导致全部后端Unhealthy返回502",
+      "将区域级Proxy-Only子网漏配导致Internal/Regional Envoy LB部署失败"
+    ],
+    "en": [
+      "Blocking Google health probe CIDRs returns 502",
+      "Missing Proxy-Only subnet blocks Regional Envoy LB creation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "访问Global HTTPS LB返回502 Bad Gateway (failed_to_connect_to_backend)",
+      "symptomEn": "Global HTTPS LB returns 502 failed_to_connect_to_backend",
+      "causeZh": "后端健康检查失败、防火墙阻断探测网段或后端HTTP keep-alive短于LB默认600秒",
+      "causeEn": "Unhealthy backends, blocked probe CIDRs, or backend keep-alive shorter than 600s LB timeout",
+      "fixZh": "核对健康检查防火墙放行35.191.0.0/16与130.211.0.0/22，并将后端keep-alive设为620秒以上",
+      "fixEn": "Allow Google probe CIDRs in firewall and configure backend HTTP keep-alive > 620s"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_global_address\" \"lab_lb_ip\" {\n  name = \"demo-global-anycast-ip\"\n}",
+    "preconditionsZh": "完整L7 LB由Global Address、Forwarding Rule、Target HTTPS Proxy、URL Map与Backend Service组合而成。",
+    "preconditionsEn": "Compose Global Address with Forwarding Rule, Target Proxy, URL Map, and Backend Service.",
+    "costNoteZh": "前5条Forwarding Rules约$0.025/小时，另加每GB入站数据处理费($0.008/GB)及出站流量费。",
+    "costNoteEn": "~$0.025/hr (first 5 rules) plus $0.008/GB ingress data processed."
+  },
+  "cliExample": {
+    "code": "gcloud compute backend-services get-health demo-backend-svc --global",
+    "preconditionsZh": "实时检查跨全球多Region后端健康状态。",
+    "preconditionsEn": "Inspects global backend health across Regions.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-alb",
+    "azure": "azure-front-door",
+    "oci": "oci-load-balancer",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么GCP后端Web服务器推荐将HTTP Keep-Alive超时设为620秒？",
+      "questionEn": "Why should backends behind GCP Global HTTPS LB set HTTP keep-alive > 620 seconds?",
+      "answerZh": "Google Cloud External HTTPS LB固定保持600秒后端空闲keep-alive，后端略大于600秒(如620秒)即可避免后端先断连触发502竞态。",
+      "answerEn": "GCP’s proxy keeps backend connections idle for 600s; setting backend keep-alive to 620s avoids race-condition 502s."
+    }
+  ],
+  "speechZh": "Google Cloud全球负载均衡是云网络架构的明珠：一个全球Anycast静态IP无需预热就能瞬间承接百万并发，并自动在多个区域之间智能就近路由和秒级故障切换。",
+  "speechEn": "Google Cloud Load Balancing fronts multi-Region backends with a single global Anycast IP, zero pre-warming, instant failover, and direct GKE Pod routing.",
+  "speechJa": "Google Cloud Load Balancingは単一のグローバルAnycast IPで複数リージョンへ瞬時に負荷分散します。",
+  "officialDocsUrl": "https://cloud.google.com/load-balancing/docs/load-balancing-overview",
+  "verifiedDate": "2026-12-01"
+}

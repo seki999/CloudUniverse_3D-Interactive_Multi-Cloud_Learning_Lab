@@ -1,0 +1,151 @@
+{
+  "id": "aws-site-to-site-vpn",
+  "platform": "aws",
+  "nameEn": "AWS Site-to-Site VPN",
+  "nameZh": "站点到站点 VPN (Site-to-Site VPN)",
+  "nameJa": "AWS Site-to-Site VPN",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "基于公网互联网建立的托管IPSec加密隧道服务，每条VPN连接自动提供两条分布在不同可用区的独立隧道，连接本地Customer Gateway与AWS VGW或Transit Gateway。",
+    "en": "A managed IPSec encrypted tunnel service over the public Internet providing two redundant tunnels across distinct AZs between an on-premises Customer Gateway and AWS VGW or TGW."
+  },
+  "workingPrinciple": {
+    "zh": "通过IKEv2阶段一(UDP 500/4500)完成预共享密钥或证书身份认证与密钥协商，随后在阶段二建立ESP加密数据通道，并在隧道内部运行静态路由或动态BGP(169.254.x.x/30)交换私网前缀。",
+    "en": "Negotiates keys via IKEv2 Phase 1 (UDP 500/4500), establishes ESP encrypted Phase 2 tunnels, and runs static routing or eBGP over link-local 169.254.x.x/30 tunnel IPs."
+  },
+  "internalStructure": {
+    "zh": "Customer Gateway(CGW)逻辑对象、双活IPSec隧道(Tunnel 1 & Tunnel 2)、IKE/ESP加密套件配置、静态或BGP路由以及可选AWS Global Accelerator加速。",
+    "en": "Customer Gateway object, redundant IPSec Tunnel 1 & Tunnel 2, IKEv2/ESP crypto profiles, BGP/static routes, and optional Global Accelerator."
+  },
+  "keyFeatures": {
+    "zh": [
+      "分钟级快速开通，适合快速混合云互联或专线备份",
+      "默认双隧道跨AZ高可用，配合TGW ECMP可叠加带宽",
+      "全流量AES-256-GCM/SHA-256端到端加密"
+    ],
+    "en": [
+      "Provisions in minutes for rapid hybrid cloud or DX backup",
+      "Dual AZ-redundant tunnels; scalable via TGW ECMP",
+      "End-to-end AES-256 encryption over public Internet"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业分支机构或本地IDC快速加密接入AWS VPC",
+      "作为AWS Direct Connect的自动故障切换备用链路",
+      "在Direct Connect Public/Private VIF上叠加端到端IPSec合规加密"
+    ],
+    "en": [
+      "Connecting branch offices or on-prem IDC rapidly to AWS",
+      "Automated failover backup for Direct Connect",
+      "Overlaying IPSec encryption on Direct Connect"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-vgw",
+    "aws-transit-gateway",
+    "aws-direct-connect",
+    "mc-ipsec-tunnel"
+  ],
+  "networkProtocols": [
+    "IKEv2 (UDP/500, NAT-T UDP/4500)",
+    "IPSec ESP (IP Proto 50)",
+    "eBGP (TCP/179)"
+  ],
+  "securityPermissions": {
+    "zh": "优先采用IKEv2 + AES256-GCM-16 + DH Group 20/21与ACM私有证书认证，禁用老旧IKEv1与SHA-1/DH2。",
+    "en": "Use IKEv2, AES256-GCM, modern DH groups, and certificate auth; disable deprecated IKEv1/SHA-1."
+  },
+  "configParameters": [
+    {
+      "name": "tunnel1_inside_cidr",
+      "example": "169.254.10.0/30",
+      "descZh": "隧道1内部BGP互联地址段",
+      "descEn": "Inside /30 link-local CIDR for Tunnel 1"
+    },
+    {
+      "name": "ike_versions",
+      "example": "ikev2",
+      "descZh": "IKE协商协议版本",
+      "descEn": "IKE negotiation version"
+    }
+  ],
+  "highAvailability": {
+    "zh": "务必在Customer Gateway侧同时配置两条隧道，并在单条隧道维护时依赖BGP自动无感切换。",
+    "en": "Configure both Tunnel 1 and Tunnel 2 on the Customer Gateway so AWS endpoint maintenance triggers seamless BGP failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "Phase 1或Phase 2加密算法/生命周期两端不一致导致隧道无法UP",
+      "未启用Dead Peer Detection(DPD)或BGP导致单隧道故障无法自动切换"
+    ],
+    "en": [
+      "Mismatched IKE Phase 1/2 cipher or lifetime prevents tunnel UP",
+      "Missing DPD or BGP prevents failover during endpoint maintenance"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "VPN隧道状态持续DOWN，日志显示NO_PROPOSAL_CHOSEN",
+      "symptomEn": "VPN tunnel stays DOWN with NO_PROPOSAL_CHOSEN",
+      "causeZh": "AWS与对端CGW的IKEv2加密套件、预共享密钥或NAT-T防火墙端口(UDP 500/4500)不匹配",
+      "causeEn": "Cipher suite, PSK, or UDP 500/4500 firewall mismatch between AWS and CGW",
+      "fixZh": "对齐双方Phase 1/2算法与PSK，并在外围防火墙放行UDP 500、UDP 4500与ESP协议50",
+      "fixEn": "Align Phase 1/2 crypto proposals and PSK, and allow UDP 500/4500 and ESP protocol 50"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_customer_gateway\" \"lab_cgw\" {\n  bgp_asn    = 65010\n  ip_address = \"203.0.113.10\" # RFC 5737 fictional IP\n  type       = \"ipsec.1\"\n}\n\nresource \"aws_vpn_connection\" \"lab_vpn\" {\n  vpn_gateway_id      = aws_vpn_gateway.lab_vgw.id\n  customer_gateway_id = aws_customer_gateway.lab_cgw.id\n  type                = \"ipsec.1\"\n}",
+    "preconditionsZh": "需先创建VGW或TGW，并用真实防火墙公网IP替换示例占位IP 203.0.113.10。",
+    "preconditionsEn": "Requires VGW/TGW and replacement of RFC 5737 placeholder IP 203.0.113.10.",
+    "costNoteZh": "注意费用：每条Site-to-Site VPN连接按小时收费(约$0.05/小时)另加出站流量费。",
+    "costNoteEn": "Cost warning: billed ~$0.05 per VPN connection-hour plus outbound data transfer."
+  },
+  "cliExample": {
+    "code": "aws ec2 describe-vpn-connections --vpn-connection-ids vpn-0demo12345 --query \"VpnConnections[].VgwTelemetry\"",
+    "preconditionsZh": "需具备ec2:DescribeVpnConnections权限。",
+    "preconditionsEn": "Requires ec2:DescribeVpnConnections permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vpn-gateway",
+    "gcp": "gcp-cloud-vpn",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "单条AWS Site-to-Site VPN隧道的最大带宽是多少，如何突破？",
+      "questionEn": "What is the per-tunnel throughput limit and how can you exceed it?",
+      "answerZh": "单隧道上限约1.25 Gbps；将多条VPN连接到Transit Gateway并启用ECMP可实现多隧道负载均衡叠加带宽。",
+      "answerEn": "Single tunnel caps around 1.25 Gbps; attach multiple VPNs to Transit Gateway with ECMP to aggregate bandwidth."
+    }
+  ],
+  "speechZh": "AWS Site-to-Site VPN通过公网建立双活IPSec加密隧道，十分钟即可打通混合云或作为物理专线的自动备份。排障时重点核对IKE阶段一与阶段二加密算法以及UDP 500与4500端口。",
+  "speechEn": "AWS Site-to-Site VPN establishes dual AZ-redundant IPSec tunnels over the public Internet in minutes, ideal for hybrid links or Direct Connect failover.",
+  "speechJa": "AWS Site-to-Site VPNはインターネット経由で冗長化された2本のIPSec暗号化トンネルを構築します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html",
+  "verifiedDate": "2026-12-01"
+}

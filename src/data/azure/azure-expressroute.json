@@ -1,0 +1,148 @@
+{
+  "id": "azure-expressroute",
+  "platform": "azure",
+  "nameEn": "Azure ExpressRoute",
+  "nameZh": "物理专线 (Azure ExpressRoute)",
+  "nameJa": "Azure ExpressRoute",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "carrier",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "绕开公网互联网，通过合作电信运营商或云交换中心(Equinix/Megaport)建立双物理冗余专线直连Microsoft全球边缘网络的企业级混合云与跨云互联服务。",
+    "en": "A private dedicated connectivity service bypassing the public Internet via connectivity providers to link on-premises or peer clouds directly to Microsoft’s global edge with built-in dual-circuit redundancy."
+  },
+  "workingPrinciple": {
+    "zh": "每条ExpressRoute电路天然包含Primary与Secondary两条独立物理L2电路直通两台微软MSEE路由器，支持Azure Private Peering(直通VNet私有IP)与Microsoft Peering(访问M365/PaaS公网端点)，在802.1Q VLAN上运行eBGP交换路由。",
+    "en": "Every circuit automatically provisions Primary and Secondary physical connections to redundant Microsoft Enterprise Edge (MSEE) routers, running eBGP over 802.1Q VLANs for Azure Private Peering and Microsoft Peering."
+  },
+  "internalStructure": {
+    "zh": "ExpressRoute Circuit(双物理链路Primary/Secondary)、MSEE边缘路由器、ExpressRoute Virtual Network Gateway、Private/Microsoft Peering与Global Reach(跨分支/跨云中转)。",
+    "en": "Dual-link Circuit (Primary/Secondary), MSEE routers, ExpressRoute Gateway, Private/Microsoft Peering, and Global Reach."
+  },
+  "keyFeatures": {
+    "zh": [
+      "每条电路默认自带双物理链路冗余(Active-Active BGP)享99.95% SLA",
+      "支持ExpressRoute FastPath数据面直通VNet，绕过Gateway降低延迟",
+      "支持与Oracle OCI FastConnect在指定区域(如东京)直连互联(Oracle Interconnect for Azure)"
+    ],
+    "en": [
+      "Built-in dual-link active-active BGP redundancy per circuit",
+      "FastPath bypasses the Gateway for ultra-low-latency data plane",
+      "Native low-latency Oracle Interconnect for Azure partnership in select regions"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业本地核心数据中心高速私有接入Azure VNet",
+      "Azure与OCI通过官方直连或Equinix实现低延迟跨云数据库访问",
+      "SAP HANA、大规模拟合计算与TB级数据迁移"
+    ],
+    "en": [
+      "Enterprise IDC high-speed private access to Azure",
+      "Azure-to-OCI cross-cloud database interconnect",
+      "Mission-critical ERP/SAP and bulk data transfer"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet"
+  ],
+  "relatedServices": [
+    "azure-vpn-gateway",
+    "aws-direct-connect",
+    "oci-fastconnect",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "1G/10G/100G Fiber",
+    "802.1Q/QinQ VLAN",
+    "eBGP (TCP/179)",
+    "BFD",
+    "MACsec (Direct)"
+  ],
+  "securityPermissions": {
+    "zh": "ExpressRoute Direct 10G/100G支持MACsec L2链路加密；普通运营商电路若需端到端加密可在Private Peering内叠加IPSec VPN。",
+    "en": "Use MACsec on ExpressRoute Direct 10G/100G or overlay IPSec VPN over Private Peering for end-to-end encryption."
+  },
+  "configParameters": [
+    {
+      "name": "bandwidth_in_mbps",
+      "example": "1000",
+      "descZh": "专线带宽(50Mbps至10Gbps/100Gbps)",
+      "descEn": "Circuit bandwidth in Mbps"
+    }
+  ],
+  "highAvailability": {
+    "zh": "极致弹性架构应在不同Peering Location开通双条独立ExpressRoute电路并启用Zone-Redundant ErGw*AZ网关。",
+    "en": "Deploy two circuits at distinct Peering Locations with Zone-Redundant ErGw*AZ gateways for maximum resiliency."
+  },
+  "commonErrors": {
+    "zh": [
+      "BGP路由通告超过Private Peering默认4,000条前缀上限触发会话中断",
+      "未配置AS-Path Prepending导致非对称路由经不同运营商出入"
+    ],
+    "en": [
+      "Exceeding 4,000 Private Peering BGP routes drops session",
+      "Missing AS-Path prepending causes asymmetric routing"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "ExpressRoute电路已Provisioned但VNet内VM无法访问对端内网",
+      "symptomEn": "Circuit Provisioned yet VMs cannot reach peer network",
+      "causeZh": "Gateway Connection未绑定电路、路由前缀未通过BGP通告、或子网UDR关闭了BGP传播",
+      "causeEn": "Missing Gateway Connection, unadvertised BGP prefix, or disabled BGP route propagation on UDR",
+      "fixZh": "用az network express-route list-route-tables检查MSEE学习到的BGP路由并确认Gateway与UDR配置",
+      "fixEn": "Inspect MSEE BGP tables via list-route-tables and verify Gateway connection and UDR propagation"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_express_route_circuit\" \"lab_er\" {\n  name                  = \"demo-lab-expressroute\"\n  resource_group_name   = azurerm_resource_group.lab_rg.name\n  location              = azurerm_resource_group.lab_rg.location\n  service_provider_name = \"Equinix\"\n  peering_location      = \"Tokyo\"\n  bandwidth_in_mbps     = 50\n  sku { tier = \"Standard\", family = \"MeteredData\" }\n}",
+    "preconditionsZh": "创建电路后需将Service Key交付运营商完成物理交叉连接开通。",
+    "preconditionsEn": "Provide generated Service Key to carrier for L2 provisioning.",
+    "costNoteZh": "注意费用：50Mbps Metered约$55/月起，高带宽与Unlimited模式按月数千美元计费！",
+    "costNoteEn": "Cost warning: 50 Mbps starts ~$55/mo; multi-Gbps circuits cost thousands per month."
+  },
+  "cliExample": {
+    "code": "az network express-route list-route-tables -g demo-cloudlab-rg -n demo-lab-expressroute --path primary --peering-name AzurePrivatePeering",
+    "preconditionsZh": "需电路与Private Peering已处于Provisioned状态。",
+    "preconditionsEn": "Requires active provisioned Private Peering.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-direct-connect",
+    "gcp": "gcp-cloud-interconnect",
+    "oci": "oci-fastconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "ExpressRoute与AWS Direct Connect在默认冗余设计上有何不同？",
+      "questionEn": "How does default redundancy differ between Azure ExpressRoute and AWS Direct Connect?",
+      "answerZh": "Azure单条ExpressRoute电路天生强制交付Primary+Secondary双物理通道；而AWS单条Direct Connect仅单通道，高可用需用户自行订购双连接。",
+      "answerEn": "Every Azure ExpressRoute circuit inherently includes dual Primary/Secondary links, whereas AWS Direct Connect requires provisioning two separate connections for redundancy."
+    }
+  ],
+  "speechZh": "Azure ExpressRoute是微软云的企业级物理专线，每条电路默认自带主备双物理链路直通微软MSEE边缘路由器，并支持与OCI建立低延迟跨云直连。",
+  "speechEn": "Azure ExpressRoute provides dedicated private fiber to Microsoft’s global edge with built-in dual-link BGP redundancy per circuit and native multi-cloud interconnect options.",
+  "speechJa": "Azure ExpressRouteは標準で2系統の物理冗長化を備えた閉域専用線接続サービスです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/expressroute/expressroute-introduction",
+  "verifiedDate": "2026-12-01"
+}

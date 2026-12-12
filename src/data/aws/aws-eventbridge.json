@@ -1,0 +1,143 @@
+{
+  "id": "aws-eventbridge",
+  "platform": "aws",
+  "nameEn": "Amazon EventBridge",
+  "nameZh": "无服务器事件总线 (EventBridge)",
+  "nameJa": "Amazon EventBridge",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "devops-iac",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管无服务器事件总线与事件路由引擎，原生接收200+项AWS服务状态变更、自定义业务事件及SaaS合作方事件，按JSON内容匹配规则精准路由至20+种目标服务。",
+    "en": "A serverless event bus and routing engine ingesting events from 200+ AWS services, custom apps, and SaaS partners, matching JSON content patterns to route to 20+ AWS targets."
+  },
+  "workingPrinciple": {
+    "zh": "事件以标准JSON信封发布到Default或Custom Event Bus。EventBridge实时对所有Rule执行内容模式匹配(Event Pattern)，对命中事件执行Input Transformer字段转换后，路由到Lambda、Step Functions、SQS、ECS Task或跨账户总线。",
+    "en": "Events land on Default or Custom Event Buses as JSON envelopes. Rules match nested JSON patterns, optionally transform payloads, and dispatch to Lambda, Step Functions, SQS, ECS, or cross-account buses."
+  },
+  "internalStructure": {
+    "zh": "Default/Custom/Partner Event Bus、Event Rules(Pattern匹配)、EventBridge Scheduler(数百万定时任务)、EventBridge Pipes(点对点过滤丰富)、Archive & Replay及Schema Registry。",
+    "en": "Event Buses, Pattern Rules, EventBridge Scheduler, Pipes, Archive & Replay, and Schema Registry."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持深度JSON内容过滤与字段转换，路由表达能力远强于SNS",
+      "内置事件归档(Archive)与历史回放(Replay)便于故障修复与测试",
+      "原生捕获EC2状态变更、GuardDuty告警、S3事件与CloudTrail治理事件"
+    ],
+    "en": [
+      "Rich nested JSON content matching and payload transformation",
+      "Built-in event Archiving and Replay for recovery and testing",
+      "Native ingestion of AWS service events (EC2, S3, GuardDuty, CloudTrail)"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "事件驱动微服务编排(EDA)与跨账户安全告警自动响应",
+      "使用EventBridge Scheduler替代Cron管理大规模定时任务",
+      "S3开启EventBridge通知后按前缀/后缀灵活路由到多套流水线"
+    ],
+    "en": [
+      "Event-Driven Architectures (EDA) and automated security remediation",
+      "Large-scale cron scheduling via EventBridge Scheduler",
+      "Advanced S3 event routing by prefix/metadata"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-sqs",
+    "aws-s3",
+    "aws-cloudtrail"
+  ],
+  "networkProtocols": [
+    "HTTPS PutEvents API (TCP/443)",
+    "JSON Event Schema"
+  ],
+  "securityPermissions": {
+    "zh": "跨账户总线通过Resource Policy限定aws:PrincipalOrgID；目标调用角色遵循最小权限。",
+    "en": "Scope cross-account Event Bus policies with aws:PrincipalOrgID and use minimal target execution roles."
+  },
+  "configParameters": [
+    {
+      "name": "event_pattern",
+      "example": "{\"source\":[\"demo.orders\"],\"detail-type\":[\"OrderPlaced\"]}",
+      "descZh": "JSON事件内容匹配规则",
+      "descEn": "JSON event content filter pattern"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ托管事件路由器，默认提供最多24小时指数退避重试与DLQ支持。",
+    "en": "Multi-AZ managed event router with 24-hour exponential retry and DLQ support."
+  },
+  "commonErrors": {
+    "zh": [
+      "Event Pattern字段大小写或数组格式错误导致规则永不触发",
+      "忘记给目标Lambda添加基于EventBridge Rule的Resource Policy导致投递失败"
+    ],
+    "en": [
+      "Event Pattern casing or array mismatch silently fails to match",
+      "Missing Lambda Resource Policy blocks EventBridge invocation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "PutEvents成功但目标Lambda从未被触发",
+      "symptomEn": "PutEvents succeeds yet target Lambda is never invoked",
+      "causeZh": "Event Pattern字段不匹配，或Lambda缺少events.amazonaws.com的InvokeFunction资源策略",
+      "causeEn": "Event Pattern mismatch or Lambda lacks events.amazonaws.com resource permission",
+      "fixZh": "在CloudWatch检查MatchedEvents与FailedInvocations指标，并补齐aws_lambda_permission授权",
+      "fixEn": "Check MatchedEvents vs FailedInvocations metrics and add aws_lambda_permission for events.amazonaws.com"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_cloudwatch_event_rule\" \"lab_order_rule\" {\n  name        = \"demo-order-placed-rule\"\n  description = \"Route simulated OrderPlaced events\"\n  event_pattern = jsonencode({\n    source      = [\"demo.ecommerce\"]\n    detail-type = [\"OrderPlaced\"]\n  })\n}",
+    "preconditionsZh": "需配套aws_cloudwatch_event_target与aws_lambda_permission。",
+    "preconditionsEn": "Pair with aws_cloudwatch_event_target and aws_lambda_permission.",
+    "costNoteZh": "AWS自带服务事件免费；自定义事件约$1.00/百万次发布。",
+    "costNoteEn": "AWS service events are free; custom events cost ~$1.00 per million."
+  },
+  "cliExample": {
+    "code": "aws events put-events --entries '[{\"Source\":\"demo.ecommerce\",\"DetailType\":\"OrderPlaced\",\"Detail\":\"{\\\"orderId\\\":\\\"SIM-3001\\\"}\"}]'",
+    "preconditionsZh": "需具备events:PutEvents权限。",
+    "preconditionsEn": "Requires events:PutEvents permission.",
+    "costNoteZh": "测试事件几乎免费。",
+    "costNoteEn": "Negligible cost."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-service-bus",
+    "gcp": "gcp-pubsub",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "SNS和EventBridge该如何选型？",
+      "questionEn": "When should you choose EventBridge over SNS?",
+      "answerZh": "需要极高扇出吞吐、超低延迟或发短信/邮件选SNS；需要按复杂JSON内容路由、捕获AWS系统事件、对接SaaS或事件归档回放选EventBridge。",
+      "answerEn": "Pick SNS for ultra-high fan-out/SMS/email; pick EventBridge for rich JSON filtering, AWS/SaaS service events, schema discovery, and replay."
+    }
+  ],
+  "speechZh": "Amazon EventBridge是无服务器事件总线，能够根据JSON内容模式精准过滤并路由来自AWS服务和业务系统的事件，并支持事件归档与历史回放，是现代事件驱动架构的核心枢纽。",
+  "speechEn": "Amazon EventBridge is a serverless event bus routing AWS, custom, and SaaS events using rich JSON pattern matching with built-in archiving and replay.",
+  "speechJa": "Amazon EventBridgeはJSONパターンマッチングによる高度なルーティングとリプレイ機能を備えたイベントバスです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/eventbridge/",
+  "verifiedDate": "2026-12-01"
+}

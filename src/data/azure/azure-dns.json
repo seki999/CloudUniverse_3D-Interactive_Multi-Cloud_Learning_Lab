@@ -1,0 +1,142 @@
+{
+  "id": "azure-dns",
+  "platform": "azure",
+  "nameEn": "Azure DNS & Private DNS",
+  "nameZh": "域名解析 (Azure DNS & Private DNS)",
+  "nameJa": "Azure DNS / Private DNS",
+  "category": "Networking & Edge",
+  "modelType": "dns",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "基于Microsoft全球Anycast网络的100% SLA权威DNS服务，涵盖公网Azure DNS、VNet内部Azure Private DNS Zone(支撑Private Endpoint解析)以及混合云Azure DNS Private Resolver。",
+    "en": "Microsoft’s 100% SLA global Anycast authoritative DNS service spanning Public DNS Zones, Private DNS Zones (essential for Private Endpoints), and hybrid DNS Private Resolvers."
+  },
+  "workingPrinciple": {
+    "zh": "Azure Private DNS Zone通过Virtual Network Link绑定到多个VNet，当部署Azure SQL或Blob Private Endpoint时，对应privatelink.* A记录将官方公网域名无缝解析为VNet私网IP；跨云/混合云则由无服务器DNS Private Resolver双向转发。",
+    "en": "Private DNS Zones link to VNets so privatelink.* records resolve PaaS hostnames to Private Endpoint IPs transparently, while serverless DNS Private Resolvers forward queries bidirectionally to on-prem or peer clouds."
+  },
+  "internalStructure": {
+    "zh": "Public DNS Zone(Anycast 4 NS)、Private DNS Zone(Virtual Network Links & Auto-Registration)、DNS Private Resolver(Inbound/Outbound Endpoints & Forwarding Rulesets)。",
+    "en": "Public DNS Zones, Private DNS Zones with VNet Links, and serverless DNS Private Resolver Endpoints."
+  },
+  "keyFeatures": {
+    "zh": [
+      "100%可用性SLA与超高速全球Anycast解析",
+      "Private DNS Zone与Azure Private Endpoint天生一体实现零公网PaaS寻址",
+      "DNS Private Resolver完全无服务器免维护BIND/Windows DNS虚拟机"
+    ],
+    "en": [
+      "100% SLA global Anycast DNS",
+      "Seamless Private Endpoint hostname resolution via privatelink.* zones",
+      "Serverless hybrid DNS Private Resolver eliminates DNS VMs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业Azure Private Endpoint私有域名集中解析(privatelink.database.windows.net等)",
+      "混合云与跨云(AWS/OCI)双向私有DNS转发",
+      "结合Azure Traffic Manager或Front Door实现全球DNS容灾"
+    ],
+    "en": [
+      "Centralized Private Endpoint DNS resolution in Hub-and-Spoke",
+      "Bidirectional hybrid/multi-cloud private DNS forwarding",
+      "Public authoritative DNS hosting with Alias records"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-vnet",
+    "azure-front-door",
+    "aws-route53"
+  ],
+  "networkProtocols": [
+    "DNS (UDP/53, TCP/53)",
+    "DNSSEC"
+  ],
+  "securityPermissions": {
+    "zh": "公网区域启用DNSSEC；在Hub VNet集中托管Private DNS Zones避免各Spoke自建引发Split-Horizon解析冲突。",
+    "en": "Enable DNSSEC on public zones and centralize Private DNS Zones in the Hub VNet to avoid split-brain resolution."
+  },
+  "configParameters": [
+    {
+      "name": "zone_name",
+      "example": "privatelink.blob.core.windows.net",
+      "descZh": "Private Endpoint标准私有域名后缀",
+      "descEn": "Standard Private Link DNS zone name"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球Anycast基础设施100% SLA；Private Resolver内置区域多AZ冗余。",
+    "en": "100% SLA global Anycast; Private Resolver is natively redundant."
+  },
+  "commonErrors": {
+    "zh": [
+      "创建了Private Endpoint却忘记将Private DNS Zone关联到查询方VNet导致仍解析到公网IP被拒",
+      "Private DNS Zone手工覆盖了公网权威根域引发解析黑洞"
+    ],
+    "en": [
+      "Unlinked Private DNS Zone causes clients to resolve public IP and hit firewall block",
+      "Apex domain override in Private DNS hides public records"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "VNet内VM访问已配置Private Endpoint的Azure Storage返回403 AuthorizationFailure",
+      "symptomEn": "VM gets 403 accessing Private-Endpoint-backed Storage",
+      "causeZh": "nslookup返回公网IP而非10.x私网IP，因privatelink.blob.core.windows.net未链接到该VNet",
+      "causeEn": "DNS resolved public IP because privatelink Private DNS Zone is not linked to the client VNet",
+      "fixZh": "在privatelink.blob.core.windows.net创建指向客户VNet的Virtual Network Link并验证nslookup返回私网IP",
+      "fixEn": "Link the privatelink Private DNS Zone to the VNet and confirm nslookup returns the 10.x Private Endpoint IP"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_private_dns_zone\" \"lab_blob_dns\" {\n  name                = \"privatelink.blob.core.windows.net\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n}",
+    "preconditionsZh": "需配套azurerm_private_dns_zone_virtual_network_link关联VNet。",
+    "preconditionsEn": "Pair with azurerm_private_dns_zone_virtual_network_link.",
+    "costNoteZh": "每个DNS Zone约$0.50/月，查询约$0.40/百万次。",
+    "costNoteEn": "~$0.50/mo per zone plus ~$0.40 per million queries."
+  },
+  "cliExample": {
+    "code": "az network private-dns zone list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-route53",
+    "gcp": "gcp-cloud-dns",
+    "oci": "oci-vcn",
+    "kubernetes": "k8s-coredns"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Private Endpoint为何必须配合privatelink.* Private DNS Zone使用？",
+      "questionEn": "Why must Azure Private Endpoints pair with privatelink.* Private DNS Zones?",
+      "answerZh": "Azure PaaS客户端(如SQL/Storage)通过TLS校验证书域名，无法直接连私网IP；Private DNS把官方域名经CNAME指向privatelink.*再解析为VNet私网IP，同时保证私网通信与TLS证书校验通过。",
+      "answerEn": "PaaS TLS certificates validate the official hostname; Private DNS resolves the CNAME chain to the Private Endpoint IP while keeping TLS SNI intact."
+    }
+  ],
+  "speechZh": "Azure DNS与Private DNS提供百分之百SLA的全球解析，是Private Endpoint实现全私有PaaS访问的幕后关键。若私网访问存储报403，第一时间用nslookup确认是否解析成了私有IP。",
+  "speechEn": "Azure DNS and Private DNS provide 100% SLA Anycast resolution and transparently route Private Endpoint hostnames to private VNet IPs.",
+  "speechJa": "Azure DNSとPrivate DNSは100% SLAの名前解決とPrivate Endpointの閉域名前解決を支えます。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/dns/dns-overview",
+  "verifiedDate": "2026-12-01"
+}

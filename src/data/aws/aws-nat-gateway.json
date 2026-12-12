@@ -1,0 +1,150 @@
+{
+  "id": "aws-nat-gateway",
+  "platform": "aws",
+  "nameEn": "AWS NAT Gateway",
+  "nameZh": "NAT 网关 (NAT Gateway)",
+  "nameJa": "AWS NAT ゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "cost-management",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "托管网络地址转换服务，允许私有子网中的实例主动发起出站流量访问公网或外部服务，同时严格阻止互联网主动发起的入站连接。",
+    "en": "A managed Network Address Translation service enabling private-subnet instances to initiate outbound Internet connections while blocking unsolicited inbound traffic."
+  },
+  "workingPrinciple": {
+    "zh": "公有NAT Gateway部署在公有子网并绑定固定Elastic IP。当私有实例发送出站包经私有路由表到达NAT Gateway时，NAT执行源地址与端口转换(SNAT/PAT)，维护连接状态表并将包发往IGW；回程响应按状态表还原后送回私有实例。",
+    "en": "A Public NAT Gateway resides in a public subnet with an Elastic IP. Outbound packets from private subnets undergo stateful SNAT/PAT to the EIP before heading to IGW, while return responses map back to the originating private IP:port."
+  },
+  "internalStructure": {
+    "zh": "部署在单AZ内的托管Hyperplane状态转换节点、Elastic IP绑定、55,000并发连接端口池(单目标IP:Port)与CloudWatch监控指标。",
+    "en": "Single-AZ managed Hyperplane stateful NAT engine, bound Elastic IP, 55,000 concurrent connections per destination tuple, and CloudWatch telemetry."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Public与Private两种连接模式",
+      "自动从5 Gbps弹性扩展至100 Gbps带宽",
+      "提供固定出网白名单EIP便于对接外部金融/合作方API"
+    ],
+    "en": [
+      "Public and Private NAT connectivity types",
+      "Auto-scales bandwidth from 5 Gbps up to 100 Gbps",
+      "Fixed static EIPs for external partner IP allowlisting"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "私有子网EC2/EKS下载操作系统安全补丁或拉取外部容器镜像",
+      "Lambda连接VPC后访问公网第三方Webhook API",
+      "通过Private NAT解决跨云或并购场景下的CIDR重叠"
+    ],
+    "en": [
+      "Private EC2/EKS nodes pulling patches or external container images",
+      "VPC-attached Lambda calling external SaaS APIs",
+      "Private NAT for overlapping CIDR networks"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-igw"
+  ],
+  "relatedServices": [
+    "aws-route-table",
+    "aws-vpc",
+    "aws-ec2"
+  ],
+  "networkProtocols": [
+    "SNAT / PAT (TCP/UDP/ICMP)",
+    "IPv4"
+  ],
+  "securityPermissions": {
+    "zh": "天然阻断外部未请求入站流量；建议配合VPC Gateway/Interface Endpoint避免访问S3/ECR的流量绕经NAT产生高额数据处理费。",
+    "en": "Blocks unsolicited inbound traffic natively; pair with S3/ECR VPC Endpoints to avoid costly NAT data processing charges."
+  },
+  "configParameters": [
+    {
+      "name": "connectivity_type",
+      "example": "public",
+      "descZh": "public或private模式",
+      "descEn": "public or private connectivity mode"
+    },
+    {
+      "name": "allocation_id",
+      "example": "eipalloc-01234567",
+      "descZh": "绑定的Elastic IP分配ID",
+      "descEn": "Elastic IP allocation ID"
+    }
+  ],
+  "highAvailability": {
+    "zh": "单个NAT Gateway仅在单AZ内冗余。生产环境必须在每个使用私有子网的AZ各部署一个NAT Gateway，并配置各自独立路由表。",
+    "en": "A NAT Gateway is zonal. Deploy one NAT Gateway per AZ with per-AZ private route tables for full Multi-AZ resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "误将NAT Gateway部署在私有子网导致出网回环不通",
+      "大量拉取S3数据经NAT导致账单飙升或PortAllocationError"
+    ],
+    "en": [
+      "Deploying NAT Gateway in a private subnet breaks Internet egress",
+      "Routing S3 traffic through NAT causes high bills or port exhaustion"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "私有子网访问外网报Connection Timed Out",
+      "symptomEn": "Private subnet outbound HTTPS times out",
+      "causeZh": "NAT所在子网未关联含IGW的公有路由表，或私有子网路由表未指向NAT",
+      "causeEn": "NAT subnet lacks IGW route, or private subnet lacks 0.0.0.0/0 -> NAT route",
+      "fixZh": "确认NAT位于公有子网(有IGW路由)且私有子网默认路由指向该NAT ID",
+      "fixEn": "Ensure NAT resides in a public subnet routed to IGW and private RT points 0.0.0.0/0 to NAT"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_eip\" \"lab_nat_eip\" {\n  domain = \"vpc\"\n}\n\nresource \"aws_nat_gateway\" \"lab_nat_a\" {\n  allocation_id = aws_eip.lab_nat_eip.id\n  subnet_id     = aws_subnet.lab_public_a.id\n  depends_on    = [aws_internet_gateway.lab_igw]\n  tags          = { Name = \"demo-nat-a\" }\n}",
+    "preconditionsZh": "需先创建公有子网、IGW及EIP。",
+    "preconditionsEn": "Requires public subnet, IGW, and EIP.",
+    "costNoteZh": "注意费用：NAT Gateway按小时收费(约$0.045-$0.062/小时)且按处理流量收费(约$0.045-$0.062/GB)，实验后务必销毁！",
+    "costNoteEn": "Cost warning: billed hourly (~$0.045-$0.062/hr) plus per-GB data processing (~$0.045-$0.062/GB). Destroy after lab!"
+  },
+  "cliExample": {
+    "code": "aws ec2 create-nat-gateway --subnet-id subnet-0pub123456 --allocation-id eipalloc-0123456789",
+    "preconditionsZh": "需具备ec2:CreateNatGateway权限及已分配的EIP。",
+    "preconditionsEn": "Requires ec2:CreateNatGateway and allocated EIP.",
+    "costNoteZh": "产生按小时及按GB处理费。",
+    "costNoteEn": "Incurs hourly and per-GB processing charges."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-nat-gateway",
+    "gcp": "gcp-cloud-nat",
+    "oci": "oci-nat-gateway"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么高流量私有子网访问S3不应该走NAT Gateway？",
+      "questionEn": "Why should heavy S3 traffic from private subnets bypass NAT Gateway?",
+      "answerZh": "S3 Gateway Endpoint完全免费且走AWS内网，而走NAT会产生高额每GB数据处理费且消耗NAT端口池。",
+      "answerEn": "S3 Gateway Endpoints are free over AWS private backbone, avoiding NAT per-GB processing charges and port exhaustion."
+    }
+  ],
+  "speechZh": "NAT网关部署在公有子网中，让私有子网内的服务器能够安全访问外网下载补丁或调用第三方API，同时阻止外网主动发起入站连接。高可用架构需在每个可用区分别部署NAT网关。",
+  "speechEn": "Placed in a public subnet, AWS NAT Gateway lets private-subnet workloads initiate outbound Internet traffic while blocking unsolicited inbound connections. Deploy one per AZ for resilience.",
+  "speechJa": "NATゲートウェイはパブリックサブネットに配置し、プライベートサブネットからのアウトバウンド通信のみを許可します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html",
+  "verifiedDate": "2026-12-01"
+}

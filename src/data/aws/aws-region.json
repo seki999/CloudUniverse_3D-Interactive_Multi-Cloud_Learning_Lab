@@ -1,0 +1,151 @@
+{
+  "id": "aws-region",
+  "platform": "aws",
+  "nameEn": "AWS Region",
+  "nameZh": "AWS 区域 (Region)",
+  "nameJa": "AWS リージョン",
+  "category": "Global Infrastructure",
+  "modelType": "region",
+  "layer": 1,
+  "crossCutting": [
+    "ha-dr",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "management",
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "AWS在全球划分的独立地理区域，每个Region由多个物理隔离的可用区(AZ)通过超低延迟私有冗余光纤互联构成。",
+    "en": "An isolated geographic area where AWS clusters multiple physically separated Availability Zones interconnected via redundant low-latency private fiber."
+  },
+  "workingPrinciple": {
+    "zh": "除IAM、Route 53、CloudFront等全局服务外，绝大多数云资源与数据均严格驻留在所选Region内，不会自动跨Region复制，从而实现故障域隔离与数据主权合规。",
+    "en": "Aside from global control-plane services like IAM and Route 53, resources and customer data remain strictly scoped to the selected Region, ensuring fault isolation and data residency compliance."
+  },
+  "internalStructure": {
+    "zh": "包含2至6个独立可用区(AZ)、区域级控制平面端点(Regional API Endpoint)、区域骨干网汇聚点以及通往AWS全球骨干网的出入口。",
+    "en": "Comprises 2 to 6 isolated Availability Zones, regional control-plane API endpoints, regional fiber aggregation hubs, and AWS global backbone ingress/egress."
+  },
+  "keyFeatures": {
+    "zh": [
+      "默认故障完全隔离，单Region异常不影响其他区域",
+      "满足GDPR、等保及日本APPI等数据主权驻留要求",
+      "支持通过VPC Peering、Transit Gateway或S3 CRR实现跨Region互联"
+    ],
+    "en": [
+      "Strict fault isolation across regions",
+      "Supports regional data residency and compliance mandates",
+      "Cross-region replication and private backbone peering on demand"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "根据用户地理分布就近部署以降低RTT延迟",
+      "设计双Region冷/温/热备灾难恢复架构",
+      "满足特定国家的数据本地化法规要求"
+    ],
+    "en": [
+      "Minimizing user RTT by deploying close to end users",
+      "Active-passive or active-active multi-region DR",
+      "Meeting regional data residency regulations"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "aws-az",
+    "aws-vpc",
+    "aws-route53",
+    "aws-cloudfront"
+  ],
+  "networkProtocols": [
+    "AWS Global Backbone Fiber",
+    "HTTPS Regional API (TCP/443)",
+    "BGP"
+  ],
+  "securityPermissions": {
+    "zh": "可通过AWS Organizations SCP限制允许启用的Region；敏感区域需在账户层面显式Opt-In。",
+    "en": "Restrict allowed regions using AWS Organizations SCPs; opt-in regions require explicit account activation."
+  },
+  "configParameters": [
+    {
+      "name": "region_code",
+      "example": "ap-northeast-1",
+      "descZh": "区域代码(如东京ap-northeast-1)",
+      "descEn": "AWS Region identifier such as ap-northeast-1"
+    },
+    {
+      "name": "opt_in_status",
+      "example": "opted-in",
+      "descZh": "账户对该区域的启用状态",
+      "descEn": "Account opt-in activation state"
+    }
+  ],
+  "highAvailability": {
+    "zh": "结合Route 53健康检查、Aurora Global Database或S3跨区域复制实现跨Region容灾。",
+    "en": "Combine Route 53 health checks, Aurora Global Database, and S3 Cross-Region Replication for regional DR."
+  },
+  "commonErrors": {
+    "zh": [
+      "在错误Region部署导致找不到AMI或KMS密钥",
+      "未启用Opt-In Region导致STS令牌无效"
+    ],
+    "en": [
+      "AMI or KMS key not found due to wrong target Region",
+      "InvalidClientTokenId in disabled opt-in Region"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "API返回AuthFailure或InvalidClientTokenId",
+      "symptomEn": "API returns AuthFailure or InvalidClientTokenId",
+      "causeZh": "目标Region未启用或STS区域端点未开启v2令牌",
+      "causeEn": "Opt-in Region disabled or legacy global STS v1 token used",
+      "fixZh": "在Account设置启用目标Region并在IAM配置区域STS v2端点",
+      "fixEn": "Enable the opt-in Region and use regional STS v2 endpoints"
+    }
+  ],
+  "terraformExample": {
+    "code": "provider \"aws\" {\n  region = \"ap-northeast-1\" # Fictional lab region\n}\n\ndata \"aws_region\" \"lab_current\" {}\ndata \"aws_availability_zones\" \"lab_azs\" {\n  state = \"available\"\n}",
+    "preconditionsZh": "需安装Terraform >= 1.5并配置具读取权限的AWS CLI配置文件。",
+    "preconditionsEn": "Requires Terraform >= 1.5 and configured AWS credentials with read access.",
+    "costNoteZh": "仅查询Region元数据免费；实际成本取决于在该区域创建的资源及跨Region流量费。",
+    "costNoteEn": "Querying region metadata is free; costs arise from provisioned resources and cross-region data transfer."
+  },
+  "cliExample": {
+    "code": "aws ec2 describe-regions --all-regions --query \"Regions[].{Name:RegionName,Status:OptInStatus}\" --output table",
+    "preconditionsZh": "需配置AWS CLI并拥有ec2:DescribeRegions权限。",
+    "preconditionsEn": "Requires AWS CLI and ec2:DescribeRegions permission.",
+    "costNoteZh": "只读API调用无费用。",
+    "costNoteEn": "Read-only API call incurs no charge."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-region",
+    "gcp": "gcp-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么VPC是Region级而不是AZ级资源？",
+      "questionEn": "Why is an Amazon VPC scoped to a Region rather than a single AZ?",
+      "answerZh": "VPC跨越Region内所有AZ，使子网分布在不同物理数据中心内并通过统一SDN控制平面无缝互通，天然支持多AZ高可用。",
+      "answerEn": "A VPC spans all AZs in a Region so subnets placed in distinct physical data centers communicate seamlessly over the regional SDN for Multi-AZ HA."
+    }
+  ],
+  "speechZh": "AWS区域是独立的地理基础设施集合，每个区域内包含多个物理隔离的可用区。绝大多数资源与数据默认严格留在选定区域内，不自动跨区复制，以此保证故障隔离和数据合规。",
+  "speechEn": "An AWS Region is a geographically isolated cluster of multiple Availability Zones connected by low-latency private fiber, providing fault isolation and strict data residency boundaries.",
+  "speechJa": "AWSリージョンは、低遅延の専用光ファイバーで接続された複数のアベイラビリティゾーンから成る独立した地理領域です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html",
+  "verifiedDate": "2026-12-01"
+}

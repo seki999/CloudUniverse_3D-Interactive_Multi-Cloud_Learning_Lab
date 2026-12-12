@@ -1,0 +1,150 @@
+{
+  "id": "aws-aurora",
+  "platform": "aws",
+  "nameEn": "Amazon Aurora",
+  "nameZh": "云原生关系数据库 (Amazon Aurora)",
+  "nameJa": "Amazon Aurora",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS自研的计算与存储彻底分离的云原生关系型数据库，兼容MySQL与PostgreSQL，提供最高5倍MySQL/3倍PostgreSQL吞吐与跨3可用区6副本分布式存储引擎。",
+    "en": "AWS’s cloud-native, compute-storage-decoupled relational database compatible with MySQL and PostgreSQL, backed by a 6-way replicated distributed storage engine spanning 3 AZs."
+  },
+  "workingPrinciple": {
+    "zh": "计算节点仅向分布式存储层发送Redo Log而非整页数据块，存储层自动按4/6写仲裁(Quorum)落盘至3个AZ的6个副本并自动修复坏块。最多15个低延迟读副本共享同一存储卷，主节点故障转移通常30秒内完成。",
+    "en": "Compute nodes ship only Redo Log records to the distributed storage tier, which writes 6 copies across 3 AZs using 4/6 write quorum and self-heals blocks. Up to 15 replicas share the same storage volume with sub-30s failover."
+  },
+  "internalStructure": {
+    "zh": "Cluster Writer Endpoint、Cluster Reader Endpoint、共享分布式存储卷(最大128TB自动伸缩)、最多15个只读节点、Aurora Serverless v2与Aurora Global Database。",
+    "en": "Writer Endpoint, Reader Endpoint, shared auto-scaling 128TB storage volume (6 copies / 3 AZs), up to 15 readers, Serverless v2, and Global Database."
+  },
+  "keyFeatures": {
+    "zh": [
+      "跨3 AZ 6副本共享存储：容忍单AZ+1节点同时损坏不丢数据",
+      "Aurora Serverless v2按0.5 ACU粒度亚秒级弹性扩缩",
+      "Global Database跨Region存储级物理复制延迟低于1秒"
+    ],
+    "en": [
+      "6 copies across 3 AZs tolerates loss of an entire AZ plus 1 node",
+      "Aurora Serverless v2 scales compute in sub-second increments",
+      "Global Database replicates cross-Region in under 1 second"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "高并发读写分离的企业级核心交易数据库",
+      "流量潮汐明显、需要按秒自动弹性伸缩的SaaS平台",
+      "跨洲多Region容灾与全球本地低延迟读架构"
+    ],
+    "en": [
+      "High-throughput read/write split enterprise OLTP systems",
+      "Spiky SaaS workloads with Aurora Serverless v2",
+      "Global multi-Region disaster recovery with sub-second RPO"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-security-group"
+  ],
+  "relatedServices": [
+    "aws-rds",
+    "aws-dynamodb",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "PostgreSQL (TCP/5432)",
+    "MySQL (TCP/3306)",
+    "TLS 1.3"
+  ],
+  "securityPermissions": {
+    "zh": "私有子网隔离、全量KMS静态加密、强制TLS连接并配合AWS Secrets Manager轮转凭证。",
+    "en": "Isolate in private subnets, enforce KMS encryption and TLS, and rotate passwords via Secrets Manager."
+  },
+  "configParameters": [
+    {
+      "name": "engine",
+      "example": "aurora-postgresql",
+      "descZh": "兼容引擎类型",
+      "descEn": "Compatible database engine"
+    },
+    {
+      "name": "min_capacity / max_capacity",
+      "example": "0.5 / 16 ACU",
+      "descZh": "Serverless v2弹性容量边界",
+      "descEn": "Serverless v2 ACU scaling bounds"
+    }
+  ],
+  "highAvailability": {
+    "zh": "存储层天然3-AZ 6副本；至少部署1写1读位于不同AZ实现自动秒级故障切换。",
+    "en": "Storage is 3-AZ 6-way resilient natively; run at least 1 writer and 1 reader in distinct AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "误连具体实例Endpoint而非Cluster Writer Endpoint导致主备切换后写入报Read-only错误",
+      "长事务导致Undo日志膨胀"
+    ],
+    "en": [
+      "Connecting to an instance endpoint instead of Cluster Writer fails with read-only errors after failover",
+      "Long transactions bloat undo logs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "故障切换后写入请求报错ERROR: cannot execute INSERT in a read-only transaction",
+      "symptomEn": "Writes fail with cannot execute INSERT in a read-only transaction after failover",
+      "causeZh": "应用硬编码了单实例Endpoint或连接池未在切换后丢弃旧TCP连接",
+      "causeEn": "App hardcoded an instance endpoint or connection pool retained sockets to the demoted writer",
+      "fixZh": "始终连接Cluster Writer Endpoint并在驱动层启用AWS Advanced JDBC Wrapper或RDS Proxy",
+      "fixEn": "Always target the Cluster Writer Endpoint and use RDS Proxy or AWS Advanced JDBC Wrapper"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_rds_cluster\" \"lab_aurora\" {\n  cluster_identifier  = \"demo-aurora-pg\"\n  engine              = \"aurora-postgresql\"\n  engine_mode         = \"provisioned\"\n  storage_encrypted   = true\n  master_username     = \"labadmin\"\n  manage_master_user_password = true\n  serverlessv2_scaling_configuration {\n    min_capacity = 0.5\n    max_capacity = 4.0\n  }\n  skip_final_snapshot = true\n}",
+    "preconditionsZh": "需配套创建aws_rds_cluster_instance(db.serverless)与私有DB Subnet Group。",
+    "preconditionsEn": "Pair with aws_rds_cluster_instance (db.serverless) and private DB Subnet Group.",
+    "costNoteZh": "按ACU小时数(约$0.12-$0.15/ACU·h)加实际使用存储与I/O计费。",
+    "costNoteEn": "Billed per ACU-hour (~$0.12-$0.15/ACU-hr) plus actual storage and I/O."
+  },
+  "cliExample": {
+    "code": "aws rds describe-db-clusters --db-cluster-identifier demo-aurora-pg --query \"DBClusters[].{Writer:Endpoint,Reader:ReaderEndpoint,Status:Status}\"",
+    "preconditionsZh": "需具备rds:DescribeDBClusters权限。",
+    "preconditionsEn": "Requires rds:DescribeDBClusters permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-sql",
+    "gcp": "gcp-spanner",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Aurora为何能比传统RDS拥有更快的故障转移与更低的复制延迟？",
+      "questionEn": "Why does Aurora achieve faster failover and lower replication lag than standard RDS?",
+      "answerZh": "Aurora采用计算与存储分离架构，读节点与写节点共享同一跨3 AZ的6副本存储层，只需同步极轻量的Redo元数据而无需拷贝全量数据页。",
+      "answerEn": "Because compute and storage are decoupled—readers share the same 6-copy storage volume and only receive lightweight cache-invalidation/redo metadata."
+    }
+  ],
+  "speechZh": "Amazon Aurora将数据库计算与存储彻底解耦，底层存储自动在三个可用区保存六份副本。写节点只发送轻量的Redo日志，因此主备切换极快，读副本延迟通常只有几毫秒。",
+  "speechEn": "Amazon Aurora decouples compute from a 6-copy distributed storage layer spanning three AZs. By shipping only redo logs, Aurora achieves rapid failover and millisecond replica lag.",
+  "speechJa": "Amazon Auroraはコンピュートと3AZ・6レプリカの分散ストレージを分離したクラウドネイティブDBです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html",
+  "verifiedDate": "2026-12-01"
+}

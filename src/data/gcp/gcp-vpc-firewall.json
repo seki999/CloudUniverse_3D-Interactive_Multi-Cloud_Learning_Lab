@@ -1,0 +1,144 @@
+{
+  "id": "gcp-vpc-firewall",
+  "platform": "gcp",
+  "nameEn": "VPC Firewall & Cloud Armor",
+  "nameZh": "VPC 防火墙与 Cloud Armor WAF",
+  "nameJa": "VPC ファイアウォール / Cloud Armor",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "GCP纵深网络防线组合：VPC Firewall Rules/Hierarchical Firewall Policies负责VPC内有状态L3/L4微隔离(支持Service Account身份绑定)，Cloud Armor在Google全球边缘提供L7 WAF与DDoS防护。",
+    "en": "GCP’s layered network defense: stateful L3/L4 VPC Firewall Policies (supporting IAM Service Account identity targeting) paired with Cloud Armor global edge WAF & DDoS protection."
+  },
+  "workingPrinciple": {
+    "zh": "VPC防火墙规则按Priority(0-65535)从低到高评估，默认隐含拒绝全部入站(65535)与放行全部出站；通过Target Service Accounts而非脆弱IP/Network Tags绑定微服务零信任权限。Cloud Armor则在Global LB边缘拦截OWASP攻击与大流量DDoS。",
+    "en": "VPC Firewall evaluates Allow/Deny rules by priority (0–65535) targeting IAM Service Accounts cleanly, while Cloud Armor blocks DDoS and OWASP L7 exploits at Google’s global edge."
+  },
+  "internalStructure": {
+    "zh": "Hierarchical Firewall Policies(Org/Folder级强制)、VPC Firewall Rules(Allow/Deny + Service Account)、Cloud Armor Security Policies(Adaptive Protection DDoS + OWASP WAF)与Firewall Logs。",
+    "en": "Hierarchical Firewall Policies, VPC Rules with Service Account selectors, Cloud Armor WAF/DDoS, and Firewall Logging."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持直接用IAM Service Account身份编写L3/L4防火墙规则(不可伪造)",
+      "Hierarchical Firewall Policy可在组织根层强制阻断全公司高危入站",
+      "Cloud Armor Adaptive Protection用机器学习自动识别并缓解L7 DDoS攻击"
+    ],
+    "en": [
+      "Target firewalls by IAM Service Account identity rather than spoofable tags",
+      "Hierarchical Policies enforce org-wide non-overridable guardrails",
+      "Cloud Armor Adaptive Protection mitigates L7 DDoS with ML"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "仅允许frontend-sa身份的实例访问backend-sa的8080端口",
+      "放行Google IAP段35.235.240.0/20实现零公网IP安全SSH运维",
+      "Cloud Armor挂载在Global LB前端防御SQLi、XSS与恶意爬虫"
+    ],
+    "en": [
+      "Service-Account-based zero-trust firewall chaining",
+      "Zero-public-IP SSH via Identity-Aware Proxy (35.235.240.0/20)",
+      "Edge WAF and DDoS shielding via Cloud Armor"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc"
+  ],
+  "relatedServices": [
+    "gcp-cloud-lb",
+    "gcp-iam",
+    "gcp-compute-engine"
+  ],
+  "networkProtocols": [
+    "TCP/UDP/ICMP (L3/L4)",
+    "HTTP/HTTPS (Cloud Armor L7)"
+  ],
+  "securityPermissions": {
+    "zh": "用Target Service Accounts替代普通Network Tags(普通编辑者可改Tags)；仅允许IAP 35.235.240.0/20和健康探测段130.211.0.0/22, 35.191.0.0/16入站。",
+    "en": "Prefer Service Account targets over editable Network Tags, and restrict SSH strictly to IAP range 35.235.240.0/20."
+  },
+  "configParameters": [
+    {
+      "name": "priority",
+      "example": "1000",
+      "descZh": "防火墙规则优先级(数值越小越优先)",
+      "descEn": "Rule priority (lower evaluated first)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由Andromeda与Google全球边缘分布式强制执行。",
+    "en": "Enforced distributedly across Andromeda and Google global edge."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记放行Google健康检查网段35.191.0.0/16与130.211.0.0/22导致Load Balancer全线报Unhealthy",
+      "误把Network Tags当成强安全边界"
+    ],
+    "en": [
+      "Blocking Google health-check CIDRs 35.191.0.0/16 & 130.211.0.0/22 breaks LB",
+      "Relying on weak Network Tags instead of IAM Service Accounts"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Global Load Balancer后端全部显示Unhealthy但VM本机curl 200正常",
+      "symptomEn": "LB reports all backends Unhealthy while local curl returns 200",
+      "causeZh": "VPC防火墙未放行Google健康探测源IP段130.211.0.0/22与35.191.0.0/16到应用端口",
+      "causeEn": "VPC Firewall blocks Google health-check probe CIDRs 130.211.0.0/22 and 35.191.0.0/16",
+      "fixZh": "添加入站Allow防火墙规则放行130.211.0.0/22和35.191.0.0/16访问健康检查端口",
+      "fixEn": "Create an ingress Allow rule for 130.211.0.0/22 and 35.191.0.0/16 on the backend port"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_compute_firewall\" \"lab_allow_hc\" {\n  name          = \"demo-allow-gcp-health-checks\"\n  network       = google_compute_network.lab_vpc.name\n  direction     = \"INGRESS\"\n  source_ranges = [\"130.211.0.0/22\", \"35.191.0.0/16\"]\n  allow { protocol = \"tcp\", ports = [\"8080\"] }\n}",
+    "preconditionsZh": "需先创建Custom VPC。",
+    "preconditionsEn": "Requires Custom VPC.",
+    "costNoteZh": "基础VPC Firewall Rules完全免费；Cloud Armor按策略($5/月)+规则+百万请求计费。",
+    "costNoteEn": "VPC Firewall Rules are free; Cloud Armor bills per policy/rule/request."
+  },
+  "cliExample": {
+    "code": "gcloud compute firewall-rules list --filter=\"network:demo-global-vpc\"",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-security-group",
+    "azure": "azure-nsg",
+    "oci": "oci-nsg",
+    "kubernetes": "k8s-network-policy"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么GCP安全最佳实践推荐用Service Account而非Network Tags作为防火墙目标？",
+      "questionEn": "Why prefer IAM Service Accounts over Network Tags in GCP Firewall Rules?",
+      "answerZh": "任何拥有VM编辑权限的人都可随意修改Network Tags绕过隔离，而绑定Service Account受严格IAM iam.serviceAccounts.actAs权限管控，不可被越权冒充。",
+      "answerEn": "Network Tags are plain editable strings, whereas Service Accounts are IAM-governed identities enforced by iam.serviceAccounts.actAs."
+    }
+  ],
+  "speechZh": "GCP VPC防火墙支持直接绑定不可伪造的Service Account身份实现微隔离，搭配边缘Cloud Armor防御DDoS和WAF攻击。配置负载均衡时千万别忘了放行谷歌健康探测网段。",
+  "speechEn": "GCP VPC Firewall enforces stateful L3/L4 micro-segmentation bound to IAM Service Accounts, complemented by Cloud Armor edge WAF and DDoS defense.",
+  "speechJa": "GCP VPCファイアウォールはService Account単位の制御とCloud ArmorのL7 WAF防御を組み合わせます。",
+  "officialDocsUrl": "https://cloud.google.com/firewall/docs/firewalls",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,148 @@
+{
+  "id": "aws-route-table",
+  "platform": "aws",
+  "nameEn": "VPC Route Table",
+  "nameZh": "VPC 路由表 (Route Table)",
+  "nameJa": "VPC ルートテーブル",
+  "category": "Networking",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "控制VPC内部子网及网关出站三层IP流量转发方向的核心规则集合，按最长前缀匹配(LPM)原则选择目标下一跳。",
+    "en": "A set of L3 routing rules governing where outbound IP traffic from associated subnets or gateways is directed using Longest Prefix Match (LPM)."
+  },
+  "workingPrinciple": {
+    "zh": "每张路由表默认包含不可删除的VPC Local路由。当数据包离开子网时，VPC隐式路由器按目标IP的最长前缀匹配规则，转发至IGW、NAT Gateway、VPC Peering、TGW、VGW或Gateway Endpoint。支持从VGW开启BGP路由自动传播。",
+    "en": "Contains an immutable local VPC route plus custom routes. When packets leave a subnet, the implicit router applies Longest Prefix Match to forward traffic to IGW, NAT, Peering, TGW, VGW, or Endpoints, with optional BGP route propagation from VGW."
+  },
+  "internalStructure": {
+    "zh": "路由条目(Destination CIDR/Prefix List -> Target)、子网显式关联列表、边缘网关关联(Ingress Routing)以及VGW路由传播开关。",
+    "en": "Route entries (Destination CIDR/Prefix List to Target), subnet associations, edge gateway associations, and VGW route propagation flags."
+  },
+  "keyFeatures": {
+    "zh": [
+      "严格遵循最长前缀匹配(LPM)路由选路原则",
+      "支持Managed Prefix Lists集中管理目标网段",
+      "支持Gateway Route Table实现入站流量重定向至防火墙"
+    ],
+    "en": [
+      "Deterministic Longest Prefix Match forwarding",
+      "Managed Prefix Lists for reusable CIDR groups",
+      "Edge/Gateway route tables for ingress firewall inspection"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公有子网将0.0.0.0/0指向IGW，私有子网将0.0.0.0/0指向同AZ NAT Gateway",
+      "跨云场景下开启VGW路由传播自动学习BGP对端网段",
+      "通过Prefix List路由S3 Gateway Endpoint免流量费访问"
+    ],
+    "en": [
+      "Routing public subnets to IGW and private subnets to per-AZ NAT Gateways",
+      "Propagating BGP routes from VGW for Direct Connect/VPN",
+      "Steering S3 traffic over free Gateway Endpoints"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-subnet",
+    "aws-igw",
+    "aws-nat-gateway",
+    "aws-vgw",
+    "aws-transit-gateway"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6 L3 Routing",
+    "BGP Route Propagation"
+  ],
+  "securityPermissions": {
+    "zh": "遵循最小路由原则：隔离数据库子网不应配置0.0.0.0/0出站路由；限制ec2:CreateRoute/ReplaceRoute权限。",
+    "en": "Apply least-route design by omitting 0.0.0.0/0 on isolated database subnets and restricting route modification IAM actions."
+  },
+  "configParameters": [
+    {
+      "name": "destination_cidr_block",
+      "example": "0.0.0.0/0",
+      "descZh": "目标网段CIDR",
+      "descEn": "Destination CIDR block"
+    },
+    {
+      "name": "target",
+      "example": "nat-0abc1234",
+      "descZh": "下一跳网关或接口ID",
+      "descEn": "Next-hop gateway or ENI target"
+    }
+  ],
+  "highAvailability": {
+    "zh": "为每个AZ的私有子网建立独立路由表并指向同AZ的NAT Gateway，避免单AZ失效拖垮全VPC出网。",
+    "en": "Assign a dedicated route table per AZ pointing to that AZ’s local NAT Gateway to avoid cross-AZ failover blackholes."
+  },
+  "commonErrors": {
+    "zh": [
+      "删除默认路由或下一跳处于blackhole状态导致全部出站丢包",
+      "跨云路由未配置回程路由导致非对称路由丢包"
+    ],
+    "en": [
+      "Deleted or blackhole route drops all egress traffic",
+      "Missing return route causes asymmetric routing blackhole"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "路由条目状态显示blackhole且连接超时",
+      "symptomEn": "Route entry displays status blackhole and connections time out",
+      "causeZh": "目标NAT Gateway、Peering或TGW附件已被删除或断开",
+      "causeEn": "Target NAT Gateway, Peering connection, or TGW attachment was deleted/detached",
+      "fixZh": "替换路由下一跳为健康网关ID并验证双向回程路由",
+      "fixEn": "Replace the route target with a healthy gateway and verify symmetric return routes"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_route_table\" \"lab_public_rt\" {\n  vpc_id = aws_vpc.lab_vpc.id\n  route {\n    cidr_block = \"0.0.0.0/0\"\n    gateway_id = aws_internet_gateway.lab_igw.id\n  }\n  tags = { Name = \"demo-public-rt\" }\n}",
+    "preconditionsZh": "需先创建VPC与目标网关。",
+    "preconditionsEn": "Requires existing VPC and target gateway.",
+    "costNoteZh": "路由表资源完全免费。",
+    "costNoteEn": "Route Tables incur no charge."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-route --route-table-id rtb-0123456789abcdef0 --destination-cidr-block 0.0.0.0/0 --gateway-id igw-0123456789abcdef0",
+    "preconditionsZh": "需具备ec2:CreateRoute权限及有效rtb/igw占位ID。",
+    "preconditionsEn": "Requires ec2:CreateRoute and valid lab route table and gateway IDs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-subnet",
+    "gcp": "gcp-cloud-router",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "当路由表同时存在10.30.0.0/16与10.30.1.0/24时如何选路？",
+      "questionEn": "How does AWS choose between 10.30.0.0/16 and 10.30.1.0/24?",
+      "answerZh": "按最长前缀匹配(LPM)，目标10.30.1.50会优先匹配更精确的/24路由，无论路由静态还是BGP传播而来。",
+      "answerEn": "By Longest Prefix Match, 10.30.1.50 always matches the more specific /24 route regardless of static vs propagated origin."
+    }
+  ],
+  "speechZh": "VPC路由表决定每个子网的数据包发往哪里。它严格按照最长前缀匹配原则选择下一跳，是排查网络不通、黑洞路由和跨云回程路由的首要检查点。",
+  "speechEn": "The VPC Route Table directs outbound Layer 3 packets using Longest Prefix Match. Checking route entries and return paths is always the first step when diagnosing cloud network reachability.",
+  "speechJa": "VPCルートテーブルは最長プレフィックス一致に基づき、サブネットからの通信経路を制御します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html",
+  "verifiedDate": "2026-12-01"
+}

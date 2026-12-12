@@ -1,0 +1,145 @@
+{
+  "id": "oci-compute",
+  "platform": "oci",
+  "nameEn": "OCI Compute (Flex VM & Bare Metal)",
+  "nameZh": "弹性计算与裸金属 (OCI Compute)",
+  "nameJa": "OCI コンピュート",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "OCI核心IaaS计算服务，涵盖按1 OCPU(=2 vCPU)与1 GB内存自由配比的Flex虚拟机(AMD E5/Intel/Ampere ARM)以及零虚拟化损耗的单租户物理裸金属与RDMA GPU超算集群。",
+    "en": "OCI’s IaaS compute engine offering Flexible VMs (custom OCPU & RAM across AMD, Intel, and Ampere ARM) alongside zero-hypervisor single-tenant Bare Metal and RDMA GPU superclusters."
+  },
+  "workingPrinciple": {
+    "zh": "依托Off-Box硬件卸载虚拟化，物理裸金属服务器可在数分钟内像VM一样API交付并直接接入VCN。Flex机型按实际选择的OCPU与GB内存线性计费，网络带宽同步按OCPU线性扩充(最高40 Gbps+)。",
+    "en": "Powered by Off-Box virtualization, API-provisioned Bare Metal joins your VCN in minutes. Flex shapes bill linearly per OCPU (2 vCPUs on x86) and GiB RAM with proportional network bandwidth."
+  },
+  "internalStructure": {
+    "zh": "Flex Shapes(VM.Standard.E5.Flex / A1.Flex ARM)、Bare Metal & GPU RDMA Shapes、Instance Principal(免密钥IAM身份)、Instance Pool自动扩缩与Cloud Agent。",
+    "en": "Flex Shapes, Bare Metal/GPU Shapes, Instance Principals, Autoscaling Instance Pools, and Oracle Cloud Agent."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Flex Shape彻底解耦CPU与内存配比，杜绝固定套餐的资源浪费",
+      "Ampere A1 ARM提供极高性价比(Always Free永久免费4 OCPU + 24 GB RAM)",
+      "物理裸金属与RDMA RoCEv2低延迟GPU集群深受大模型训练与数据库青睐"
+    ],
+    "en": [
+      "Flex Shapes customize OCPU and RAM independently with zero waste",
+      "Always Free tier grants 4 Ampere ARM OCPUs + 24 GB RAM",
+      "Single-tenant Bare Metal and RDMA GPU clusters for AI and databases"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "高性价比ARM/x86微服务、OKE工作节点与跨云监控探针主机",
+      "严格合规零邻居噪声的单租户物理裸金属服务器",
+      "大规模AI训练RDMA GPU集群与Oracle高并发中间件"
+    ],
+    "en": [
+      "Cost-efficient OKE workers and cross-cloud monitoring probes",
+      "Zero-noisy-neighbor single-tenant Bare Metal",
+      "RDMA-interconnected GPU clusters for AI training"
+    ]
+  },
+  "dependencies": [
+    "oci-subnet",
+    "oci-block-volume",
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-oke",
+    "oci-nsg",
+    "aws-ec2"
+  ],
+  "networkProtocols": [
+    "HTTPS",
+    "SSH via OCI Bastion",
+    "Instance Metadata (169.254.169.254)"
+  ],
+  "securityPermissions": {
+    "zh": "使用Dynamic Group + Instance Principal替代API私钥文件；私有实例通过OCI Bastion临时会话接入免公网SSH。",
+    "en": "Use Dynamic Groups + Instance Principals instead of static API keys and access private VMs via OCI Bastion."
+  },
+  "configParameters": [
+    {
+      "name": "shape",
+      "example": "VM.Standard.E5.Flex",
+      "descZh": "灵活自定义OCPU与内存的弹性规格",
+      "descEn": "Flexible OCPU/memory VM shape"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨3个Fault Domains结合Instance Pool与Autoscaling Configuration实现高可用自愈。",
+    "en": "Use Instance Pools across Fault Domains 1/2/3 with Autoscaling policies."
+  },
+  "commonErrors": {
+    "zh": [
+      "混淆OCI的1 OCPU(x86等于2个超线程vCPU)与AWS 1 vCPU导致估算规格翻倍",
+      "忘记放行OS内部firewalld导致端口不通"
+    ],
+    "en": [
+      "Confusing 1 x86 OCPU (2 vCPUs) with 1 vCPU causes oversizing",
+      "Guest OS firewalld blocks app ports"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "实例通过OCI SDK调用Object Storage报401 NotAuthenticated",
+      "symptomEn": "Instance SDK calls fail with 401 NotAuthenticated",
+      "causeZh": "未创建匹配该Compartment/实例OCID的Dynamic Group，或未编写允许该Dynamic Group的IAM Policy",
+      "causeEn": "Missing Dynamic Group matching rule or missing IAM Policy for the Dynamic Group",
+      "fixZh": "创建Dynamic Group匹配instance.compartment.id，并在IAM Policy授予该组manage/read目标服务权限",
+      "fixEn": "Create a Dynamic Group matching instance.compartment.id and grant required IAM Policy statements"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_instance\" \"lab_vm\" {\n  availability_domain = data.oci_identity_availability_domains.lab_ads.availability_domains[0].name\n  compartment_id      = var.compartment_ocid\n  shape               = \"VM.Standard.E5.Flex\"\n  shape_config { ocpus = 1, memory_in_gbs = 8 }\n  display_name        = \"demo-oci-probe-01\"\n  create_vnic_details { subnet_id = oci_core_subnet.lab_oke_priv.id, assign_public_ip = false }\n}",
+    "preconditionsZh": "完整创建需追加source_details(平台镜像OCID)与SSH公钥metadata。",
+    "preconditionsEn": "Add source_details (image OCID) and SSH key metadata to launch.",
+    "costNoteZh": "E5.Flex按OCPU($0.03/h)与内存($0.002/GB·h)计费；A1 ARM前4 OCPU+24GB永久免费！",
+    "costNoteEn": "E5.Flex ~$0.03/OCPU-hr + $0.002/GB-hr; first 4 A1 ARM OCPUs + 24 GB RAM Always Free."
+  },
+  "cliExample": {
+    "code": "oci compute instance list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ec2",
+    "azure": "azure-vm",
+    "gcp": "gcp-compute-engine"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI中Instance Principal是如何实现与AWS EC2 IAM Role等价的无密钥鉴权的？",
+      "questionEn": "How do OCI Instance Principals mirror AWS EC2 IAM Roles?",
+      "answerZh": "管理员先定义Dynamic Group按规则动态纳管指定Compartment或标签的实例，再通过IAM Policy向该Dynamic Group授权；实例通过元数据服务自动获取短期X.509证书签名API请求。",
+      "answerEn": "Dynamic Groups match instances by rule and receive IAM Policies; instances fetch auto-rotated X.509 certificates from IMDS to sign OCI API calls."
+    }
+  ],
+  "speechZh": "OCI计算服务不仅支持按CPU和内存自由组合的Flex弹性虚拟机，还依托Off-Box硬件提供零损耗裸金属和永久免费的ARM套餐，并通过Dynamic Group与Instance Principal实现无密钥授权。",
+  "speechEn": "OCI Compute pairs custom-sized Flex VMs and single-tenant Bare Metal with Dynamic Groups and Instance Principals for keyless IAM authentication.",
+  "speechJa": "OCIコンピュートは柔軟なFlexシェイプ、ベアメタル、Instance Principalによる鍵不要認証を提供します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Compute/Concepts/computeoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

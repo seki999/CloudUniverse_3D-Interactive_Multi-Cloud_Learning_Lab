@@ -1,0 +1,146 @@
+{
+  "id": "k8s-pod",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes Pod",
+  "nameZh": "最小调度单元 (Pod)",
+  "nameJa": "Kubernetes Pod",
+  "category": "Workloads",
+  "modelType": "k8s-pod",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "Kubernetes中最小的可创建、调度和管理计算单元，封装一个或多个紧密协作的容器(含Init容器与原生Sidecar容器)，内部所有容器共享同一个Linux网络命名空间(同一Pod IP与localhost)及共享存储卷。",
+    "en": "The smallest deployable and schedulable compute unit in Kubernetes wrapping one or more tightly coupled containers sharing a single network namespace (same Pod IP & localhost) and Volumes."
+  },
+  "workingPrinciple": {
+    "zh": "kubelet首先启动一个极轻量的Pause(infra)容器来持有Network/IPC/UTS命名空间并由CNI赋予唯一Pod IP；随后业务主容器与Sidecar容器依次加入该命名空间，因此它们之间通过127.0.0.1零延迟通信，而Pod本身被视为随时可替换的临时(Ephemeral)实体。",
+    "en": "kubelet launches a Pause infra container to hold the shared Network namespace and CNI IP, then attaches Init, Sidecar, and App containers to communicate over localhost and shared Volumes. Pods are ephemeral and managed by controllers."
+  },
+  "internalStructure": {
+    "zh": "Pause Infra容器、Init Containers(前置初始化)、Native Sidecar Containers(日志/代理/Cloud SQL Proxy)、App Containers、Shared Volumes与Pod SecurityContext。",
+    "en": "Pause container, Init Containers, Native Sidecars, App Containers, Shared Volumes, and SecurityContext."
+  },
+  "keyFeatures": {
+    "zh": [
+      "同Pod内多容器共享同一IP、端口空间与共享磁盘，完美支持Sidecar/Ambassador模式",
+      "严格区分Pending/Running/Succeeded/Failed/Unknown五种Phase与详细容器状态",
+      "支持优雅停机(Graceful Termination)：先摘EndpointSlice+PreStop钩子再发SIGTERM实现零丢包"
+    ],
+    "en": [
+      "Shared IP/localhost and Volumes enable clean Sidecar & Init patterns",
+      "Clear lifecycle phases and container waiting/terminated diagnostics",
+      "Graceful termination coordinates Endpoint removal, PreStop hooks, and SIGTERM"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "承载微服务应用主容器+OpenTelemetry/Fluent Bit日志收集Sidecar",
+      "通过Init Container等待数据库就绪或拉取启动配置",
+      "作为Deployment、StatefulSet、DaemonSet和Job的底层运行载体"
+    ],
+    "en": [
+      "App container paired with Envoy/OTel/logging Sidecars",
+      "Init Containers for migrations or secret bootstrap",
+      "Execution unit for Deployments, StatefulSets, and Jobs"
+    ]
+  },
+  "dependencies": [
+    "k8s-node"
+  ],
+  "relatedServices": [
+    "k8s-container",
+    "k8s-deployment",
+    "k8s-service",
+    "k8s-network-policy"
+  ],
+  "networkProtocols": [
+    "Pod IPv4/IPv6 (CNI)",
+    "localhost IPC"
+  ],
+  "securityPermissions": {
+    "zh": "在Pod与Container级强制runAsNonRoot: true、readOnlyRootFilesystem: true、allowPrivilegeEscalation: false及drop ALL capabilities。",
+    "en": "Enforce runAsNonRoot, readOnlyRootFilesystem, allowPrivilegeEscalation: false, and capabilities.drop: [ALL]."
+  },
+  "configParameters": [
+    {
+      "name": "terminationGracePeriodSeconds",
+      "example": "30",
+      "descZh": "收到SIGTERM后等待处理完存量请求的宽限秒数",
+      "descEn": "Graceful shutdown window before SIGKILL"
+    }
+  ],
+  "highAvailability": {
+    "zh": "切勿在生产直接裸建孤立Pod；永远通过Deployment/StatefulSet等控制器管理多副本。",
+    "en": "Never run standalone bare Pods in production; always manage replicas via Deployment or StatefulSet."
+  },
+  "commonErrors": {
+    "zh": [
+      "容器启动即报错退出导致进入指数退避CrashLoopBackOff(10s/20s/40s...5m)",
+      "内存超limits触发退出码137 OOMKilled"
+    ],
+    "en": [
+      "Repeated container crashes enter exponential CrashLoopBackOff",
+      "Exceeding memory limits causes exit code 137 OOMKilled"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod状态显示CrashLoopBackOff反复重启",
+      "symptomEn": "Pod enters CrashLoopBackOff restart loop",
+      "causeZh": "应用启动配置/环境变量缺失、连接数据库失败、健康检查Liveness误杀或内存超limits触发OOMKilled",
+      "causeEn": "Missing config/env var, DB connection failure, bad Liveness probe, or memory limit OOMKilled",
+      "fixZh": "依次运行kubectl logs <pod> --previous查看上一次崩溃前日志，并用kubectl describe pod核实Exit Code与Events",
+      "fixEn": "Run kubectl logs <pod> --previous to inspect crash stack trace and kubectl describe pod for Exit Code/Events"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Production-hardened Pod security context inside Deployment template\n# security_context {\n#   run_as_non_root = true\n#   seccomp_profile { type = \"RuntimeDefault\" }\n# }",
+    "preconditionsZh": "应内嵌于Deployment或StatefulSet的Pod Template中。",
+    "preconditionsEn": "Embed inside Deployment or StatefulSet Pod templates.",
+    "costNoteZh": "按所在Node或无服务器Autopilot/Fargate请求资源计费。",
+    "costNoteEn": "Billed via underlying Node or Autopilot/Fargate resource requests."
+  },
+  "cliExample": {
+    "code": "kubectl logs -n demo-cloudlab-app deploy/demo-api --previous --tail=50",
+    "preconditionsZh": "加上--previous可精准读取崩溃重启前那一瞬间的报错栈！",
+    "preconditionsEn": "--previous captures logs from the crashed container instance.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ecs",
+    "azure": "azure-aks",
+    "gcp": "gcp-cloud-run",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么排查CrashLoopBackOff故障时kubectl logs必须加上--previous参数，以及如何区分OOMKilled？",
+      "questionEn": "Why pass --previous to kubectl logs for CrashLoopBackOff, and how do you spot OOMKilled?",
+      "answerZh": "默认kubectl logs只看正在启动的新容器往往空白，--previous才能看到上次崩掉容器的真实报错；在kubectl describe pod中若Last State Reason显示OOMKilled(Exit Code 137)即可确认内存超limits被内核强杀。",
+      "answerEn": "--previous fetches logs from the failed container before restart; kubectl describe pod explicitly reports Reason: OOMKilled (Exit 137)."
+    }
+  ],
+  "speechZh": "Pod是Kubernetes最小的调度单元，内部多个容器共享同一个IP地址和存储卷，便于组合主应用与日志或代理Sidecar。遇到CrashLoopBackOff故障时，务必用kubectl logs加--previous查看崩溃前日志。",
+  "speechEn": "A Pod is the smallest schedulable Kubernetes unit, sharing one network IP and volumes across its containers. Diagnose CrashLoopBackOff with kubectl logs --previous and kubectl describe pod.",
+  "speechJa": "PodはKubernetesの最小デプロイ単位で、複数コンテナが同一IPとボリュームを共有します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/workloads/pods/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,148 @@
+{
+  "id": "aws-cloudfront",
+  "platform": "aws",
+  "nameEn": "Amazon CloudFront",
+  "nameZh": "全球内容分发网络 (CloudFront)",
+  "nameJa": "Amazon CloudFront",
+  "category": "Networking & Edge",
+  "modelType": "gateway",
+  "layer": 1,
+  "crossCutting": [
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS全球边缘内容分发网络(CDN)，在全球数百个Edge Locations与Regional Edge Caches缓存静态与动态内容，并在网络边缘终结TLS 1.3与QUIC/HTTP3。",
+    "en": "AWS’s global Content Delivery Network caching static and dynamic content across hundreds of Edge Locations with TLS 1.3 and HTTP/3 termination at the edge."
+  },
+  "workingPrinciple": {
+    "zh": "用户请求由DNS路由到最近边缘节点完成低延迟TCP/TLS握手。若命中缓存直接返回；若未命中则经AWS私有骨干网回源(S3、ALB、API Gateway或自定义源站)，并通过Origin Shield进一步合并回源请求。",
+    "en": "User requests terminate TLS at the nearest Edge Location. Cache hits return immediately; cache misses traverse AWS private backbone to origins (S3, ALB, API Gateway) with optional Origin Shield consolidation."
+  },
+  "internalStructure": {
+    "zh": "Edge PoP缓存层、Regional Edge Cache、Origin Access Control(OAC)、CloudFront Functions/Lambda@Edge边缘计算与AWS WAF/Shield防护集成。",
+    "en": "Edge PoP caches, Regional Edge Caches, Origin Access Control (OAC), CloudFront Functions/Lambda@Edge, and integrated WAF/Shield."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持HTTP/3(QUIC)、TLS 1.3与Brotli压缩大幅加速首屏",
+      "通过OAC签名安全访问完全私有的S3存储桶",
+      "原生集成AWS Shield Standard防御L3/L4 DDoS与WAF防御L7攻击"
+    ],
+    "en": [
+      "HTTP/3, TLS 1.3, and Brotli acceleration at the edge",
+      "Origin Access Control (OAC) secures private S3 buckets",
+      "Native Shield Standard L3/L4 DDoS and WAF L7 protection"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "静态单页应用SPA(如Vue/React)搭配私有S3全球高速分发",
+      "加速动态API并隐藏后端ALB公网来源",
+      "视频点播、软件安装包分发与边缘A/B路由"
+    ],
+    "en": [
+      "Hosting static SPAs securely from private S3 buckets",
+      "Accelerating dynamic APIs and hiding backend ALB origins",
+      "Media streaming and edge header rewriting"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-s3",
+    "aws-alb",
+    "aws-waf",
+    "aws-route53"
+  ],
+  "networkProtocols": [
+    "HTTPS / HTTP/2 / HTTP/3 (QUIC UDP/443)",
+    "TLS 1.3"
+  ],
+  "securityPermissions": {
+    "zh": "使用OAC替代旧版OAI访问私有S3；若回源ALB，需校验自定义Secret Header或托管Prefix List防止绕过CDN直连源站。",
+    "en": "Use OAC for private S3 buckets and restrict ALB origins via CloudFront managed prefix lists and custom origin headers."
+  },
+  "configParameters": [
+    {
+      "name": "viewer_protocol_policy",
+      "example": "redirect-to-https",
+      "descZh": "强制HTTP跳转HTTPS",
+      "descEn": "Force HTTPS redirection for viewers"
+    },
+    {
+      "name": "origin_access_control",
+      "example": "sigv4",
+      "descZh": "对S3源站使用SigV4签名访问",
+      "descEn": "SigV4 signing to private S3 origin"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全球边缘自动容灾并支持Origin Group主备源站自动故障转移。",
+    "en": "Global edge resilience with Origin Groups for automated primary-to-secondary origin failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "缓存策略配置不当导致带Cookie的用户私有数据被误缓存",
+      "ACM证书未创建在us-east-1导致无法绑定CloudFront"
+    ],
+    "en": [
+      "Over-broad cache policy caches personalized responses",
+      "ACM certificate not created in us-east-1 fails attachment"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "CloudFront返回403 AccessDenied访问私有S3",
+      "symptomEn": "CloudFront returns 403 AccessDenied from private S3 origin",
+      "causeZh": "S3桶策略未授权该CloudFront Distribution ARN的s3:GetObject，或对象不存在且无ListBucket权限",
+      "causeEn": "S3 bucket policy lacks OAC GetObject permission for the Distribution ARN",
+      "fixZh": "配置OAC并在S3 Bucket Policy按AWS:SourceArn放行cloudFront.amazonaws.com读取",
+      "fixEn": "Attach OAC and update S3 Bucket Policy granting cloudfront.amazonaws.com s3:GetObject scoped to SourceArn"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_cloudfront_origin_access_control\" \"lab_oac\" {\n  name                              = \"demo-s3-oac\"\n  origin_access_control_origin_type = \"s3\"\n  signing_behavior                  = \"always\"\n  signing_protocol                  = \"sigv4\"\n}",
+    "preconditionsZh": "自定义域名TLS证书必须在us-east-1区域的ACM中申请。",
+    "preconditionsEn": "Custom domain ACM certificates for CloudFront must reside in us-east-1.",
+    "costNoteZh": "按出站流量与请求数计费；AWS免费套餐每月包含1TB免费出站流量。",
+    "costNoteEn": "Billed per GB egress and HTTP requests; free tier includes 1 TB/month egress."
+  },
+  "cliExample": {
+    "code": "aws cloudfront create-invalidation --distribution-id E1DEMO12345678 --paths \"/index.html\" \"/assets/*\"",
+    "preconditionsZh": "需具备cloudfront:CreateInvalidation权限。",
+    "preconditionsEn": "Requires cloudfront:CreateInvalidation permission.",
+    "costNoteZh": "每月前1000条失效路径免费。",
+    "costNoteEn": "First 1,000 invalidation paths per month are free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-front-door",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么CloudFront使用的ACM证书必须在us-east-1创建？",
+      "questionEn": "Why must ACM certificates for CloudFront be provisioned in us-east-1?",
+      "answerZh": "CloudFront控制平面托管在us-east-1全球控制区域，边缘节点统一从us-east-1同步证书与分发配置。",
+      "answerEn": "CloudFront’s global control plane operates in us-east-1 and distributes certificates from there to all edge PoPs."
+    }
+  ],
+  "speechZh": "Amazon CloudFront是全球内容分发网络，它在距离用户最近的边缘节点完成TLS 1.3和HTTP/3握手，显著降低延迟，并能通过OAC安全访问完全私有的S3存储桶。",
+  "speechEn": "Amazon CloudFront accelerates static and dynamic workloads at global edge PoPs with TLS 1.3 and HTTP/3, while Origin Access Control keeps S3 origins completely private.",
+  "speechJa": "Amazon CloudFrontは世界中のエッジロケーションでTLS終端とキャッシュを行い低遅延配信を実現します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html",
+  "verifiedDate": "2026-12-01"
+}

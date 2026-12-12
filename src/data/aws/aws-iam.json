@@ -1,0 +1,149 @@
+{
+  "id": "aws-iam",
+  "platform": "aws",
+  "nameEn": "AWS IAM",
+  "nameZh": "身份与访问管理 (AWS IAM)",
+  "nameJa": "AWS IAM",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "AWS全局身份认证(AuthN)与细粒度权限授权(AuthZ)核心治理服务，通过Role、Policy、Identity Center与Organizations SCP控制谁在何种条件下能对哪些云资源执行何种操作。",
+    "en": "AWS’s global Authentication and fine-grained Authorization service governing who can perform which actions on which resources under what conditions via Roles, Policies, and SCPs."
+  },
+  "workingPrinciple": {
+    "zh": "每次AWS API请求(SigV4签名)都会触发IAM策略求值引擎：显式Deny一票否决 -> 评估Organizations SCP/Permissions Boundary/Session Policy交集 -> 检验Identity Policy或Resource Policy是否存在显式Allow -> 否则默认隐式Deny。",
+    "en": "Every SigV4-signed API call passes through the IAM evaluation engine: Explicit Deny always wins, followed by intersections with SCPs and Permission Boundaries, requiring an Explicit Allow or falling back to Implicit Deny."
+  },
+  "internalStructure": {
+    "zh": "Principals(IAM Role/User/Federated Identity)、Identity-based & Resource-based JSON Policies、Permissions Boundaries、IAM Access Analyzer与IAM Identity Center(SSO)。",
+    "en": "Principals (Roles/Users/SSO), Identity & Resource Policies, Permission Boundaries, Access Analyzer, and IAM Identity Center."
+  },
+  "keyFeatures": {
+    "zh": [
+      "遵循显式拒绝绝对优先与默认隐式拒绝零信任评估逻辑",
+      "推崇IAM Role短期凭证替代长期静态Access Key",
+      "支持基于标签的ABAC动态权限扩展与Access Analyzer外暴露巡检"
+    ],
+    "en": [
+      "Explicit-Deny-wins and default-Implicit-Deny evaluation",
+      "Short-lived IAM Roles eliminate static Access Keys",
+      "Tag-based ABAC scaling and Access Analyzer findings"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为EC2、Lambda、EKS Pod授予访问S3/DynamoDB的最小权限Role",
+      "跨账户AssumeRole实现开发/测试/生产多账户安全隔离",
+      "GitHub Actions通过OIDC联邦无密钥部署Terraform与生产应用"
+    ],
+    "en": [
+      "Granting least-privilege Roles to EC2, Lambda, and EKS Pods",
+      "Cross-account AssumeRole governance across environments",
+      "Keyless CI/CD via GitHub Actions OIDC federation"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "aws-sts",
+    "aws-kms",
+    "aws-cloudtrail",
+    "aws-ec2",
+    "aws-lambda"
+  ],
+  "networkProtocols": [
+    "HTTPS IAM Control API (TCP/443)",
+    "AWS Signature Version 4 (SigV4)",
+    "OIDC / SAML 2.0"
+  ],
+  "securityPermissions": {
+    "zh": "彻底锁定Root账户并开启硬件MFA；人类登录统一走IAM Identity Center；禁止给生产角色授予AdministratorAccess或Action:*。",
+    "en": "Lock down Root with hardware MFA, federate humans via IAM Identity Center, and avoid wildcard AdministratorAccess roles."
+  },
+  "configParameters": [
+    {
+      "name": "Effect",
+      "example": "Allow / Deny",
+      "descZh": "策略生效动作(Deny永远优先)",
+      "descEn": "Policy effect (Explicit Deny always overrides Allow)"
+    },
+    {
+      "name": "Condition",
+      "example": "aws:SecureTransport=true",
+      "descZh": "上下文鉴权条件约束",
+      "descEn": "Contextual authorization guardrail"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全局高可用控制平面，数据平面策略缓存分布于全球各Region。",
+    "en": "Global control plane with resilient regional policy evaluation caches."
+  },
+  "commonErrors": {
+    "zh": [
+      "跨账户访问只在源角色加Allow却忘记目标资源策略(如S3/KMS)授权导致AccessDenied",
+      "SCP或Permissions Boundary未放行导致即使附加了Admin策略依然被拒"
+    ],
+    "en": [
+      "Cross-account call fails when target resource policy omits Allow",
+      "SCP or Permission Boundary blocks actions even with Admin identity policy"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "API调用返回AccessDeniedException且身份策略已包含Allow",
+      "symptomEn": "API fails with AccessDeniedException despite identity Allow",
+      "causeZh": "存在显式Deny、未通过Organizations SCP/VPC Endpoint Policy，或跨账户缺少Trust/Resource Policy",
+      "causeEn": "Explicit Deny, SCP/Endpoint Policy restriction, or missing cross-account trust/resource policy",
+      "fixZh": "使用IAM Policy Simulator与CloudTrail错误信息定位具体拦截层(SCP/Boundary/Resource Policy)",
+      "fixEn": "Use IAM Policy Simulator and CloudTrail error messages to identify the exact blocking policy layer"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_iam_role\" \"lab_app_role\" {\n  name = \"demo-least-priv-app-role\"\n  assume_role_policy = jsonencode({\n    Version = \"2012-10-17\"\n    Statement = [{\n      Action    = \"sts:AssumeRole\"\n      Effect    = \"Allow\"\n      Principal = { Service = \"lambda.amazonaws.com\" }\n    }]\n  })\n}",
+    "preconditionsZh": "创建Role后须附加最小权限aws_iam_role_policy限定具体Action与Resource ARN。",
+    "preconditionsEn": "Attach a least-privilege aws_iam_role_policy scoped to exact Actions and Resource ARNs.",
+    "costNoteZh": "AWS IAM服务本身完全免费。",
+    "costNoteEn": "AWS IAM is completely free."
+  },
+  "cliExample": {
+    "code": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::111122223333:role/demo-least-priv-app-role --action-names s3:GetObject --resource-arns arn:aws:s3:::demo-bucket/file.txt",
+    "preconditionsZh": "需具备iam:SimulatePrincipalPolicy权限；替换占位账户ID。",
+    "preconditionsEn": "Requires iam:SimulatePrincipalPolicy; substitute fictional account ID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-entra-id",
+    "gcp": "gcp-iam",
+    "oci": "oci-iam",
+    "kubernetes": "k8s-rbac"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "同账户内与跨账户访问时，Identity Policy和Resource Policy的求值有何不同？",
+      "questionEn": "How does IAM evaluation differ between same-account and cross-account calls?",
+      "answerZh": "同账户内只要Identity Policy或Resource Policy任一显式Allow且无Deny即通过；跨账户则必须双方同时显式Allow(Trust/Identity + Resource)才放行。",
+      "answerEn": "Same-account succeeds if either identity or resource policy allows (with no Deny); cross-account requires explicit Allow on BOTH sides."
+    }
+  ],
+  "speechZh": "AWS IAM是云安全的根基。请牢记它的黄金评估法则：显式拒绝永远一票否决，其余默认隐式拒绝。生产环境应全面使用IAM Role和短期令牌，彻底告别长期静态密钥。",
+  "speechEn": "AWS IAM is the foundation of cloud security. Its golden rule: an Explicit Deny always wins, and everything not explicitly allowed is implicitly denied. Always prefer short-lived IAM Roles over static keys.",
+  "speechJa": "AWS IAMは明示的Deny最優先・デフォルト暗黙的Denyの原則でアクセス制御を行う基盤サービスです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html",
+  "verifiedDate": "2026-12-01"
+}

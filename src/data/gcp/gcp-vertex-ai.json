@@ -1,0 +1,143 @@
+{
+  "id": "gcp-vertex-ai",
+  "platform": "gcp",
+  "nameEn": "Vertex AI & Cloud Monitoring",
+  "nameZh": "企业 AI 平台与可观测性 (Vertex AI / Ops)",
+  "nameJa": "Vertex AI / Cloud Monitoring",
+  "category": "AI & Observability",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "observability",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "Google Cloud统一生成式AI/MLOps平台(Vertex AI)与全栈可观测套件(Cloud Monitoring / Logging / Trace)，提供Gemini大模型API、Vector Search、RAG Engine、Agent Builder与PromQL统一监控。",
+    "en": "Google Cloud’s unified generative AI/MLOps platform (Vertex AI—Gemini API, Vector Search, RAG Engine, Agent Builder) paired with Cloud Operations observability (Monitoring, Logging, Trace)."
+  },
+  "workingPrinciple": {
+    "zh": "应用通过IAM鉴权私网调用Vertex AI Gemini多模态模型、Vertex AI Vector Search(ScaNN超高速亿级向量引擎)与Agent Builder构建生产级RAG智能体，同时全链路指标、日志与OpenTelemetry Trace统一汇入Cloud Monitoring与Cloud Logging实现端到端观测。",
+    "en": "Applications invoke Gemini models, ScaNN-based Vector Search, and Agent Builder over IAM-authenticated Private Service Connect while streaming PromQL metrics, logs, and OpenTelemetry traces into Cloud Operations."
+  },
+  "internalStructure": {
+    "zh": "Vertex AI Model Garden(Gemini/Claude/Llama)、Vertex AI RAG Engine & Vector Search(ScaNN)、Agent Builder、Cloud Monitoring(Managed Prometheus)与Cloud Logging/Trace。",
+    "en": "Model Garden, RAG Engine & ScaNN Vector Search, Agent Builder, Managed Prometheus Cloud Monitoring, and Cloud Logging/Trace."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持超大上下文窗口多模态Gemini模型与Google Search实时联网事实校验(Grounding)",
+      "基于Google ScaNN算法的Vector Search提供毫秒级亿级向量召回",
+      "Cloud Monitoring原生兼容OpenTelemetry与Managed Service for Prometheus"
+    ],
+    "en": [
+      "Long-context multimodal Gemini models with Search & Enterprise RAG Grounding",
+      "ScaNN-powered Vector Search delivers millisecond recall at billion scale",
+      "Native OpenTelemetry and Google Cloud Managed Prometheus observability"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业多模态文档/视频RAG知识问答与AI Agent自动化运维助手",
+      "端到端MLOps模型微调、评估(GenAI Evaluation)与托管GPU推理",
+      "统一采集GKE/Cloud Run/Interconnect的PromQL指标与结构化日志告警"
+    ],
+    "en": [
+      "Enterprise multimodal RAG Q&A and Agentic workflows",
+      "End-to-end MLOps fine-tuning, evaluation, and GPU serving",
+      "Unified PromQL metrics, logs, and SLO alerting across GCP"
+    ]
+  },
+  "dependencies": [
+    "gcp-iam",
+    "gcp-cloud-storage"
+  ],
+  "relatedServices": [
+    "gcp-bigquery",
+    "gcp-gke",
+    "aws-bedrock",
+    "mc-rag-pipeline"
+  ],
+  "networkProtocols": [
+    "HTTPS / gRPC Vertex API (TCP/443)",
+    "OTLP / PromQL"
+  ],
+  "securityPermissions": {
+    "zh": "结合VPC Service Controls确保企业Prompt、RAG文档与微调权重绝不流出私有安全边界，客户数据绝不用于训练公共模型。",
+    "en": "Wrap Vertex AI inside VPC Service Controls to prevent prompt/data exfiltration; customer prompts are never used to train base models."
+  },
+  "configParameters": [
+    {
+      "name": "location",
+      "example": "asia-northeast1",
+      "descZh": "支持数据驻留保证的AI推理Region",
+      "descEn": "Data-residency-compliant AI endpoint Region"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多Zone托管推理与全球模型路由自动防止单区配额限流。",
+    "en": "Multi-Zone managed serving with dynamic shared quota and global fallback."
+  },
+  "commonErrors": {
+    "zh": [
+      "高并发批量调用未配置退避重试触发429 Resource Exhausted",
+      "未设Cloud Logging排除过滤器导致高噪音调试日志产生额外存储费用"
+    ],
+    "en": [
+      "Unthrottled burst calls trigger 429 Resource Exhausted",
+      "Unfiltered verbose debug logs increase Cloud Logging costs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Vertex AI API返回429 Resource Exhausted或RAG检索延迟偏高",
+      "symptomEn": "Vertex AI returns 429 or elevated RAG latency",
+      "causeZh": "突发Token请求超过默认Pay-as-you-go配额，或Vector Search索引未按流式更新/分片调优",
+      "causeEn": "Burst exceeded PayGo quota or Vector Search index shards under-provisioned",
+      "fixZh": "对核心生产推理申请Provisioned Throughput，启用Prompt Caching并配置指数退避重试",
+      "fixEn": "Reserve Provisioned Throughput for critical workloads, enable Context Caching, and add exponential backoff"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_vertex_ai_index\" \"lab_scann\" {\n  region       = \"asia-northeast1\"\n  display_name = \"demo-rag-vector-index\"\n  metadata {\n    contents_delta_uri = \"gs://demo-cloudlab-gcs-001/embeddings/\"\n    config {\n      dimensions                  = 768\n      approximate_neighbors_count = 10\n      algorithm_config { tree_ah_config { leaf_node_embedding_count = 500 } }\n    }\n  }\n}",
+    "preconditionsZh": "需先启用aiplatform.googleapis.com并在GCS放置初始向量JSONL文件。",
+    "preconditionsEn": "Requires aiplatform.googleapis.com and initial embeddings URI in GCS.",
+    "costNoteZh": "Gemini按百万输入/输出Token计费；Vector Search部署Endpoint按节点小时计费，实验后请取消部署！",
+    "costNoteEn": "Gemini bills per million tokens; deployed Vector Search endpoints bill per node-hour."
+  },
+  "cliExample": {
+    "code": "gcloud ai endpoints list --region=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI并启用aiplatform API。",
+    "preconditionsEn": "Requires gcloud auth and aiplatform API.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-bedrock",
+    "azure": "azure-monitor",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "企业落地Vertex AI RAG时，Context Caching和Grounding分别解决什么核心问题？",
+      "questionEn": "What problems do Context Caching and Grounding solve in enterprise Vertex AI?",
+      "answerZh": "Context Caching缓存反复复用的大型系统提示/文档前缀大幅降低Token成本和首字延迟；Grounding把模型回答锚定到企业私有知识库并输出引用出处，显著抑制幻觉。",
+      "answerEn": "Context Caching cuts cost and latency for repeated large prompts, while Grounding anchors answers to verified enterprise docs with citations to curb hallucinations."
+    }
+  ],
+  "speechZh": "Vertex AI是谷歌云统一的生成式AI平台，聚合了Gemini多模态模型、ScaNN亿级向量检索和Agent Builder，并可借助VPC Service Controls把企业AI数据严密锁在私网边界之内。",
+  "speechEn": "Vertex AI unifies Gemini multimodal models, ScaNN Vector Search, RAG Engine, and Agent Builder alongside OpenTelemetry Cloud Operations observability.",
+  "speechJa": "Vertex AIはGemini・ScaNNベクトル検索・Agent Builderと統合監視を提供する生成AI基盤です。",
+  "officialDocsUrl": "https://cloud.google.com/vertex-ai/docs/start/introduction-unified-platform",
+  "verifiedDate": "2026-12-01"
+}

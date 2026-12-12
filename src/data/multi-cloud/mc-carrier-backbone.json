@@ -1,0 +1,148 @@
+{
+  "id": "mc-carrier-backbone",
+  "platform": "multi-cloud",
+  "nameEn": "Carrier Optical / MPLS Backbone",
+  "nameZh": "运营商跨云专线骨干网 (Carrier Network)",
+  "nameJa": "キャリア閉域バックボーン網",
+  "category": "Multi-Cloud Interconnect",
+  "modelType": "carrier",
+  "layer": 3,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "位于AWS Direct Connect与OCI FastConnect/Azure ExpressRoute之间的电信运营商或云交换中心(如Equinix Fabric / Megaport MCR)虚拟云路由器与高可靠光纤骨干网，提供低延迟、无公网抖动的跨云L2/L3私网桥接。",
+    "en": "The telecom carrier or cloud-exchange (Equinix Fabric / Megaport MCR) optical backbone and virtual cloud router bridging AWS Direct Connect and OCI FastConnect / Azure ExpressRoute privately."
+  },
+  "workingPrinciple": {
+    "zh": "运营商虚拟云路由器(如ASN 65001)一端通过802.1Q VLAN(如VLAN 101)与AWS Direct Connect Private VIF建立eBGP邻居，另一端通过VLAN 201与OCI FastConnect Virtual Circuit(Oracle ASN 31898)建立eBGP邻居，实时转发并策略过滤两端云网段(10.20.0.0/16 ↔ 10.50.0.0/16)。",
+    "en": "A carrier virtual cloud router (e.g., ASN 65001) peers via eBGP over 802.1Q VLAN 101 with AWS Direct Connect and VLAN 201 with OCI FastConnect (ASN 31898), privately forwarding routes between 10.20.0.0/16 and 10.50.0.0/16."
+  },
+  "internalStructure": {
+    "zh": "双物理冗余Colocation机房接入点(PoP)、L1单模光纤交叉连接、L2 802.1Q/QinQ虚拟电路、L3云路由器(MCR/VCR)与双活BGP+BFD会话。",
+    "en": "Diverse PoPs, L1 single-mode fiber cross-connects, L2 802.1Q circuits, L3 virtual cloud router, and active-active BGP + BFD."
+  },
+  "keyFeatures": {
+    "zh": [
+      "将传统数月拉物理光纤周期缩短至分钟级软件定义云交换(SDCI)开通",
+      "实现AWS ↔ OCI跨云低至2-5ms超低同城延迟(如东京Equinix TY2/TY4)",
+      "彻底绕过公网BGP拥塞与高昂互联网出站流量费"
+    ],
+    "en": [
+      "Software-defined cloud exchanges provision AWS-to-OCI links in minutes",
+      "Achieves sub-5ms metro cross-cloud latency (e.g., Tokyo PoP)",
+      "Bypasses public Internet jitter and slashes egress costs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC → VGW → DXGW → Direct Connect → 模拟运营商网络 → FastConnect → OCI DRG → VCN → OKE跨云实战拓扑",
+      "金融与制造业核心系统跨多云双活容灾与低延迟数据库互联"
+    ],
+    "en": [
+      "Full AWS-to-OCI cross-cloud dedicated interconnect and telemetry lab",
+      "Active-active multi-cloud financial and ERP architectures"
+    ]
+  },
+  "dependencies": [
+    "aws-direct-connect",
+    "oci-fastconnect"
+  ],
+  "relatedServices": [
+    "mc-bgp-peering",
+    "mc-vlan-8021q",
+    "aws-dxgw",
+    "oci-drg"
+  ],
+  "networkProtocols": [
+    "10G/100G Optical",
+    "IEEE 802.1Q",
+    "eBGP (TCP/179)",
+    "BFD",
+    "MPLS"
+  ],
+  "securityPermissions": {
+    "zh": "在云路由器配置严格前缀过滤(Prefix Lists)与最大路由数限制，仅转发经审批的私有RFC 1918云网段并启用BGP MD5认证。",
+    "en": "Apply strict BGP prefix filters, max-prefix caps, and MD5 authentication on both AWS and OCI virtual router interfaces."
+  },
+  "configParameters": [
+    {
+      "name": "carrier_asn",
+      "example": "65001",
+      "descZh": "模拟运营商云路由器私有BGP ASN",
+      "descEn": "Simulated carrier virtual router BGP ASN"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨两个不同物理数据中心PoP(如TY2与TY4)各建一条独立电路加双云路由器形成全冗余架构。",
+    "en": "Deploy dual virtual routers across two independent physical PoPs for full path diversity."
+  },
+  "commonErrors": {
+    "zh": [
+      "单点云路由器未建双活导致运营商维护期间跨云中断",
+      "运营商路由器忘记配置跨接口BGP路由重分发或AS-Path过滤导致两端互相学不到路由"
+    ],
+    "en": [
+      "Single carrier virtual router causes outage during maintenance",
+      "Missing BGP route redistribution on carrier router isolates AWS and OCI"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AWS与OCI侧物理端口均UP，但双方路由表互相看不见对方CIDR",
+      "symptomEn": "Both AWS and OCI links UP yet neither cloud sees the other’s CIDR",
+      "causeZh": "运营商虚拟云路由器BGP过滤策略拒绝通告前缀、MD5密码错误或两云ASN配置冲突",
+      "causeEn": "Carrier router BGP filter dropped prefixes, MD5 mismatch, or ASN conflict",
+      "fixZh": "检查云路由器show ip bgp summary与received/advertised-routes核实10.20.0.0/16与10.50.0.0/16双向重分发",
+      "fixEn": "Inspect carrier router BGP summary and advertised/received prefix tables for both 10.20.0.0/16 and 10.50.0.0/16"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Fictional multi-cloud carrier virtual router modeling (provider-agnostic lab example)\nlocals {\n  simulated_carrier_interconnect = {\n    carrier_asn   = 65001\n    aws_vlan_id   = 101\n    oci_vlan_id   = 201\n    aws_cidr      = \"10.20.0.0/16\"\n    oci_cidr      = \"10.50.0.0/16\"\n  }\n}",
+    "preconditionsZh": "真实环境可使用Equinix Metal/Fabric或Megaport官方Terraform Provider自动化编排。",
+    "preconditionsEn": "Use official Equinix Fabric or Megaport Terraform providers in real deployments.",
+    "costNoteZh": "云交换虚拟路由器与虚拟电路按带宽月租计费(1Gbps约$300-$600/月，不含云端端口费)。",
+    "costNoteEn": "Cloud exchange virtual router + circuits bill monthly by bandwidth (~$300–$600/mo for 1G)."
+  },
+  "cliExample": {
+    "code": "# Simulated carrier router diagnostic check\n# show ip bgp summary && show ip bgp neighbors 169.254.101.1 advertised-routes",
+    "preconditionsZh": "实际排障通过运营商门户Looking Glass或MCR控制台查看实时BGP状态。",
+    "preconditionsEn": "Inspect real sessions via carrier portal Looking Glass or MCR console.",
+    "costNoteZh": "门户诊断免费。",
+    "costNoteEn": "Portal diagnostics free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-direct-connect",
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-interconnect",
+    "oci": "oci-fastconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么跨云专线架构中常在AWS Direct Connect和OCI FastConnect之间放置Megaport MCR/Equinix虚拟云路由器？",
+      "questionEn": "Why place a carrier virtual cloud router (MCR/Network Edge) between AWS Direct Connect and OCI FastConnect?",
+      "answerZh": "因为AWS Direct Connect和OCI FastConnect都要求对端主动发起三层eBGP邻居协商，不能将两家云的二层端口直接硬接，必须由中间三层云路由器终结两端VLAN并做eBGP路由交换。",
+      "answerEn": "Both Direct Connect and FastConnect expect a Layer 3 eBGP peer; a carrier virtual router terminates both 802.1Q VLANs and exchanges eBGP prefixes between AWS and OCI."
+    }
+  ],
+  "speechZh": "运营商跨云专线骨干网是连接AWS Direct Connect与OCI FastConnect的中枢桥梁。中间的虚拟云路由器一端终结AWS的802.1Q VLAN，另一端终结OCI的FastConnect，通过eBGP动态交换两朵云的私网路由。",
+  "speechEn": "The carrier optical backbone and virtual cloud router bridge AWS Direct Connect and OCI FastConnect privately, terminating 802.1Q VLANs on both ends and exchanging eBGP routes.",
+  "speechJa": "キャリア閉域網の仮想クラウドルーターがAWS Direct ConnectとOCI FastConnectをBGPで橋渡しします。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnect.htm",
+  "verifiedDate": "2026-12-01"
+}

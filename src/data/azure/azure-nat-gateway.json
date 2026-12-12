@@ -1,0 +1,142 @@
+{
+  "id": "azure-nat-gateway",
+  "platform": "azure",
+  "nameEn": "Azure NAT Gateway",
+  "nameZh": "Azure NAT 网关",
+  "nameJa": "Azure NAT ゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "完全托管的高弹性出站SNAT服务，直接关联到Azure VNet子网，为子网内所有私有实例提供确定性的固定公网出站IP及每公网IP高达64,512个SNAT端口，彻底根治SNAT端口耗尽。",
+    "en": "A managed outbound-only SNAT service attached directly to VNet subnets, providing deterministic public IPs and 64,512 SNAT ports per public IP to eliminate SNAT exhaustion."
+  },
+  "workingPrinciple": {
+    "zh": "附加到子网后自动接管该子网全部出站互联网流量(优先级高于Load Balancer默认出站与实例公网IP)，动态分配高达16个Public IP或Public IP Prefix执行源地址转换，同时严格拒绝外部主动入站连接。",
+    "en": "Overrides default outbound paths on attached subnets, dynamically pooling SNAT ports across up to 16 Public IPs or a Public IP Prefix while blocking unsolicited inbound connections."
+  },
+  "internalStructure": {
+    "zh": "NAT Gateway托管网关实例、最多16个Public IP/Prefix、最多100万并发连接端口池与空闲超时配置(4-120分钟)。",
+    "en": "Managed NAT engine, up to 16 Public IPs/Prefixes, 1M+ SNAT port pool, and configurable idle timeout."
+  },
+  "keyFeatures": {
+    "zh": [
+      "每个Public IP提供全量64,512个动态共享SNAT端口，解决AKS/App Service出网耗尽",
+      "确定性固定出网IP便于合作方防火墙白名单",
+      "无需在路由表写额外UDR，直接挂载子网即生效"
+    ],
+    "en": [
+      "64,512 dynamically pooled SNAT ports per Public IP eliminate AKS port exhaustion",
+      "Deterministic static egress IP(s) for partner allowlists",
+      "Direct subnet attachment with no UDR edits required"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AKS集群与VMSS大规模私有工作负载出站访问外部API",
+      "替代即将退役的Azure默认隐式出站互联网访问",
+      "高并发爬虫、Webhook推送与微服务出网聚合"
+    ],
+    "en": [
+      "AKS clusters and VMSS making high-concurrency outbound HTTPS calls",
+      "Replacing deprecated Azure default implicit outbound access",
+      "Static egress allowlisting for external financial APIs"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet",
+    "azure-subnet"
+  ],
+  "relatedServices": [
+    "azure-load-balancer",
+    "azure-aks",
+    "azure-vm"
+  ],
+  "networkProtocols": [
+    "SNAT / PAT (TCP/UDP)"
+  ],
+  "securityPermissions": {
+    "zh": "仅允许出站发起连接，天然阻断互联网主动入站扫描。",
+    "en": "Outbound-only design blocks unsolicited Internet ingress natively."
+  },
+  "configParameters": [
+    {
+      "name": "idle_timeout_in_minutes",
+      "example": "4",
+      "descZh": "TCP空闲连接回收时间(建议4-10分钟加快端口复用)",
+      "descEn": "Idle timeout in minutes for SNAT port reclamation"
+    }
+  ],
+  "highAvailability": {
+    "zh": "标准SKU按区域或指定可用区部署；生产建议配合Zonal子网架构或双NAT配置。",
+    "en": "Built-in zone resiliency within assigned zone; align with zonal subnet strategy."
+  },
+  "commonErrors": {
+    "zh": [
+      "闲置超时设得过大(如120分钟)导致短连接高并发场景SNAT端口回收缓慢",
+      "一个子网误挂多个NAT Gateway(单子网限挂1个)"
+    ],
+    "en": [
+      "Excessively long idle timeout slows SNAT port reuse",
+      "Attempting to attach more than one NAT Gateway per subnet"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AKS Pod调用外部HTTPS偶发Connection Reset并出现SNAT丢包指标",
+      "symptomEn": "AKS outbound HTTPS sees drops and SNAT connection failures",
+      "causeZh": "未使用NAT Gateway而依赖Standard LB固定小额预分配SNAT端口导致耗尽",
+      "causeEn": "Default Load Balancer static SNAT port allocation exhausted under concurrency",
+      "fixZh": "为AKS节点子网绑定Azure NAT Gateway并配置Public IP Prefix，将idle_timeout保持4分钟",
+      "fixEn": "Attach Azure NAT Gateway with a Public IP Prefix to the AKS node subnet"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_nat_gateway\" \"lab_nat\" {\n  name                    = \"demo-lab-natgw\"\n  location                = azurerm_resource_group.lab_rg.location\n  resource_group_name     = azurerm_resource_group.lab_rg.name\n  sku_name                = \"Standard\"\n  idle_timeout_in_minutes = 4\n}",
+    "preconditionsZh": "需配套创建Standard Public IP并关联到目标子网。",
+    "preconditionsEn": "Associate with a Standard Public IP and target subnet.",
+    "costNoteZh": "按小时(约$0.045/h)加每GB数据处理费(约$0.045/GB)。",
+    "costNoteEn": "Billed ~$0.045/hr plus ~$0.045/GB processed."
+  },
+  "cliExample": {
+    "code": "az network nat gateway list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-nat-gateway",
+    "gcp": "gcp-cloud-nat",
+    "oci": "oci-nat-gateway"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么AKS集群在Azure上强烈推荐挂载NAT Gateway而不是用Load Balancer默认SNAT？",
+      "questionEn": "Why attach Azure NAT Gateway to AKS instead of relying on Load Balancer SNAT?",
+      "answerZh": "Load Balancer静态按节点预分配少量端口极易在单节点高并发时耗尽，而NAT Gateway动态全子网池化每IP 64,512端口且支持挂16个IP。",
+      "answerEn": "NAT Gateway dynamically pools 64,512 SNAT ports per IP across the subnet rather than rigid per-node LB allocations."
+    }
+  ],
+  "speechZh": "Azure NAT网关直接挂载到子网，为私有工作负载提供高达64512个动态池化SNAT端口和固定出网IP，彻底根治AKS高并发出网端口耗尽问题。",
+  "speechEn": "Azure NAT Gateway attaches directly to subnets to provide deterministic public egress IPs and dynamically pooled SNAT ports, eliminating port exhaustion.",
+  "speechJa": "Azure NATゲートウェイはサブネット単位でSNATポート枯渇を防ぎ、固定送信元IPを提供します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,140 @@
+{
+  "id": "mc-terraform-iac",
+  "platform": "multi-cloud",
+  "nameEn": "Terraform Multi-Cloud IaC Engine",
+  "nameZh": "跨云基础设施即代码 (Terraform)",
+  "nameJa": "Terraform マルチクラウド IaC",
+  "category": "DevOps & IaC",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "devops-iac",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "业界事实标准的跨云声明式基础设施即代码(IaC)编排引擎(含开源OpenTofu)，使用统一HCL语法与Provider插件同时编排AWS、Azure、GCP、OCI及Kubernetes全栈资源。",
+    "en": "The industry-standard multi-cloud declarative Infrastructure as Code engine (alongside open-source OpenTofu) managing AWS, Azure, GCP, OCI, and Kubernetes uniformly via HCL and Providers."
+  },
+  "workingPrinciple": {
+    "zh": "核心工作流为`init`(下载Provider插件与初始化远程State) -> `plan`(刷新当前云态与State比对并构建依赖DAG输出精准增删改计划) -> `apply`(加分布式锁按拓扑并行调用各云API执行变更并写回加密Remote State)。",
+    "en": "Executes init (plugins + remote state) -> plan (refreshes real state against HCL DAG to preview exact add/change/destroy diffs) -> apply (acquires distributed state lock and reconciles cloud APIs in parallel)."
+  },
+  "internalStructure": {
+    "zh": "HCL Modules可复用模块、Providers(aws/azurerm/google/oci/kubernetes)、Remote State Backend(S3/GCS/Blob加密存储+原生Lockfile锁定)、Plan/Apply DAG引擎与Drift Detection。",
+    "en": "Reusable HCL Modules, Multi-Cloud Providers, Encrypted Remote State with locking, Dependency DAG, and Drift Detection."
+  },
+  "keyFeatures": {
+    "zh": [
+      "一套HCL工程同时编排AWS Direct Connect、OCI FastConnect与K8s集群实现端到端跨云交付",
+      "terraform plan在真正改生产之前清晰暴露破坏性重建(forces replacement)风险",
+      "通过Remote State Locking彻底防止多人/多CI并发执行搞坏状态文件"
+    ],
+    "en": [
+      "Unifies AWS, Azure, GCP, OCI, and K8s provisioning in one HCL codebase",
+      "terraform plan previews destructive replacements before mutating production",
+      "Remote State Locking prevents concurrent team corruption"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨云网络专线与Landing Zone标准化一键复制交付",
+      "结合GitHub Actions + OIDC无密钥PR Plan审查与Merge自动Apply",
+      "每日定时plan检测人工控制台违规修改漂移(Drift)"
+    ],
+    "en": [
+      "Repeatable multi-cloud network and Landing Zone provisioning",
+      "Keyless GitHub Actions OIDC PR-Plan / Merge-Apply GitOps",
+      "Scheduled drift detection against manual console edits"
+    ]
+  },
+  "dependencies": [
+    "aws-s3",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-cloudformation",
+    "mc-finops-governance"
+  ],
+  "networkProtocols": [
+    "HTTPS Cloud Control APIs (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "State文件可能包含敏感属性，必须存放于开启版本控制、KMS加密与公开阻止的Remote Backend(切忌提交terraform.tfstate到Git！)；在CI集成tfsec/Checkov静态安全扫描。",
+    "en": "Never commit terraform.tfstate to Git; store it in an encrypted, versioned, locked Remote Backend and run Checkov/Trivy IaC scans in CI."
+  },
+  "configParameters": [
+    {
+      "name": "use_lockfile",
+      "example": "true",
+      "descZh": "S3原生State分布式锁防止并发冲突",
+      "descEn": "Native S3 remote state locking"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Remote State桶开启Versioning与跨Region备份防状态文件损毁。",
+    "en": "Enable versioning and cross-Region replication on the Remote State bucket."
+  },
+  "commonErrors": {
+    "zh": [
+      "CI异常强杀留下残留State Lock导致后续全队卡死报Error acquiring the state lock",
+      "人工在云控制台改了CIDR/安全组导致Terraform Drift漂移或意外销毁重建数据库"
+    ],
+    "en": [
+      "Aborted CI leaves stale state lock blocking subsequent runs",
+      "Manual console edits cause Drift or accidental destructive replacement"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "terraform plan/apply报Error acquiring the state lock或意外提示must be replaced",
+      "symptomEn": "Error acquiring state lock or unexpected forces replacement",
+      "causeZh": "上次CI崩溃未释放锁，或修改了不可变属性(如子网CIDR/实例AZ)触发销毁重建",
+      "causeEn": "Stale lock from aborted run, or immutable attribute change triggering destroy-and-recreate",
+      "fixZh": "确认无人运行后用terraform force-unlock <LOCK_ID>解锁；对关键数据库加lifecycle { prevent_destroy = true }防误毁",
+      "fixEn": "Verify no active run then terraform force-unlock <LOCK_ID>; add lifecycle { prevent_destroy = true } on stateful DBs"
+    }
+  ],
+  "terraformExample": {
+    "code": "terraform {\n  required_version = \">= 1.10.0\"\n  backend \"s3\" {\n    bucket       = \"demo-cloudlab-tfstate-example\"\n    key          = \"multi-cloud/network/terraform.tfstate\"\n    region       = \"ap-northeast-1\"\n    encrypt      = true\n    use_lockfile = true\n  }\n}",
+    "preconditionsZh": "需先创建启用版本控制与KMS加密的State S3桶。",
+    "preconditionsEn": "Requires an encrypted, versioned S3 state bucket.",
+    "costNoteZh": "Terraform CLI / OpenTofu免费，仅支付微量Remote State S3存储费。",
+    "costNoteEn": "CLI/OpenTofu is free; minimal S3 state storage cost."
+  },
+  "cliExample": {
+    "code": "terraform init && terraform plan -out=tfplan && terraform apply tfplan",
+    "preconditionsZh": "生产CI/CD务必先输出-out=tfplan经人工审核后再精准apply该计划文件。",
+    "preconditionsEn": "Save and review -out=tfplan before applying in production pipelines.",
+    "costNoteZh": "仅取决于计划创建的云资源。",
+    "costNoteEn": "Costs depend solely on provisioned cloud resources."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudformation",
+    "azure": "azure-region",
+    "gcp": "gcp-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么生产Terraform团队严禁把terraform.tfstate放本地或提交Git，且如何保护生产数据库不被误删？",
+      "questionEn": "Why must Terraform state live in a locked Remote Backend, and how do you guard production DBs?",
+      "answerZh": "本地State无法团队协作且含敏感字段，提交Git极易泄密；应使用加密+锁定的Remote Backend，并在RDS/Spanner/ADB资源块设置lifecycle { prevent_destroy = true }防止plan误删重建。",
+      "answerEn": "State contains sensitive metadata and needs locking for teams; protect critical DBs with encrypted locked Remote Backends plus lifecycle { prevent_destroy = true }."
+    }
+  ],
+  "speechZh": "Terraform是跨云基础设施即代码的通用语言，通过init、plan、apply三部曲统一编排AWS、Azure、GCP、OCI和Kubernetes。切记永远使用加密加锁的远程State，并为数据库加上防误删生命周期保护。",
+  "speechEn": "Terraform unifies multi-cloud provisioning across AWS, Azure, GCP, OCI, and Kubernetes through declarative init/plan/apply workflows backed by encrypted, locked remote state.",
+  "speechJa": "Terraformは単一のHCLでマルチクラウド全体を宣言的に構築・ドリフト管理するIaC標準基盤です。",
+  "officialDocsUrl": "https://developer.hashicorp.com/terraform/intro",
+  "verifiedDate": "2026-12-01"
+}

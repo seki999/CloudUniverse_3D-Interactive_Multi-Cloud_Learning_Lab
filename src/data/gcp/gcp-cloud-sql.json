@@ -1,0 +1,145 @@
+{
+  "id": "gcp-cloud-sql",
+  "platform": "gcp",
+  "nameEn": "Google Cloud SQL",
+  "nameZh": "托管关系数据库 (Cloud SQL)",
+  "nameJa": "Cloud SQL",
+  "category": "Database",
+  "modelType": "database",
+  "layer": 8,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的PostgreSQL、MySQL与SQL Server关系型数据库服务，支持Enterprise Plus版(99.99% SLA、10秒级计划内零感切换与Data Cache)、Private Service Connect私网接入与IAM数据库鉴权。",
+    "en": "Fully managed PostgreSQL, MySQL, and SQL Server offering 99.99% SLA Enterprise Plus edition, Regional HA synchronous failover, Private Service Connect, and IAM DB authentication."
+  },
+  "workingPrinciple": {
+    "zh": "Regional HA配置将主实例数据通过Regional Persistent Disk同步复制到另一Zone的热备实例；故障时约60秒内(Enterprise Plus更低)自动故障切换保持统一私网IP不变。配合Cloud SQL Auth Proxy自动完成mTLS加密与IAM短期凭证认证。",
+    "en": "Regional HA replicates writes synchronously via Regional PD to a standby Zone, failing over automatically while retaining the same IP. Cloud SQL Auth Proxy automates mTLS and IAM authentication."
+  },
+  "internalStructure": {
+    "zh": "Primary + Regional Standby、Read Replicas(含Cross-Region)、Enterprise Plus Data Cache、Private Service Connect / PSA私网连接、Cloud SQL Auth Proxy与Query Insights。",
+    "en": "Primary + Standby, Read Replicas, Enterprise Plus Data Cache, PSC/PSA private networking, Auth Proxy, and Query Insights."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Cloud SQL Auth Proxy零配置提供端到端mTLS加密与IAM身份登录无需管理证书",
+      "Query Insights自带慢SQL可视化追踪直击性能瓶颈",
+      "PostgreSQL原生支持pgvector扩展轻松构建中小规模RAG向量库"
+    ],
+    "en": [
+      "Cloud SQL Auth Proxy provides zero-config mTLS and IAM DB auth",
+      "Built-in Query Insights visualizes slow queries and lock waits",
+      "PostgreSQL supports pgvector for integrated RAG embeddings"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "生产级PostgreSQL/MySQL OLTP事务核心库",
+      "与Cloud Run和GKE通过Private IP + IAM无密码安全直连",
+      "借助PostgreSQL pgvector合并业务关系数据与AI向量检索"
+    ],
+    "en": [
+      "Production PostgreSQL/MySQL OLTP databases",
+      "Passwordless IAM integration with Cloud Run and GKE",
+      "Unified transactional + pgvector RAG store"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-spanner",
+    "gcp-cloud-run",
+    "gcp-gke",
+    "aws-rds"
+  ],
+  "networkProtocols": [
+    "PostgreSQL (TCP/5432)",
+    "MySQL (TCP/3306)",
+    "Cloud SQL Auth Proxy mTLS"
+  ],
+  "securityPermissions": {
+    "zh": "禁用Public IP全面改用Private Service Connect或Private Services Access；强制require_ssl并开启IAM Database Authentication。",
+    "en": "Disable Public IPs, connect privately via PSC/PSA, enforce TLS, and enable IAM Database Authentication."
+  },
+  "configParameters": [
+    {
+      "name": "availability_type",
+      "example": "REGIONAL",
+      "descZh": "开启跨Zone同步高可用",
+      "descEn": "Enable cross-Zone synchronous HA"
+    }
+  ],
+  "highAvailability": {
+    "zh": "配置availability_type=REGIONAL并启用自动PITR事务日志备份与跨Region只读灾备。",
+    "en": "Set availability_type=REGIONAL with PITR transaction logs and cross-Region read replicas."
+  },
+  "commonErrors": {
+    "zh": [
+      "Cloud Run并发激增未配置连接池或未控制max_instances打爆Postgres max_connections",
+      "使用旧版PSA Peering耗尽/24私有服务网段"
+    ],
+    "en": [
+      "Unbounded Cloud Run concurrency exhausts Postgres max_connections",
+      "Undersized PSA peering IP block prevents adding instances"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Cloud Run连Cloud SQL报FATAL: sorry, too many clients already",
+      "symptomEn": "Cloud SQL rejects connections with too many clients already",
+      "causeZh": "无服务器实例突发扩缩建立过多短连接超出数据库max_connections",
+      "causeEn": "Serverless burst opened more connections than DB max_connections",
+      "fixZh": "配置Cloud SQL内置Managed Connection Pooling(Enterprise Plus)或PgBouncer，并限制Cloud Run单实例连接池上限",
+      "fixEn": "Enable Managed Connection Pooling / PgBouncer and cap per-instance pool size"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_sql_database_instance\" \"lab_pg\" {\n  name             = \"demo-cloudsql-pg\"\n  database_version = \"POSTGRES_16\"\n  region           = \"asia-northeast1\"\n  settings {\n    tier              = \"db-f1-micro\"\n    availability_type = \"REGIONAL\"\n    ip_configuration { ipv4_enabled = false }\n  }\n  deletion_protection = false\n}",
+    "preconditionsZh": "私有IP模式需先配置Private Service Connect或Service Networking VPC连接。",
+    "preconditionsEn": "Private IP requires PSC or Private Service Networking setup.",
+    "costNoteZh": "Regional HA按双倍实例小时费计收(db-f1-micro约$15-$20/月，生产规格按vCPU/内存计费)。",
+    "costNoteEn": "Regional HA bills ~2x single-zone instance hours plus storage."
+  },
+  "cliExample": {
+    "code": "gcloud sql instances list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-rds",
+    "azure": "azure-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Cloud SQL Auth Proxy是如何同时解决安全认证和TLS证书轮转难题的？",
+      "questionEn": "How does Cloud SQL Auth Proxy simplify both auth and TLS management?",
+      "answerZh": "它作为Sidecar或本地代理，用工作负载的IAM Service Account向Cloud SQL Admin API动态申请短期客户端证书建立双向mTLS隧道，彻底消除硬编码证书和白名单IP烦恼。",
+      "answerEn": "It exchanges the workload’s IAM identity for short-lived ephemeral client certificates to establish automatic mTLS without IP allowlists."
+    }
+  ],
+  "speechZh": "Google Cloud SQL托管PostgreSQL和MySQL数据库，提供跨可用区同步热备与内置Query Insights慢查询洞察，搭配Cloud SQL Auth Proxy即可零配置实现双向TLS和IAM免密登录。",
+  "speechEn": "Google Cloud SQL manages PostgreSQL, MySQL, and SQL Server with Regional HA, Query Insights, pgvector support, and automatic mTLS via Cloud SQL Auth Proxy.",
+  "speechJa": "Cloud SQLはRegional HA、Query Insights、Auth Proxyによる自動mTLS認証を備えたマネージドRDBです。",
+  "officialDocsUrl": "https://cloud.google.com/sql/docs/introduction",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,150 @@
+{
+  "id": "aws-kms",
+  "platform": "aws",
+  "nameEn": "AWS KMS",
+  "nameZh": "密钥管理服务 (AWS KMS)",
+  "nameJa": "AWS KMS",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "由FIPS 140-3验证硬件安全模块(HSM)支撑的托管加密密钥管理服务，采用信封加密(Envelope Encryption)无缝保护S3、EBS、RDS、DynamoDB、Secrets与EKS数据安全。",
+    "en": "A managed cryptographic key service backed by FIPS 140-3 validated HSMs using Envelope Encryption to protect data across S3, EBS, RDS, DynamoDB, and EKS."
+  },
+  "workingPrinciple": {
+    "zh": "主密钥(KMS Key)永不以明文离开KMS HSM。加密大数据时，应用调用GenerateDataKey获取明文与密文数据密钥(DEK)，在本地高速用明文DEK加密数据后丢弃明文DEK，仅把密文数据与密文DEK一起落盘(信封加密)。",
+    "en": "KMS Keys never leave HSMs in plaintext. For Envelope Encryption, KMS issues a plaintext and encrypted Data Encryption Key (DEK); the workload encrypts bulk data locally, wipes plaintext DEK, and stores ciphertext alongside the encrypted DEK."
+  },
+  "internalStructure": {
+    "zh": "Customer Managed Keys(CMK)、AWS Managed Keys、HSM物理密钥库、Key Policy(必须显式授权)、Automatic Key Rotation(年度轮转)与Multi-Region Keys。",
+    "en": "Customer Managed Keys (CMKs), AWS Managed Keys, FIPS HSMs, Key Policies, automatic annual rotation, and Multi-Region Keys."
+  },
+  "keyFeatures": {
+    "zh": [
+      "信封加密兼顾HSM极高安全性与本地大文件加密高吞吐",
+      "每次加解密调用均自动记录至CloudTrail形成完整审计链",
+      "支持S3 Bucket Key减少99% KMS API调用成本"
+    ],
+    "en": [
+      "Envelope encryption combines HSM security with high local throughput",
+      "Every cryptographic call logs to CloudTrail for compliance audit",
+      "S3 Bucket Keys cut KMS API charges by up to 99%"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "满足PCI-DSS/HIPAA/等保要求的S3、EBS、RDS静态加密",
+      "EKS Secrets在etcd中的信封加密保护",
+      "跨账户共享加密EBS快照或S3数据时控制细粒度解密权限"
+    ],
+    "en": [
+      "Compliance encryption at rest for S3, EBS, and RDS",
+      "Envelope encryption for Kubernetes Secrets in etcd",
+      "Cross-account controlled decryption of shared S3/EBS data"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-s3",
+    "aws-ebs",
+    "aws-rds",
+    "aws-cloudtrail"
+  ],
+  "networkProtocols": [
+    "HTTPS KMS API (TCP/443)",
+    "AES-256-GCM / RSA / ECC"
+  ],
+  "securityPermissions": {
+    "zh": "切勿删除Key Policy中对Account Root的委托否则可能导致密钥永久无人能管理；开启年度自动密钥轮转(enable_key_rotation=true)。",
+    "en": "Preserve root account delegation in Key Policies to prevent lockout, and enable automatic annual key rotation."
+  },
+  "configParameters": [
+    {
+      "name": "enable_key_rotation",
+      "example": "true",
+      "descZh": "开启年度自动密钥材料轮转",
+      "descEn": "Enable automatic annual rotation"
+    },
+    {
+      "name": "deletion_window_in_days",
+      "example": "30",
+      "descZh": "防误删保护等待期(7-30天)",
+      "descEn": "Mandatory pending deletion window (7–30 days)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ HSM集群托管；跨Region容灾时使用Multi-Region Keys实现本地解密无需跨区请求。",
+    "en": "Multi-AZ HSM resilience natively; use Multi-Region Keys for cross-Region local decryption."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为给IAM角色加kms:*就够了却忘在Key Policy启用IAM委托导致拒绝",
+      "删除仍在加密历史快照的KMS密钥导致全部备份永久无法恢复"
+    ],
+    "en": [
+      "IAM policy alone fails if KMS Key Policy does not delegate to IAM",
+      "Deleting a KMS key permanently destroys decryptability of historical backups"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨账户读取加密S3对象报KMS.AccessDeniedException",
+      "symptomEn": "Cross-account S3 read fails with KMS.AccessDeniedException",
+      "causeZh": "跨账户访问CMK必须在源账户KMS Key Policy与目标账户IAM Policy双边同时授权",
+      "causeEn": "Cross-account CMK usage requires bilateral Allow in both Key Policy and caller IAM Policy",
+      "fixZh": "在KMS Key Policy添加对端账户角色Principal的kms:Decrypt权限，并在对端IAM角色补全kms:Decrypt",
+      "fixEn": "Grant kms:Decrypt to the remote role in both the KMS Key Policy and remote IAM role policy"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_kms_key\" \"lab_cmk\" {\n  description             = \"demo-lab-data-cmk\"\n  deletion_window_in_days = 14\n  enable_key_rotation     = true\n}",
+    "preconditionsZh": "需具备kms:CreateKey权限，生产环境应显式编写最小权限policy块。",
+    "preconditionsEn": "Requires kms:CreateKey; define an explicit least-privilege key policy in production.",
+    "costNoteZh": "每个Customer Managed Key约$1.00/月，另加$0.03/万次API请求。",
+    "costNoteEn": "CMKs cost ~$1.00/month plus $0.03 per 10,000 API requests."
+  },
+  "cliExample": {
+    "code": "aws kms describe-key --key-id alias/demo-lab-cmk",
+    "preconditionsZh": "需具备kms:DescribeKey权限。",
+    "preconditionsEn": "Requires kms:DescribeKey permission.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-key-vault",
+    "gcp": "gcp-cloud-kms",
+    "oci": "oci-vault"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "什么是信封加密(Envelope Encryption)，为什么KMS不直接加密10GB文件？",
+      "questionEn": "What is Envelope Encryption and why not send a 10GB file directly to KMS?",
+      "answerZh": "KMS API单次payload上限仅4KB；信封加密让KMS生成数据密钥DEK，本地用DEK高速加解密10GB数据，只用KMS主密钥保护小小的DEK。",
+      "answerEn": "KMS encrypts payloads up to 4KB; Envelope Encryption uses a fast local DEK for bulk data while KMS protects only the small DEK."
+    }
+  ],
+  "speechZh": "AWS KMS基于硬件安全模块提供托管加密密钥，核心原理是信封加密：主密钥永远不离开安全硬件，只用来加密轻量的数据密钥，从而兼顾极致安全与海量数据的高速加解密。",
+  "speechEn": "AWS KMS secures cryptographic keys inside FIPS HSMs using Envelope Encryption: master keys never leave the HSM and wrap lightweight data keys used to encrypt bulk storage.",
+  "speechJa": "AWS KMSはHSMベースのエンベロープ暗号化でS3やEBS、RDSのデータを保護します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/kms/",
+  "verifiedDate": "2026-12-01"
+}

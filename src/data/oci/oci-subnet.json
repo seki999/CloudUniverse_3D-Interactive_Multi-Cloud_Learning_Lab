@@ -1,0 +1,139 @@
+{
+  "id": "oci-subnet",
+  "platform": "oci",
+  "nameEn": "OCI Regional Subnet",
+  "nameZh": "OCI 区域子网 (Regional Subnet)",
+  "nameJa": "OCI サブネット",
+  "category": "Networking",
+  "modelType": "subnet",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "OCI VCN内的区域级子网，默认跨越整个Region的所有可用域(AD)和容错域(FD)，通过显式prohibit_public_ip_on_vnic布尔属性严格区分公有子网与私有子网。",
+    "en": "A Regional CIDR subdivision inside an OCI VCN spanning all ADs and Fault Domains, strictly enforcing Public vs Private isolation via prohibit_public_ip_on_vnic."
+  },
+  "workingPrinciple": {
+    "zh": "不同于AWS仅凭路由表决定公私有，OCI在创建子网时就显式锁定Private Subnet(禁止VNIC分配公网IP)或Public Subnet；每个子网仅保留3个IP(.0网络、.1默认网关、末位广播)，并关联1张Route Table与最多5张Security Lists。",
+    "en": "Explicitly marks subnets as Private (blocking public IPs on VNICs) or Public at creation, reserves only 3 IPs, and associates one Route Table plus up to 5 Security Lists."
+  },
+  "internalStructure": {
+    "zh": "Regional Subnet CIDR、Public/Private属性锁定、关联的Route Table、关联的Security Lists、DHCP Options与VCN DNS解析后缀。",
+    "en": "Regional CIDR, Public/Private lock, Route Table, Security Lists, DHCP Options, and VCN DNS label."
+  },
+  "keyFeatures": {
+    "zh": [
+      "强烈推荐使用Regional Subnet(取代老式AD-Specific Subnet)实现无缝跨AD高可用",
+      "从控制平面硬性禁止私有子网内任何实例意外获得公网IP",
+      "每个子网仅占用3个保留IP，地址利用率高于AWS/Azure"
+    ],
+    "en": [
+      "Regional Subnets span all ADs natively for simplified HA",
+      "Control plane strictly prevents public IPs in Private Subnets",
+      "Only 3 reserved IPs per subnet maximize usable host space"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "为OKE规划独立的API Endpoint子网、Worker Node私有子网、Pod子网与Load Balancer子网",
+      "隔离Autonomous Database私有端点子网",
+      "通过不同子网路由表分别指向IGW、NAT Gateway、Service Gateway与DRG"
+    ],
+    "en": [
+      "Segmented OKE subnets (API Endpoint, Workers, Pods, Load Balancer)",
+      "Isolated private subnets for Autonomous Database",
+      "Dedicated routing tables to IGW, NAT, Service Gateway, and DRG"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn"
+  ],
+  "relatedServices": [
+    "oci-igw",
+    "oci-nat-gateway",
+    "oci-service-gateway",
+    "oci-nsg"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6"
+  ],
+  "securityPermissions": {
+    "zh": "所有应用、OKE节点与数据库均放Private Subnet(prohibit_public_ip_on_vnic=true)；采用NSG做细粒度微隔离。",
+    "en": "Place apps, OKE workers, and databases in Private Subnets with prohibit_public_ip_on_vnic=true and enforce NSGs."
+  },
+  "configParameters": [
+    {
+      "name": "prohibit_public_ip_on_vnic",
+      "example": "true",
+      "descZh": "设为true即为严格私有子网",
+      "descEn": "Locks subnet strictly to private IPs only"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Regional Subnet天然横跨Region内所有AD与FD。",
+    "en": "Spans all ADs and FDs automatically."
+  },
+  "commonErrors": {
+    "zh": [
+      "误建为AD-Specific子网导致Load Balancer无法跨AD容灾",
+      "创建OKE原生VCN CNI时Pod子网掩码过小导致Pod IP耗尽"
+    ],
+    "en": [
+      "Creating legacy AD-specific subnets limits LB failover",
+      "Small Pod subnet CIDR exhausts OKE VCN-Native Pod IPs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "尝试在私有子网部署公有Load Balancer报错InvalidParameter",
+      "symptomEn": "Creating public LB in private subnet fails with InvalidParameter",
+      "causeZh": "子网创建时锁定了prohibit_public_ip_on_vnic=true，公有LB只能建在Public Subnet",
+      "causeEn": "Private subnet strictly forbids public IPs required by a public Load Balancer",
+      "fixZh": "新建专用Public Subnet供公有LB使用，并将后端OKE/VM保留在Private Subnet",
+      "fixEn": "Provision a dedicated Public Subnet for the public LB while keeping backends in Private Subnets"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_subnet\" \"lab_oke_priv\" {\n  compartment_id             = var.compartment_ocid\n  vcn_id                     = oci_core_vcn.lab_vcn.id\n  cidr_block                 = \"10.50.20.0/24\"\n  display_name               = \"demo-oke-private-subnet\"\n  prohibit_public_ip_on_vnic = true\n}",
+    "preconditionsZh": "省略availability_domain参数即自动创建推荐的Regional Subnet。",
+    "preconditionsEn": "Omitting availability_domain creates the recommended Regional Subnet.",
+    "costNoteZh": "子网完全免费。",
+    "costNoteEn": "Subnets are free."
+  },
+  "cliExample": {
+    "code": "oci network subnet list --compartment-id ocid1.compartment.oc1..demoplaceholder --vcn-id ocid1.vcn.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际OCID。",
+    "preconditionsEn": "Replace fictional OCIDs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-subnet",
+    "azure": "azure-subnet",
+    "gcp": "gcp-subnet"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI子网如何从控制平面硬性保证“私有子网永远不会意外暴露公网IP”？",
+      "questionEn": "How does OCI prevent accidental public IP exposure in private subnets?",
+      "answerZh": "OCI在子网对象上内置不可更改的prohibit_public_ip_on_vnic=true标志，从API层面直接拒绝给该子网任何VNIC分配公网IP。",
+      "answerEn": "The immutable prohibit_public_ip_on_vnic=true flag blocks public IP assignment at the control plane."
+    }
+  ],
+  "speechZh": "OCI区域子网默认横跨整个区域的所有可用域与容错域，并通过控制平面硬性锁死私有子网不可分配公网IP，为OKE容器和数据库提供清晰安全的隔离边界。",
+  "speechEn": "OCI Regional Subnets span every AD and Fault Domain and enforce strict private-only isolation at the control plane by disallowing public IPs on VNICs.",
+  "speechJa": "OCIリージョンサブネットは全AD/FDにまたがり、パブリックIP付与を厳格に禁止できます。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingVCNs_topic-Overview_of_VCNs_and_Subnets.htm",
+  "verifiedDate": "2026-12-01"
+}

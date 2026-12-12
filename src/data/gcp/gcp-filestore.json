@@ -1,0 +1,142 @@
+{
+  "id": "gcp-filestore",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Filestore",
+  "nameZh": "托管文件存储 (Cloud Filestore)",
+  "nameJa": "Cloud Filestore",
+  "category": "Storage",
+  "modelType": "file-storage",
+  "layer": 7,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的高性能POSIX兼容NFS共享文件系统，提供Basic、Zonal、Regional(跨3 Zone 99.99% SLA)与Enterprise多档位，为GKE(RWX)与HPC/AI渲染提供低延迟共享目录。",
+    "en": "A fully managed POSIX NFS shared filesystem offering Basic, Zonal, and 99.99% SLA Regional/Enterprise tiers for GKE ReadWriteMany (RWX) workloads and AI/media rendering."
+  },
+  "workingPrinciple": {
+    "zh": "在VPC内暴露私有NFSv3/NFSv4.1挂载点IP，GKE通过内置Filestore CSI Driver支持Multishare(将单实例切分给最多80个小PVC显著降本)并发读写。",
+    "en": "Exposes a private VPC NFSv3/v4.1 IP mountable by GCE and GKE via the Filestore CSI Driver, including Multishare carving one instance into dozens of smaller PVCs."
+  },
+  "internalStructure": {
+    "zh": "Filestore Instance(Regional/Enterprise)、NFS Share Export、GKE Filestore CSI Driver(Multishare)、Snapshots与Backups。",
+    "en": "Filestore Instance, NFS Export, Filestore CSI Driver with Multishare, Snapshots, and Backups."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Regional/Enterprise档原生跨3 Zone同步冗余提供99.99% SLA",
+      "GKE Filestore CSI Multishare允许数十个微服务PVC共享最小1TB实例省钱",
+      "支持NFSv4.1 Kerberos加密与细粒度IP访问控制列表"
+    ],
+    "en": [
+      "Regional/Enterprise tiers replicate synchronously across 3 Zones (99.99% SLA)",
+      "CSI Multishare splits one 1 TB instance across up to 80 GKE PVCs",
+      "Supports NFSv4.1 with Kerberos encryption"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "GKE多Pod并发读写共享文件(RWX)与CMS资产目录",
+      "AI/ML多GPU节点共享训练检查点与数据集",
+      "媒体转码与EDA高性能计算共享POSIX文件系统"
+    ],
+    "en": [
+      "GKE ReadWriteMany (RWX) shared volumes",
+      "Shared checkpoints across multi-node AI training fleets",
+      "Media rendering and HPC POSIX storage"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc"
+  ],
+  "relatedServices": [
+    "gcp-gke",
+    "gcp-compute-engine",
+    "aws-efs"
+  ],
+  "networkProtocols": [
+    "NFSv3 / NFSv4.1 (TCP/2049)"
+  ],
+  "securityPermissions": {
+    "zh": "仅限VPC私网访问，启用NFSv4.1或IP白名单严格限制允许挂载的GKE子网CIDR。",
+    "en": "Restrict access to private VPC CIDRs and use NFSv4.1 Kerberos where encryption in transit is mandated."
+  },
+  "configParameters": [
+    {
+      "name": "tier",
+      "example": "REGIONAL",
+      "descZh": "跨3可用区高可用档位",
+      "descEn": "3-Zone Regional HA tier"
+    }
+  ],
+  "highAvailability": {
+    "zh": "生产关键应用务必选用REGIONAL/ENTERPRISE档位(Basic单实例仅单Zone)。",
+    "en": "Select REGIONAL/ENTERPRISE for 3-Zone 99.99% availability."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为Filestore按写入字节计费(实际按预置容量1TB起计费，小文件请用Multishare或GCS FUSE)",
+      "VPC防火墙未放行NFS端口导致Pod挂载卡在ContainerCreating"
+    ],
+    "en": [
+      "Filestore bills provisioned capacity starting at 1 TiB (use Multishare or Cloud Storage FUSE for small shares)",
+      "Firewall blocking NFS ports stalls Pod mounts"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "GKE Pod使用Filestore PVC卡在ContainerCreating",
+      "symptomEn": "GKE Pod hangs in ContainerCreating mounting Filestore PVC",
+      "causeZh": "GKE集群未开启gcpFilestoreCsiDriver插件，或防火墙阻断了GKE节点到Filestore IP的TCP 2049/111端口",
+      "causeEn": "Filestore CSI driver not enabled or firewall blocks TCP 2049/111",
+      "fixZh": "启用GKE Filestore CSI Addon并核实VPC防火墙放行节点CIDR至Filestore IP",
+      "fixEn": "Enable gcpFilestoreCsiDriver and allow NFS traffic from GKE node CIDRs to Filestore"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_filestore_instance\" \"lab_fs\" {\n  name     = \"demo-shared-nfs\"\n  location = \"asia-northeast1\"\n  tier     = \"REGIONAL\"\n  file_shares { capacity_gb = 1024, name = \"share1\" }\n  networks { network = google_compute_network.lab_vpc.name, modes = [\"MODE_IPV4\"] }\n}",
+    "preconditionsZh": "需先启用file.googleapis.com，最小预置容量1TB(1024GB)。",
+    "preconditionsEn": "Requires file.googleapis.com; minimum capacity is 1 TiB.",
+    "costNoteZh": "注意费用：1TB Regional约$300+/月，实验建议用GKE Multishare或Cloud Storage FUSE替代！",
+    "costNoteEn": "Cost warning: 1 TiB Regional costs ~$300+/mo; clean up promptly or use Cloud Storage FUSE in labs."
+  },
+  "cliExample": {
+    "code": "gcloud filestore instances list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-efs",
+    "azure": "azure-files",
+    "oci": "oci-file-storage",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在GCP上若只需小容量共享文件或海量AI数据集读取，除了Filestore还有什么更省钱的方案？",
+      "questionEn": "What cost-effective alternative to Filestore exists on GCP for ML datasets?",
+      "answerZh": "可使用Cloud Storage FUSE(内置于GKE CSI Driver)将GCS对象存储直接以POSIX文件系统形式挂载进Pod，按实际GB计费零1TB底价。",
+      "answerEn": "Cloud Storage FUSE CSI Driver mounts GCS buckets as POSIX directories with zero 1 TiB minimum fee."
+    }
+  ],
+  "speechZh": "Google Cloud Filestore是全托管高性能NFS文件存储，Regional档位跨三个可用区提供四个九的高可用。搭配GKE Multishare可将单个实例共享给几十个微服务卷大幅省钱。",
+  "speechEn": "Google Cloud Filestore provides managed POSIX NFS storage with 3-Zone 99.99% Regional HA and GKE CSI Multishare for cost-efficient ReadWriteMany volumes.",
+  "speechJa": "Cloud FilestoreはGKEのReadWriteMany向けの高可用マネージドNFSストレージです。",
+  "officialDocsUrl": "https://cloud.google.com/filestore/docs/overview",
+  "verifiedDate": "2026-12-01"
+}

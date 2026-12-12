@@ -1,0 +1,143 @@
+{
+  "id": "azure-key-vault",
+  "platform": "azure",
+  "nameEn": "Azure Key Vault",
+  "nameZh": "密钥与证书保管库 (Key Vault)",
+  "nameJa": "Azure Key Vault",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    6,
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "统一安全托管加密密钥(Keys/HSM)、应用凭据(Secrets)与TLS数字证书(Certificates)的云端保密库，支持Azure RBAC细粒度单密钥授权、Soft Delete与Purge Protection防误删。",
+    "en": "A unified cloud vault protecting cryptographic Keys (software/HSM), application Secrets, and TLS Certificates with Azure RBAC per-object access, Soft Delete, and Purge Protection."
+  },
+  "workingPrinciple": {
+    "zh": "应用通过Managed Identity向Key Vault发起HTTPS请求动态拉取Secret，或直接把加密运算下发给Key Vault HSM执行(密钥永不离开保管库)；支持Secrets Store CSI Driver将凭据直接挂载为AKS Pod内存卷。",
+    "en": "Workloads fetch secrets via Managed Identity or offload signing/wrapping to HSM-backed Keys that never leave the vault, integrating cleanly with Application Gateway TLS and AKS CSI Secrets Store."
+  },
+  "internalStructure": {
+    "zh": "Vault(Standard/Premium HSM)、Keys/Secrets/Certificates三类对象、Azure RBAC权限模型(推荐替代旧Access Policies)、Soft Delete(90天)与Purge Protection。",
+    "en": "Standard/Premium HSM Vault, Keys/Secrets/Certificates, Azure RBAC permission model, Soft Delete, and Purge Protection."
+  },
+  "keyFeatures": {
+    "zh": [
+      "一个服务同时覆盖AWS KMS、Secrets Manager与ACM三大能力",
+      "支持Azure RBAC精准到单个Secret粒度的最小权限授权",
+      "与Application Gateway与AKS CSI Driver原生自动同步轮转TLS证书"
+    ],
+    "en": [
+      "Unifies Keys (HSM), Secrets, and TLS Certificates in one service",
+      "Granular per-secret Azure RBAC authorization",
+      "Auto-syncs TLS certs to App Gateway and secrets into AKS Pods"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "托管数据库密码、API密钥与Disk/Storage客户托管加密密钥(CMK)",
+      "为Application Gateway集中托管并自动续期TLS证书",
+      "AKS通过CSI Driver安全注入运行时环境变量与证书"
+    ],
+    "en": [
+      "Storing DB credentials, API keys, and Storage/Disk CMKs",
+      "Centralizing TLS certs for Application Gateway",
+      "Injecting secrets into AKS via Secrets Store CSI Driver"
+    ]
+  },
+  "dependencies": [
+    "azure-entra-id"
+  ],
+  "relatedServices": [
+    "azure-app-gateway",
+    "azure-aks",
+    "azure-sql",
+    "aws-kms"
+  ],
+  "networkProtocols": [
+    "HTTPS Key Vault REST API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "强制启用enable_rbac_authorization=true、purge_protection_enabled=true，并启用Private Endpoint屏蔽公网访问。",
+    "en": "Enforce Azure RBAC authorization, Purge Protection, and Private Endpoint isolation."
+  },
+  "configParameters": [
+    {
+      "name": "enable_rbac_authorization",
+      "example": "true",
+      "descZh": "采用现代Azure RBAC替代旧Vault Access Policy",
+      "descEn": "Use modern Azure RBAC instead of legacy Access Policies"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨可用区冗余且自动异步复制到配对Region提供只读容灾。",
+    "en": "Zone-redundant and geo-replicated to Paired Region for read failover."
+  },
+  "commonErrors": {
+    "zh": [
+      "误删Key Vault后因Soft Delete占位导致同名重建报错VaultAlreadyExists",
+      "忘记给Key Vault授予当前操作员Key Vault Secrets Officer角色导致连创建者都看不到Secret"
+    ],
+    "en": [
+      "Soft-deleted vault holds the global name until purged or recovered",
+      "Creator with Owner lacks data-plane RBAC to read/write secrets"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Terraform写入Key Vault Secret报403 Forbidden (Caller is not authorized)",
+      "symptomEn": "Writing a Key Vault Secret fails with 403 Forbidden",
+      "causeZh": "RBAC模式下Owner/Contributor不含数据面权限，或Key Vault防火墙拦截了运行机IP",
+      "causeEn": "Owner/Contributor lacks data-plane RBAC role, or Vault firewall blocked caller IP",
+      "fixZh": "授予操作主体Key Vault Secrets Officer角色，并确认通过Private Endpoint或放行受信任IP访问",
+      "fixEn": "Assign Key Vault Secrets Officer RBAC role and verify Private Endpoint or firewall network access"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_key_vault\" \"lab_kv\" {\n  name                       = \"demo-cloudlab-kv-001\"\n  location                   = azurerm_resource_group.lab_rg.location\n  resource_group_name        = azurerm_resource_group.lab_rg.name\n  tenant_id                  = data.azurerm_client_config.current.tenant_id\n  sku_name                   = \"standard\"\n  enable_rbac_authorization  = true\n  soft_delete_retention_days = 7\n}",
+    "preconditionsZh": "名称需全球唯一；生产环境务必追加purge_protection_enabled=true。",
+    "preconditionsEn": "Globally unique name; enable purge_protection_enabled=true in production.",
+    "costNoteZh": "Standard操作费约$0.03/万次，几乎极低成本；HSM密钥另按密钥月费计收。",
+    "costNoteEn": "Standard operations ~$0.03 per 10,000 calls; HSM keys billed per key-month."
+  },
+  "cliExample": {
+    "code": "az keyvault secret list --vault-name demo-cloudlab-kv-001 -o table",
+    "preconditionsZh": "需具备Key Vault Secrets User角色。",
+    "preconditionsEn": "Requires Key Vault Secrets User role.",
+    "costNoteZh": "微小API费。",
+    "costNoteEn": "Negligible API fee."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-kms",
+    "gcp": "gcp-cloud-kms",
+    "oci": "oci-vault",
+    "kubernetes": "k8s-secret"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Key Vault为何要从Access Policies全面迁移到Azure RBAC？",
+      "questionEn": "Why migrate Azure Key Vault from legacy Access Policies to Azure RBAC?",
+      "answerZh": "旧Access Policy只能按整个Vault授权且难与PIM集成；Azure RBAC可精准控制到单个Secret/Key，支持管理组继承、PIM限时审批和统一审计。",
+      "answerEn": "Azure RBAC allows per-secret granularity, PIM just-in-time access, and unified governance across subscriptions."
+    }
+  ],
+  "speechZh": "Azure Key Vault一站式托管加密密钥、应用凭据和TLS证书，相当于融合了KMS、Secrets Manager与ACM。开启RBAC模式与Purge Protection可最大化防止越权和误删。",
+  "speechEn": "Azure Key Vault consolidates HSM keys, secrets, and TLS certificates in one service, securing workloads via per-object Azure RBAC and Purge Protection.",
+  "speechJa": "Azure Key Vaultは暗号鍵・シークレット・TLS証明書を一元管理するセキュリティ保管庫です。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/key-vault/general/overview",
+  "verifiedDate": "2026-12-01"
+}

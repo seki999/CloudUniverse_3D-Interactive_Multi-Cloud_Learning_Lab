@@ -1,0 +1,139 @@
+{
+  "id": "k8s-controller-manager",
+  "platform": "kubernetes",
+  "nameEn": "kube-controller-manager",
+  "nameZh": "控制器管理器 (kube-controller-manager)",
+  "nameJa": "kube-controller-manager",
+  "category": "Cluster & Control Plane",
+  "modelType": "monitoring",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "ControlPlane",
+  "definition": {
+    "zh": "在单一进程中运行几十个内置核心状态调谐控制器(Deployment、ReplicaSet、Node、EndpointSlice、Job、ServiceAccount、HPA等)的集群自愈发动机。",
+    "en": "The self-healing engine bundling dozens of core control loops (Deployment, ReplicaSet, Node, EndpointSlice, Job, HPA, ServiceAccount) into one Control Plane binary."
+  },
+  "workingPrinciple": {
+    "zh": "每个内置Controller通过SharedInformer缓存监听API Server资源变化：例如Deployment Controller创建ReplicaSet，ReplicaSet Controller发现当前运行Pod少于replicas立即创建新Pod；Node Controller监测节点心跳超时后标记NotReady并驱逐异常节点Pod。",
+    "en": "Each controller runs SharedInformers watching API Server events—ReplicaSet maintains desired Pod counts, EndpointSlice tracks ready Pod IPs for Services, and Node Controller taints/evicts unresponsive nodes."
+  },
+  "internalStructure": {
+    "zh": "Deployment/ReplicaSet/StatefulSet/DaemonSet Controllers、Node Lifecycle Controller、EndpointSlice Controller、HPA Controller与Leader Election Lease。",
+    "en": "Workload Controllers (Deployment/RS/STS/DS), Node Lifecycle Controller, EndpointSlice Controller, HPA Controller, and Leader Election."
+  },
+  "keyFeatures": {
+    "zh": [
+      "将几十个独立自治的控制循环统一托管并内置Leader Election高可用",
+      "SharedInformer本地缓存极大降低对kube-apiserver的直接压力",
+      "实现Pod宕机重建、滚动升级回滚、节点失联自愈的全自动运维"
+    ],
+    "en": [
+      "Runs dozens of autonomous reconciliation loops with Leader Election",
+      "SharedInformers cache state locally to shield kube-apiserver",
+      "Drives automated self-healing, rolling updates, and node eviction"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "维持Deployment期望副本数与自动触发滚动更新/回滚",
+      "节点断网失联后自动驱逐重调度无状态Pod",
+      "实时同步健康Pod IP至Service的EndpointSlice供kube-proxy转发"
+    ],
+    "en": [
+      "Maintaining desired replicas and orchestrating rolling updates",
+      "Evicting Pods from failed nodes automatically",
+      "Synchronizing Ready Pod IPs into Service EndpointSlices"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver"
+  ],
+  "relatedServices": [
+    "k8s-deployment",
+    "k8s-hpa",
+    "k8s-service"
+  ],
+  "networkProtocols": [
+    "HTTPS Informer Watch/Update (TCP/6443)"
+  ],
+  "securityPermissions": {
+    "zh": "遵循最小权限原则：每个内置控制器使用独立ServiceAccount受RBAC精确约束，签发Token与CSR受控管理。",
+    "en": "Each internal controller operates under its own scoped ServiceAccount and RBAC permissions."
+  },
+  "configParameters": [
+    {
+      "name": "pod-eviction-timeout",
+      "example": "5m0s",
+      "descZh": "节点失联后开始驱逐Pod的容忍等待时长",
+      "descEn": "Toleration duration before evicting Pods from an unreachable node"
+    }
+  ],
+  "highAvailability": {
+    "zh": "多实例部署通过Lease对象竞争Leader Election主备高可用。",
+    "en": "Active-standby replicas coordinated via Lease Leader Election."
+  },
+  "commonErrors": {
+    "zh": [
+      "误删Controller运行权限或Leader Election租约锁超时导致全集群副本不再自愈",
+      "未设PodDisruptionBudget导致批量驱逐中断全部在线副本"
+    ],
+    "en": [
+      "Stalled leader lease halts all replica reconciliation",
+      "Missing PDB allows simultaneous eviction of all app replicas"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "修改Deployment副本数或删掉Pod后集群毫无反应、不再拉起新Pod",
+      "symptomEn": "Scaling Deployment or deleting Pods triggers no new Pod creation",
+      "causeZh": "kube-controller-manager崩溃失活、陷入CrashLoop，或所在Namespace触及ResourceQuota上限",
+      "causeEn": "kube-controller-manager unhealthy or Namespace ResourceQuota exceeded",
+      "fixZh": "检查Deployment/ReplicaSet的Events(查看Quota报错)并检查控制平面controller-manager健康状态",
+      "fixEn": "Inspect ReplicaSet events for ResourceQuota errors and verify kube-controller-manager health"
+    }
+  ],
+  "terraformExample": {
+    "code": "# PodDisruptionBudget guides controllers during voluntary disruptions\nresource \"kubernetes_pod_disruption_budget_v1\" \"lab_pdb\" {\n  metadata { name = \"demo-api-pdb\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    min_available = \"50%\"\n    selector { match_labels = { app = \"demo-api\" } }\n  }\n}",
+    "preconditionsZh": "部署在生产Namespace中保护核心无状态微服务。",
+    "preconditionsEn": "Deploy in production namespaces to guard availability during upgrades.",
+    "costNoteZh": "免费内置API对象。",
+    "costNoteEn": "Free built-in object."
+  },
+  "cliExample": {
+    "code": "kubectl get lease -n kube-system kube-controller-manager -o yaml",
+    "preconditionsZh": "在自建集群中可查看当前主控制器Leader节点。",
+    "preconditionsEn": "Displays active kube-controller-manager leader lease.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么Kubernetes删除一个由Deployment管理的Pod后，几秒内会自动冒出一个新Pod？",
+      "questionEn": "Why does deleting a Pod owned by a Deployment immediately spawn a replacement?",
+      "answerZh": "ReplicaSet Controller持续Watch Pod事件，发现匹配Selector的存活Pod数低于spec.replicas，便立刻调用API Server创建新Pod由Scheduler重新调度。",
+      "answerEn": "The ReplicaSet Controller watches Pod state and immediately creates a replacement whenever live Pods drop below spec.replicas."
+    }
+  ],
+  "speechZh": "kube-controller-manager是Kubernetes集群的自愈心脏，内部运转着副本控制器、节点生命周期、HPA和端点切片等几十个调谐循环，时刻确保实际运行状态向期望状态收敛。",
+  "speechEn": "kube-controller-manager houses the reconciliation loops—ReplicaSet, Node, EndpointSlice, and HPA—that power Kubernetes self-healing and rolling updates.",
+  "speechJa": "kube-controller-managerはReplicaSetやNodeなどの制御ループを集約し、自動修復を駆動します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/overview/components/#kube-controller-manager",
+  "verifiedDate": "2026-12-01"
+}

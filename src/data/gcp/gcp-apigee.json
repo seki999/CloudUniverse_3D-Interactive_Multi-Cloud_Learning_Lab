@@ -1,0 +1,144 @@
+{
+  "id": "gcp-apigee",
+  "platform": "gcp",
+  "nameEn": "Apigee & GCP API Gateway",
+  "nameZh": "API 管理平台 (Apigee / API Gateway)",
+  "nameJa": "Apigee / API Gateway",
+  "category": "Application Integration",
+  "modelType": "api-gateway",
+  "layer": 10,
+  "crossCutting": [
+    "network-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "GCP全栈API治理方案：Apigee提供企业级多云API全生命周期管理、安全防滥用、AI语义缓存、商业化变现与分析，而API Gateway为Cloud Run/Functions提供轻量化OpenAPI无服务器网关。",
+    "en": "GCP’s API management suite: Apigee for full-lifecycle enterprise/multi-cloud API governance, monetization, and AI security, alongside lightweight serverless API Gateway for Cloud Run/Functions."
+  },
+  "workingPrinciple": {
+    "zh": "基于Envoy/Apigee Runtime在边缘执行OAuth2/JWT验证、Quota/Spike Arrest流控、OpenAPI契约校验、敏感载荷脱敏与语义LLM防护，再经Private Service Connect或全球LB转发给GKE/Cloud Run或跨云AWS/OCI后端。",
+    "en": "Executes OAuth2/JWT verification, Spike Arrest/Quota limits, OpenAPI schema checks, and payload transformations at the proxy tier before routing to GKE, Cloud Run, or external multi-cloud backends."
+  },
+  "internalStructure": {
+    "zh": "API Proxy Flows(PreFlow/Conditional/PostFlow)、Shared Flows安全模板、API Products & Developer Portal、Advanced API Security(Bot/异常检测)与Apigee Hybrid。",
+    "en": "API Proxies, Shared Flows, Products/Developer Portal, Advanced API Security, and Apigee Hybrid runtime."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Apigee Hybrid支持将API数据面跑在自建K8s或AWS/Azure上统一多云治理",
+      "内置Spike Arrest平滑整形与Quota配额严格保护下游微服务与LLM Token",
+      "高级API安全自动发现僵尸/影子API与异常数据爬取行为"
+    ],
+    "en": [
+      "Apigee Hybrid deploys data planes across multi-cloud K8s",
+      "Spike Arrest and Quota policies shield backends and LLM APIs",
+      "Advanced API Security detects shadow APIs and scraping bots"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "金融开放银行(Open Banking)与合作伙伴API商业化平台",
+      "轻量无服务器API Gateway统一代理Cloud Run与Cloud Functions",
+      "企业GenAI Gateway统一拦截Prompt注入与Token限流"
+    ],
+    "en": [
+      "Open Banking and monetized partner API ecosystems",
+      "Lightweight OpenAPI gateway for Cloud Run serverless apps",
+      "Enterprise AI Gateway for Vertex AI and multi-model APIs"
+    ]
+  },
+  "dependencies": [
+    "gcp-vpc",
+    "gcp-cloud-lb"
+  ],
+  "relatedServices": [
+    "gcp-cloud-run",
+    "gcp-gke",
+    "aws-api-gateway",
+    "azure-api-management"
+  ],
+  "networkProtocols": [
+    "HTTPS / REST / GraphQL / gRPC (TCP/443)",
+    "OAuth 2.0"
+  ],
+  "securityPermissions": {
+    "zh": "所有API代理强制挂载统一安全Shared Flow验证OAuth2/JWT与Schema输入校验，并前挂Cloud Armor WAF。",
+    "en": "Enforce organization-wide OAuth2/JWT Shared Flows, OpenAPI schema validation, and Cloud Armor WAF."
+  },
+  "configParameters": [
+    {
+      "name": "billing_type",
+      "example": "PAYG / SUBSCRIPTION",
+      "descZh": "Apigee按量付费或企业订阅模式",
+      "descEn": "Apigee Pay-as-you-go or Subscription billing"
+    }
+  ],
+  "highAvailability": {
+    "zh": "支持多Region Apigee Runtime实例挂接Global Cloud Load Balancing实现全球双活。",
+    "en": "Deploy multi-Region Apigee instances behind Global Cloud Load Balancing."
+  },
+  "commonErrors": {
+    "zh": [
+      "混淆轻量API Gateway(适合简单Cloud Run)与重量级企业Apigee导致选型过重或超预算",
+      "CORS预检OPTIONS请求被鉴权策略拦截导致浏览器跨域报错"
+    ],
+    "en": [
+      "Over-provisioning Apigee for simple serverless prototypes",
+      "Blocking CORS OPTIONS preflight in auth policies breaks browser clients"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "前端SPA调用API代理时浏览器报CORS Policy Blocked且返回401",
+      "symptomEn": "Browser CORS preflight fails with HTTP 401",
+      "causeZh": "PreFlow的JWT验证拦截了不携带Authorization头的浏览器OPTIONS预检请求",
+      "causeEn": "JWT verification rejected unauthenticated OPTIONS preflight requests",
+      "fixZh": "在Proxy PreFlow中对request.verb == \"OPTIONS\"配置CORS响应并跳过JWT验证",
+      "fixEn": "Handle OPTIONS preflight in the proxy with CORS headers before enforcing JWT verification"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_api_gateway_api\" \"lab_gw_api\" {\n  provider = google-beta\n  api_id   = \"demo-serverless-gw\"\n}",
+    "preconditionsZh": "需启用apigateway、servicemanagement与servicecontrol API并上传OpenAPI 2.0规范。",
+    "preconditionsEn": "Requires apigateway APIs enabled and an OpenAPI spec.",
+    "costNoteZh": "轻量API Gateway每月前200万次免费(超出$3/百万次)；企业Apigee PAYG按环境节点小时计费。",
+    "costNoteEn": "API Gateway has 2M free calls/mo ($3/M thereafter); Apigee PAYG bills per environment-node hour."
+  },
+  "cliExample": {
+    "code": "gcloud api-gateway apis list",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-api-gateway",
+    "azure": "azure-api-management",
+    "oci": "oci-api-gateway",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Apigee的Spike Arrest和Quota策略有什么区别？",
+      "questionEn": "How do Apigee Spike Arrest and Quota policies differ?",
+      "answerZh": "Spike Arrest用于平滑瞬时流量尖峰(按秒/毫秒拆匀防打挂后端，不保证精确配额)；Quota用于严格按商业合同统计每小时/每日总调用配额。",
+      "answerEn": "Spike Arrest smooths sudden burst spikes to protect backend stability, while Quota enforces strict contractual call limits over hours/days."
+    }
+  ],
+  "speechZh": "GCP通过Apigee与轻量API Gateway覆盖从无服务器微服务到大型企业多云开放平台的全部API治理需求，提供OAuth2鉴权、尖峰整形限流与AI安全防护。",
+  "speechEn": "Apigee and GCP API Gateway span lightweight serverless proxies to enterprise multi-cloud API governance with Spike Arrest, OAuth2, and AI gateway controls.",
+  "speechJa": "ApigeeとAPI Gatewayは認証・スパイク制御・マルチクラウドAPI統合管理を実現します。",
+  "officialDocsUrl": "https://cloud.google.com/apigee/docs/api-platform/get-started/what-apigee",
+  "verifiedDate": "2026-12-01"
+}

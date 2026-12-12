@@ -1,0 +1,148 @@
+{
+  "id": "aws-auto-scaling",
+  "platform": "aws",
+  "nameEn": "EC2 Auto Scaling",
+  "nameZh": "自动扩缩容组 (Auto Scaling)",
+  "nameJa": "Amazon EC2 Auto Scaling",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "根据健康状态、实时指标或预测负载自动增减EC2实例数量并跨可用区均衡分布的弹性控制平面服务。",
+    "en": "An elasticity control-plane service that automatically adjusts EC2 fleet capacity across Availability Zones based on health checks, real-time metrics, or predictive demand."
+  },
+  "workingPrinciple": {
+    "zh": "基于Launch Template定义实例蓝图，持续监控EC2与ELB健康检查。当目标追踪策略(如平均CPU>70%或ALB单目标请求数超阈值)触发CloudWatch Alarm时，自动扩容新实例并注册到Target Group；故障节点则自动终止替换。",
+    "en": "Uses Launch Templates to maintain Desired capacity. CloudWatch alarms from Target Tracking or Step Scaling policies trigger scale-out across AZs and register new instances into ALB Target Groups, automatically replacing unhealthy nodes."
+  },
+  "internalStructure": {
+    "zh": "Launch Template、Min/Desired/Max容量边界、多AZ子网列表、Target Tracking/Step/Scheduled/Predictive策略、Lifecycle Hooks与Warm Pools。",
+    "en": "Launch Template, Min/Desired/Max bounds, Multi-AZ subnets, Scaling Policies, Lifecycle Hooks, and Warm Pools."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持ELB健康检查联动，自动替换应用进程假死节点",
+      "支持On-Demand与Spot混合实例策略大幅降本",
+      "Warm Pools预初始化实例将扩容冷启动从数分钟缩短至数十秒"
+    ],
+    "en": [
+      "ELB health-check integration replaces hung application nodes",
+      "Mixed On-Demand and Spot fleet strategies reduce cost",
+      "Warm Pools pre-boot instances for rapid scale-out"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "电商大促流量洪峰自动水平扩容与低谷缩容",
+      "单AZ或单实例故障时的零人工干预自愈",
+      "配合Rolling Instance Refresh实现不可变镜像零停机发布"
+    ],
+    "en": [
+      "Automatic horizontal scaling for seasonal traffic spikes",
+      "Self-healing replacement on instance or AZ failure",
+      "Zero-downtime immutable AMI rollouts via Instance Refresh"
+    ]
+  },
+  "dependencies": [
+    "aws-ec2",
+    "aws-cloudwatch"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-subnet"
+  ],
+  "networkProtocols": [
+    "AWS Control Plane API (HTTPS/443)"
+  ],
+  "securityPermissions": {
+    "zh": "为Launch Template配置最小权限Instance Profile与加密EBS模板，限制autoscaling修改权限。",
+    "en": "Pin least-privilege IAM Instance Profiles and encrypted EBS volumes in Launch Templates."
+  },
+  "configParameters": [
+    {
+      "name": "min_size / max_size",
+      "example": "2 / 10",
+      "descZh": "最小与最大实例数",
+      "descEn": "Minimum and maximum fleet size"
+    },
+    {
+      "name": "health_check_type",
+      "example": "ELB",
+      "descZh": "健康检查类型(EC2或ELB)",
+      "descEn": "EC2 or ELB health check mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多个AZ平衡实例数；缩容时优先移除实例最多的AZ中较旧配置节点。",
+    "en": "Automatically rebalances instances across AZs and terminates from the most-populated AZ during scale-in."
+  },
+  "commonErrors": {
+    "zh": [
+      "健康检查宽限期(Health Check Grace Period)过短导致应用尚未启动完就被反复杀掉",
+      "冷却时间设置不当引发频繁震荡扩缩(Flapping)"
+    ],
+    "en": [
+      "Short health-check grace period terminates slow-booting instances prematurely",
+      "Poor cooldown tuning causes scaling oscillation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "新扩容实例几分钟后反复被终止并重建",
+      "symptomEn": "Newly launched instances enter a launch-terminate loop",
+      "causeZh": "Health Check Grace Period短于UserData与应用程序初始化耗时，ELB判其Unhealthy",
+      "causeEn": "Health Check Grace Period expires before UserData and app startup complete",
+      "fixZh": "调大health_check_grace_period至应用冷启动时间的1.5倍，或预构建Golden AMI",
+      "fixEn": "Increase health_check_grace_period or bake dependencies into a Golden AMI"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_autoscaling_group\" \"lab_asg\" {\n  name                      = \"demo-web-asg\"\n  min_size                  = 2\n  max_size                  = 6\n  desired_capacity          = 2\n  health_check_type         = \"ELB\"\n  health_check_grace_period = 180\n  vpc_zone_identifier       = [aws_subnet.lab_private_a.id, aws_subnet.lab_private_b.id]\n  launch_template {\n    id      = aws_launch_template.lab_lt.id\n    version = \"$Latest\"\n  }\n}",
+    "preconditionsZh": "需先创建Launch Template、私有子网与Target Group。",
+    "preconditionsEn": "Requires Launch Template, subnets, and Target Group.",
+    "costNoteZh": "Auto Scaling服务本身免费，仅按实际运行的EC2与EBS资源计费。",
+    "costNoteEn": "Auto Scaling itself is free; you pay only for launched EC2/EBS resources."
+  },
+  "cliExample": {
+    "code": "aws autoscaling describe-scaling-activities --auto-scaling-group-name demo-web-asg --max-items 5",
+    "preconditionsZh": "需具备autoscaling:DescribeScalingActivities权限。",
+    "preconditionsEn": "Requires autoscaling:DescribeScalingActivities permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vmss",
+    "gcp": "gcp-mig",
+    "oci": "oci-compute",
+    "kubernetes": "k8s-hpa"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "EC2健康检查与ELB健康检查在ASG中有什么区别？",
+      "questionEn": "What is the difference between EC2 and ELB health checks in an ASG?",
+      "answerZh": "EC2检查只管宿主机和虚拟机系统状态，若Web进程崩溃但OS活着不会替换；开启ELB健康检查则能检测HTTP业务端点并自动自愈。",
+      "answerEn": "EC2 checks only detect hypervisor/OS failure, while ELB checks detect hung application HTTP endpoints and replace broken nodes."
+    }
+  ],
+  "speechZh": "EC2 Auto Scaling结合云监控指标和负载均衡健康检查，在流量高峰自动跨可用区扩容，在节点异常时自动替换自愈，是构建弹性高可用架构的基石。",
+  "speechEn": "EC2 Auto Scaling automatically scales your fleet across Availability Zones using CloudWatch metrics and replaces unhealthy nodes detected by ELB health checks.",
+  "speechJa": "EC2 Auto Scalingは負荷やヘルスチェックに応じて複数AZ間でインスタンス数を自動調整します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/what-is-amazon-ec2-auto-scaling.html",
+  "verifiedDate": "2026-12-01"
+}

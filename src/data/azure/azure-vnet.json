@@ -1,0 +1,144 @@
+{
+  "id": "azure-vnet",
+  "platform": "azure",
+  "nameEn": "Azure Virtual Network (VNet)",
+  "nameZh": "虚拟网络 (Azure VNet)",
+  "nameJa": "Azure 仮想ネットワーク",
+  "category": "Networking",
+  "modelType": "vpc",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "Azure区域级软件定义隔离虚拟网络，天然跨越区域内全部可用区，支持自定义地址空间、子网划分、VNet Peering、Private Link及Hub-Spoke混合云组网。",
+    "en": "A Regional software-defined virtual network spanning all Availability Zones in an Azure Region, supporting custom CIDRs, subnets, VNet Peering, and Private Link."
+  },
+  "workingPrinciple": {
+    "zh": "所有同VNet内的子网默认由Azure SDN系统路由全互通，无需手工配置IGW；通过User-Defined Routes(UDR)可将子网流量牵引至Azure Firewall或NVA虚拟设备，借助Global VNet Peering可跨Region私网直连。",
+    "en": "Subnets inside a VNet route to each other automatically via system routes. User-Defined Routes (UDRs) override next hops toward Azure Firewall or NVAs, while Global VNet Peering links VNets across Regions over Microsoft’s backbone."
+  },
+  "internalStructure": {
+    "zh": "Address Space(支持多段IPv4/IPv6 CIDR)、Subnets(跨AZ区域级子网)、System Routes & UDR、VNet Peering、Service Endpoints与Private Endpoints。",
+    "en": "Address Spaces, Regional Subnets, System Routes & UDRs, VNet Peering, Service Endpoints, and Private Endpoints."
+  },
+  "keyFeatures": {
+    "zh": [
+      "VNet与内部Subnet均天然跨AZ(区别于AWS单AZ子网)",
+      "支持同Region与跨Region Global VNet Peering走微软骨干网",
+      "Private Endpoint将Azure SQL/Blob/Key Vault以私网IP直接映射入VNet"
+    ],
+    "en": [
+      "Both VNet and Subnets span all AZs in the Region",
+      "Global VNet Peering traverses Microsoft’s private backbone",
+      "Private Endpoints project PaaS services into VNet private IPs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业Azure Landing Zone的Hub-and-Spoke中心辐射网络",
+      "结合Private Endpoint构建全私有零公网暴露PaaS架构",
+      "对接ExpressRoute与VPN Gateway连通本地IDC与跨云"
+    ],
+    "en": [
+      "Enterprise Hub-and-Spoke Landing Zones",
+      "Zero-public-exposure PaaS via Private Endpoints",
+      "Hybrid connectivity via ExpressRoute and VPN Gateway"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-subnet",
+    "azure-nsg",
+    "azure-firewall",
+    "azure-expressroute"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6",
+    "Azure SDN Virtual Filtering Platform (VFP)"
+  ],
+  "securityPermissions": {
+    "zh": "关闭默认隐式出网(配置NAT Gateway或Azure Firewall UDR)，禁用公网PaaS入口全面改用Private Endpoint + Private DNS Zone。",
+    "en": "Disable implicit default outbound Internet access by using NAT Gateway or Azure Firewall UDRs, and isolate PaaS behind Private Endpoints."
+  },
+  "configParameters": [
+    {
+      "name": "address_space",
+      "example": "10.30.0.0/16",
+      "descZh": "VNet主CIDR地址空间",
+      "descEn": "VNet IPv4 CIDR address space"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Azure VNet原生跨Region所有AZ高可用，无单点网关。",
+    "en": "Natively spans all AZs in the Region."
+  },
+  "commonErrors": {
+    "zh": [
+      "忽略Azure为GatewaySubnet、AzureFirewallSubnet与AzureBastionSubnet保留的固定精确子网名",
+      "两个VNet CIDR重叠导致无法VNet Peering"
+    ],
+    "en": [
+      "Misnaming mandatory GatewaySubnet or AzureFirewallSubnet breaks provisioning",
+      "Overlapping CIDR spaces block VNet Peering"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "VNet Peering后Spoke A无法通过Hub防火墙访问Spoke B",
+      "symptomEn": "Spoke A cannot reach Spoke B via Hub Firewall over VNet Peering",
+      "causeZh": "VNet Peering默认非传递，且缺少allow_forwarded_traffic或Spoke UDR未指向Hub防火墙私网IP",
+      "causeEn": "Peering is non-transitive without allow_forwarded_traffic and explicit UDRs pointing to Hub Firewall",
+      "fixZh": "在Peering开启allow_forwarded_traffic并在双方Spoke子网配置UDR将对端CIDR下一跳指向Azure Firewall IP",
+      "fixEn": "Enable allow_forwarded_traffic and add UDRs on both Spokes targeting Azure Firewall private IP"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_virtual_network\" \"lab_vnet\" {\n  name                = \"demo-lab-vnet\"\n  address_space       = [\"10.30.0.0/16\"]\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n}",
+    "preconditionsZh": "需先创建Resource Group且规划不与AWS/OCI重叠的CIDR。",
+    "preconditionsEn": "Requires Resource Group and non-overlapping CIDR.",
+    "costNoteZh": "创建VNet本身免费；VNet Peering按入站与出站GB流量收费。",
+    "costNoteEn": "VNet creation is free; Peering bills per GB ingress/egress."
+  },
+  "cliExample": {
+    "code": "az network vnet create -g demo-cloudlab-rg -n demo-lab-vnet --address-prefix 10.30.0.0/16",
+    "preconditionsZh": "需具备Network Contributor权限。",
+    "preconditionsEn": "Requires Network Contributor role.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-vpc",
+    "gcp": "gcp-vpc",
+    "oci": "oci-vcn"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure VNet子网与AWS VPC子网在可用区作用域上有什么关键差异？",
+      "questionEn": "How do Azure VNet subnets differ from AWS VPC subnets in AZ scope?",
+      "answerZh": "AWS子网严格绑定到单个AZ，而Azure子网默认跨越Region内全部AZ，虚拟机或LB部署时再显式指定Availability Zone。",
+      "answerEn": "AWS subnets are pinned to one AZ, whereas Azure subnets span all AZs in the Region and individual VMs select their zone."
+    }
+  ],
+  "speechZh": "Azure VNet是微软云的区域级软件定义虚拟网络，与AWS不同的是，Azure的子网本身就跨越所有可用区，并通过UDR自定义路由与Private Endpoint实现零公网安全组网。",
+  "speechEn": "Azure Virtual Network is a Regional SDN spanning all Availability Zones. Unlike AWS, Azure subnets themselves are regional, with UDRs and Private Endpoints providing fine-grained routing and isolation.",
+  "speechJa": "Azure VNetはリージョン内全AZにまたがる仮想ネットワークで、サブネットもリージョン単位で機能します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-overview",
+  "verifiedDate": "2026-12-01"
+}

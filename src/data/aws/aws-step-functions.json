@@ -1,0 +1,141 @@
+{
+  "id": "aws-step-functions",
+  "platform": "aws",
+  "nameEn": "AWS Step Functions",
+  "nameZh": "无服务器状态机编排 (Step Functions)",
+  "nameJa": "AWS Step Functions",
+  "category": "Application Integration",
+  "modelType": "serverless",
+  "layer": 10,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "可视化无服务器分布式工作流状态机服务，使用Amazon States Language(ASL)编排Lambda、ECS、Bedrock、DynamoDB与220+项AWS API，内置重试、异常捕获、并行分支与Saga回滚。",
+    "en": "A serverless visual workflow orchestrator using Amazon States Language (ASL) to coordinate Lambda, ECS, Bedrock, and 220+ AWS APIs with built-in retries, catch handlers, and Saga rollbacks."
+  },
+  "workingPrinciple": {
+    "zh": "按状态机定义依次推进Task、Choice、Parallel、Map与Wait状态。支持Standard Workflows(最长运行1年、严格一次执行、完整执行历史可视化)与Express Workflows(每秒10万+高吞吐事件流处理)。",
+    "en": "Executes Task, Choice, Parallel, Map, and Wait states with exponential backoff retries and error Catch transitions across Standard (long-running exactly-once) and Express (high-throughput) modes."
+  },
+  "internalStructure": {
+    "zh": "ASL JSON状态机定义、Standard/Express模式、SDK直接集成(免胶水Lambda)、Distributed Map(千万级S3对象并发批处理)与执行历史审计。",
+    "en": "ASL definition, Standard/Express modes, direct AWS SDK integrations, Distributed Map, and execution history."
+  },
+  "keyFeatures": {
+    "zh": [
+      "直接调用220+ AWS服务API，大幅削减“胶水代码”Lambda",
+      "内置指数退避Retry与Catch分支轻松实现分布式事务Saga补偿模式",
+      "Distributed Map并发扇出处理千万级S3文件或RAG文档"
+    ],
+    "en": [
+      "Direct integrations to 220+ AWS APIs eliminate glue Lambdas",
+      "Native Retry/Catch simplifies distributed Saga compensations",
+      "Distributed Map processes millions of S3 objects in parallel"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "电商下单->扣库存->支付->失败自动补偿退款的Saga分布式事务",
+      "多步AI Agent推理、人工审批回调(Wait for Task Token)与ETL管道",
+      "大规模金融对账与夜间分布式批处理"
+    ],
+    "en": [
+      "Distributed Saga order/payment/refund orchestration",
+      "Human-in-the-loop approval workflows and multi-step AI pipelines",
+      "Large-scale serverless ETL and batch jobs"
+    ]
+  },
+  "dependencies": [
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-sqs",
+    "aws-eventbridge",
+    "aws-bedrock"
+  ],
+  "networkProtocols": [
+    "HTTPS Step Functions API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "状态机执行角色仅授予编排路径中涉及的具体资源ARN权限；敏感Payload使用日志脱敏或S3传引用。",
+    "en": "Scope state machine execution roles strictly to invoked ARNs and pass large/sensitive payloads by S3 reference."
+  },
+  "configParameters": [
+    {
+      "name": "type",
+      "example": "STANDARD / EXPRESS",
+      "descZh": "长时精确一次或高并发短期模式",
+      "descEn": "STANDARD (long-running) or EXPRESS (high-rate)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨多AZ托管并持久化每一步状态快照，无须担心进程重启丢失进度。",
+    "en": "Persists every state transition durably across multiple AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "状态间传递JSON超过256KB限制报States.DataLimitExceeded",
+      "未设置Catch导致单步失败中断整个流程未执行Saga补偿"
+    ],
+    "en": [
+      "Payload exceeding 256 KB throws States.DataLimitExceeded",
+      "Missing Catch block skips Saga rollback steps"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "工作流执行失败报States.DataLimitExceeded",
+      "symptomEn": "Execution fails with States.DataLimitExceeded",
+      "causeZh": "节点输出JSON负载超过Step Functions单状态256KB硬限制",
+      "causeEn": "State input/output JSON payload exceeded the 256 KB limit",
+      "fixZh": "采用Claim Check模式将大对象写入S3，仅在状态机中传递s3://bucket/key引用",
+      "fixEn": "Apply the Claim Check pattern: store large payloads in S3 and pass only the S3 URI between states"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_sfn_state_machine\" \"lab_saga\" {\n  name     = \"demo-order-saga\"\n  role_arn = aws_iam_role.lab_app_role.arn\n  definition = jsonencode({\n    StartAt = \"PassInit\"\n    States  = { PassInit = { Type = \"Pass\", End = true } }\n  })\n}",
+    "preconditionsZh": "需先创建状态机执行IAM Role。",
+    "preconditionsEn": "Requires state machine IAM execution role.",
+    "costNoteZh": "Standard按状态转换次数计费($0.025/千次转换)，免费套餐含每月4,000次转换。",
+    "costNoteEn": "Standard bills $0.025 per 1,000 state transitions (4,000 free/month)."
+  },
+  "cliExample": {
+    "code": "aws stepfunctions start-execution --state-machine-arn arn:aws:states:ap-northeast-1:111122223333:stateMachine:demo-order-saga --input '{\"orderId\":\"SIM-99\"}'",
+    "preconditionsZh": "替换占位ARN并具states:StartExecution权限。",
+    "preconditionsEn": "Substitute placeholder ARN; requires states:StartExecution.",
+    "costNoteZh": "免费套餐内覆盖。",
+    "costNoteEn": "Covered in free tier."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-functions",
+    "gcp": "gcp-cloud-functions",
+    "oci": "oci-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么不建议在Lambda函数内部用sleep轮询等待异步任务，而应改用Step Functions？",
+      "questionEn": "Why replace sleep-polling inside Lambda with Step Functions?",
+      "answerZh": "Lambda空闲等待期间仍按毫秒全额计费且受15分钟超时限制；Step Functions Wait状态与Task Token回调等待期间零计算成本且可等待长达1年。",
+      "answerEn": "Lambda bills while idle and caps at 15 min; Step Functions Wait/Callback pauses cost nothing during wait time and run up to 1 year."
+    }
+  ],
+  "speechZh": "AWS Step Functions是无服务器工作流状态机，把复杂的分布式重试、异常回滚和人工审批从业务代码抽离出来，可视化编排微服务与AI流水线。",
+  "speechEn": "AWS Step Functions orchestrates microservices and AI workflows visually with native retries, Saga rollbacks, and zero-cost waits.",
+  "speechJa": "AWS Step FunctionsはサーバーレスのステートマシンでリトライやSaga補償処理を視覚的にオーケストレーションします。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/step-functions/",
+  "verifiedDate": "2026-12-01"
+}

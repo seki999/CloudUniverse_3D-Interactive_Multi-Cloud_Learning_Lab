@@ -1,0 +1,147 @@
+{
+  "id": "aws-az",
+  "platform": "aws",
+  "nameEn": "Availability Zone (AZ)",
+  "nameZh": "可用区 (Availability Zone)",
+  "nameJa": "アベイラビリティゾーン",
+  "category": "Global Infrastructure",
+  "modelType": "az",
+  "layer": 2,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    1,
+    2
+  ],
+  "tcpIpLayers": [
+    "link"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "Region内部由一个或多个具备独立供电、制冷与物理安全的数据中心构成的独立故障域，AZ之间通常相距数公里至数十公里且光纤RTT在1-2ms以内。",
+    "en": "One or more discrete data centers with redundant power, networking, and connectivity inside a Region, separated physically to prevent correlated failures while maintaining sub-2ms fiber latency."
+  },
+  "workingPrinciple": {
+    "zh": "同一Region内的不同AWS账户的AZ逻辑名(如ap-northeast-1a)可能映射到不同的物理AZ ID(如apne1-az4)，以此在全局均衡客户负载。",
+    "en": "Logical AZ names such as ap-northeast-1a map randomized per AWS account to physical AZ IDs like apne1-az4 to balance capacity across tenants."
+  },
+  "internalStructure": {
+    "zh": "物理数据中心建筑、双路市电+柴油发电机UPS、独立制冷塔、物理机架、Nitro物理宿主机以及跨AZ冗余暗光纤链路。",
+    "en": "Physical DC facilities, redundant utility power and generators, cooling plants, server racks, Nitro hosts, and redundant dark-fiber inter-AZ links."
+  },
+  "keyFeatures": {
+    "zh": [
+      "单AZ断电或自然灾害不影响同Region其他AZ",
+      "跨AZ同步复制延迟极低(通常<2ms)",
+      "提供AZ ID用于跨账户精准对齐物理位置"
+    ],
+    "en": [
+      "Independent power, cooling, and flood-plain isolation",
+      "Sub-2ms inter-AZ latency suitable for synchronous replication",
+      "Consistent physical AZ IDs for cross-account alignment"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "在至少两个AZ部署子网、ALB与EC2 Auto Scaling实现高可用",
+      "部署RDS Multi-AZ同步主备实例",
+      "通过AZ ID对齐跨账户VPC Peering避免不必要跨AZ流量费"
+    ],
+    "en": [
+      "Deploying Multi-AZ subnets, ALB, and Auto Scaling",
+      "Running synchronous RDS Multi-AZ standby replicas",
+      "Aligning physical AZ IDs across accounts to minimize cross-AZ egress"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-vpc",
+    "aws-subnet",
+    "aws-rds",
+    "aws-alb"
+  ],
+  "networkProtocols": [
+    "Dark Fiber Ethernet",
+    "VPC SDN Overlay"
+  ],
+  "securityPermissions": {
+    "zh": "物理设施受生物识别、24x7安保和SOC2/ISO27001合规审计控制。",
+    "en": "Physical data centers are protected by multi-factor biometric access, 24/7 security, and SOC2/ISO27001 controls."
+  },
+  "configParameters": [
+    {
+      "name": "availability_zone",
+      "example": "ap-northeast-1a",
+      "descZh": "账户内逻辑AZ名称",
+      "descEn": "Account-local logical AZ name"
+    },
+    {
+      "name": "zone_id",
+      "example": "apne1-az4",
+      "descZh": "跨账户一致的物理AZ ID",
+      "descEn": "Globally consistent physical AZ identifier"
+    }
+  ],
+  "highAvailability": {
+    "zh": "生产架构至少跨2个以上AZ分布计算与存储，避免单AZ单点故障。",
+    "en": "Spread stateless compute and stateful replicas across at least two AZs to eliminate single-AZ blast radius."
+  },
+  "commonErrors": {
+    "zh": [
+      "跨账户仅按AZ名称匹配导致误跨AZ增加延迟和费用",
+      "单AZ部署导致AZ级维护或故障时服务中断"
+    ],
+    "en": [
+      "Matching AZ names instead of AZ IDs across accounts causes unexpected cross-AZ charges",
+      "Single-AZ deployment suffers outage during AZ disruption"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "跨账户通信产生意外的Regional Data Transfer费用",
+      "symptomEn": "Unexpected Regional Data Transfer charges between peered accounts",
+      "causeZh": "两账户的ap-northeast-1a实际对应不同物理AZ ID",
+      "causeEn": "Logical AZ name maps to different physical AZ IDs across accounts",
+      "fixZh": "通过describe-availability-zones查询ZoneId并按物理AZ ID对齐部署",
+      "fixEn": "Inspect ZoneId via describe-availability-zones and colocate by physical AZ ID"
+    }
+  ],
+  "terraformExample": {
+    "code": "data \"aws_availability_zones\" \"lab_available\" {\n  state = \"available\"\n}\n\noutput \"lab_az_ids\" {\n  value = data.aws_availability_zones.lab_available.zone_ids\n}",
+    "preconditionsZh": "已初始化AWS Provider并具备ec2:DescribeAvailabilityZones权限。",
+    "preconditionsEn": "Requires AWS provider and ec2:DescribeAvailabilityZones permission.",
+    "costNoteZh": "查询AZ免费；跨AZ流量通常按每GB双向计费(约$0.01/GB每方向)。",
+    "costNoteEn": "Listing AZs is free; cross-AZ data transfer is typically billed per GB in each direction."
+  },
+  "cliExample": {
+    "code": "aws ec2 describe-availability-zones --region ap-northeast-1 --query \"AvailabilityZones[].{Name:ZoneName,Id:ZoneId,State:State}\" --output table",
+    "preconditionsZh": "配置有效AWS凭证。",
+    "preconditionsEn": "Valid AWS CLI credentials required.",
+    "costNoteZh": "无API调用费用。",
+    "costNoteEn": "No cost for describe calls."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-region",
+    "gcp": "gcp-region",
+    "oci": "oci-region"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "AZ Name和AZ ID有何区别？",
+      "questionEn": "What is the difference between AZ Name and AZ ID?",
+      "answerZh": "AZ Name如us-east-1a在不同账户间随机映射，而AZ ID如use1-az1在所有账户中唯一标识同一个物理数据中心集群。",
+      "answerEn": "AZ Name is randomized per account, whereas AZ ID consistently identifies the same physical data center cluster across all AWS accounts."
+    }
+  ],
+  "speechZh": "可用区是区域内拥有独立电力、制冷与网络连接的物理故障隔离单元。多可用区架构能够以毫秒级延迟实现数据同步复制，抵御单个数据中心故障。",
+  "speechEn": "An Availability Zone is an isolated physical fault domain within a Region with independent power and cooling, enabling resilient Multi-AZ architectures with sub-2ms inter-AZ latency.",
+  "speechJa": "アベイラビリティゾーンは独立した電源・冷却・ネットワークを持つ物理障害分離単位です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-availability-zones",
+  "verifiedDate": "2026-12-01"
+}

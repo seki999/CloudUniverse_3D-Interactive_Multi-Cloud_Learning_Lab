@@ -1,0 +1,142 @@
+{
+  "id": "aws-opensearch",
+  "platform": "aws",
+  "nameEn": "Amazon OpenSearch Service",
+  "nameZh": "搜索与向量检索服务 (OpenSearch)",
+  "nameJa": "Amazon OpenSearch Service",
+  "category": "AI & Data Analytics",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "observability",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "托管分布式全文检索引擎、日志可观测分析平台与k-NN高精度向量数据库，提供Managed Cluster与OpenSearch Serverless(AOSS)两种模式，广泛用于RAG混合检索与SIEM日志分析。",
+    "en": "A managed distributed full-text search, log analytics, and k-NN vector engine in Managed Cluster and Serverless (AOSS) modes, powering enterprise RAG hybrid search and SIEM."
+  },
+  "workingPrinciple": {
+    "zh": "将文档切分为倒排索引(BM25全文关键词)与HNSW/IVF向量图索引(语义Embedding)并分片存储于多AZ数据节点。查询时可在单次请求内并行融合关键词得分与向量余弦相似度(Hybrid Search)返回最优Top-K结果。",
+    "en": "Indexes documents into inverted BM25 structures and HNSW vector graphs sharded across Multi-AZ nodes, supporting combined Hybrid Search (lexical + semantic k-NN) in a single query."
+  },
+  "internalStructure": {
+    "zh": "Collection(Serverless)或Domain(Dedicated Master + Data + UltraWarm节点)、Shards & Replicas、k-NN HNSW Vector Engine与OpenSearch Dashboards。",
+    "en": "Collections (Serverless) or Domains (Master/Data/UltraWarm), Shards & Replicas, k-NN HNSW engine, and Dashboards."
+  },
+  "keyFeatures": {
+    "zh": [
+      "原生支持BM25关键词+HNSW向量混合检索，是Bedrock RAG首选向量库之一",
+      "支持UltraWarm与Cold冷热分层大幅降低海量历史日志存储成本",
+      "自带OpenSearch Dashboards实时日志检索与可视化大屏"
+    ],
+    "en": [
+      "Native Hybrid Search (BM25 + HNSW k-NN) ideal for Bedrock RAG",
+      "UltraWarm and Cold tiers slash long-term log analytics storage costs",
+      "Built-in OpenSearch Dashboards for real-time visualization"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业RAG知识库的混合检索向量数据库",
+      "全链路应用日志、Syslog与安全SIEM实时检索分析",
+      "电商毫秒级商品模糊搜索与多面聚合筛选"
+    ],
+    "en": [
+      "Hybrid vector store for enterprise RAG knowledge bases",
+      "Centralized application/Syslog and SIEM search",
+      "Low-latency e-commerce faceted full-text search"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-bedrock",
+    "aws-cloudwatch",
+    "mc-vector-db",
+    "mc-rag-pipeline"
+  ],
+  "networkProtocols": [
+    "HTTPS REST / JSON API (TCP/443)",
+    "SigV4 Auth"
+  ],
+  "securityPermissions": {
+    "zh": "仅部署在私有VPC或启用PrivateLink；开启Fine-Grained Access Control、Node-to-Node TLS加密与KMS静态加密。",
+    "en": "Isolate inside VPC/PrivateLink with Fine-Grained Access Control, node-to-node TLS, and KMS encryption."
+  },
+  "configParameters": [
+    {
+      "name": "collection_type",
+      "example": "VECTORSEARCH",
+      "descZh": "Serverless集合类型(SEARCH/TIMESERIES/VECTORSEARCH)",
+      "descEn": "Serverless collection type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Managed Cluster务必配置3个Dedicated Master节点与跨2/3 AZ数据副本(Zone Awareness)。",
+    "en": "Use 3 Dedicated Master nodes and 2/3-AZ Zone Awareness replicas in managed domains."
+  },
+  "commonErrors": {
+    "zh": [
+      "单集群分片过多(Oversharding)导致JVM堆内存压力飙升触发ClusterBlockException",
+      "OpenSearch Serverless默认OCU底价较高容易在实验环境意外产生月费"
+    ],
+    "en": [
+      "Oversharding exhausts JVM heap causing ClusterBlockException",
+      "OpenSearch Serverless minimum OCU floor incurs continuous hourly cost"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "写入日志/向量报429 es_rejected_execution_exception或ClusterBlockException",
+      "symptomEn": "Indexing fails with 429 rejected execution or ClusterBlockException",
+      "causeZh": "磁盘使用率触及高水位线(85%/90%只读保护)或JVM内存压力超92%触发熔断",
+      "causeEn": "Disk watermark reached or JVM memory pressure exceeded circuit breaker threshold",
+      "fixZh": "配置ISM索引生命周期自动滚动与删除旧索引，扩容存储或精简分片数(建议单分片10-50GB)",
+      "fixEn": "Configure ISM index rollover/deletion, expand EBS storage, and right-size shards to 10–50 GB"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_opensearchserverless_collection\" \"lab_vec\" {\n  name = \"demo-rag-vectors\"\n  type = \"VECTORSEARCH\"\n}",
+    "preconditionsZh": "创建AOSS前必须先定义Encryption、Network与Data Access三项安全策略。",
+    "preconditionsEn": "Requires Encryption, Network, and Data Access policies prior to collection creation.",
+    "costNoteZh": "注意费用：AOSS按OCU计费(约$0.24/OCU·h，最低2-4 OCU即约$350+/月)，实验学习后务必及时清理！",
+    "costNoteEn": "Cost warning: AOSS bills ~$0.24/OCU-hr with a multi-OCU minimum (~$350+/mo). Clean up labs promptly!"
+  },
+  "cliExample": {
+    "code": "aws opensearchserverless list-collections --query \"collectionSummaries[].{Name:name,Status:status}\"",
+    "preconditionsZh": "需具备aoss:ListCollections权限。",
+    "preconditionsEn": "Requires aoss:ListCollections permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-cosmos-db",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么RAG场景中常用OpenSearch混合检索(Hybrid Search)替代纯向量检索？",
+      "questionEn": "Why prefer OpenSearch Hybrid Search over pure vector search for RAG?",
+      "answerZh": "纯向量擅长语义泛化但对精确错误码(如ERR_50412)、型号和专有名词召回弱；Hybrid Search融合BM25精确词频与HNSW向量语义，召回准确率显著更高。",
+      "answerEn": "Pure vectors miss exact error codes and product IDs; Hybrid Search fuses BM25 exact matching with HNSW semantic similarity for much higher recall."
+    }
+  ],
+  "speechZh": "Amazon OpenSearch集成了全文关键词检索与HNSW向量检索引擎，既能承接TB级日志与Syslog安全分析，也是企业级RAG知识库混合检索的核心载体。",
+  "speechEn": "Amazon OpenSearch combines BM25 full-text search with HNSW vector indexing, powering both centralized log analytics and enterprise RAG hybrid retrieval.",
+  "speechJa": "Amazon OpenSearchは全文検索とk-NNベクトル検索を統合し、ログ分析やRAG基盤として活用されます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/opensearch-service/",
+  "verifiedDate": "2026-12-01"
+}

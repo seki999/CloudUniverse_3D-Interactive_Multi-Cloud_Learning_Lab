@@ -1,0 +1,152 @@
+{
+  "id": "oci-oke",
+  "platform": "oci",
+  "nameEn": "OCI Kubernetes Engine (OKE)",
+  "nameZh": "托管 Kubernetes (OCI OKE)",
+  "nameJa": "OCI Container Engine for Kubernetes (OKE)",
+  "category": "Containers & Orchestration",
+  "modelType": "k8s-cluster",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "OCI全托管CNCF认证Kubernetes服务，Basic版控制平面完全免费，Enhanced版($0.10/h)提供99.95%财务SLA、无服务器Virtual Nodes、Workload Identity与全生命周期托管Addon。",
+    "en": "OCI’s managed CNCF Kubernetes service offering free Basic control planes and SLA-backed Enhanced clusters with serverless Virtual Nodes, Workload Identity, and VCN-Native Pod Networking."
+  },
+  "workingPrinciple": {
+    "zh": "支持两种CNI网络：Flannel Overlay(省子网IP)与推荐的OCI VCN-Native Pod Networking(每个Pod直接获得VCN子网真实私有IP与独立NSG！)。因此跨云架构中AWS侧可通过Direct Connect+FastConnect直接三层路由通信或探测OKE内网Pod与服务。",
+    "en": "Offers Flannel Overlay or recommended OCI VCN-Native Pod Networking—giving every Pod a routable VCN private IP and per-Pod NSGs so AWS workloads over FastConnect can communicate cleanly with OKE."
+  },
+  "internalStructure": {
+    "zh": "Basic/Enhanced Control Plane、Managed Node Pools(Flex VM / Bare Metal GPU)或Virtual Nodes、VCN-Native CNI、OCI CCM(对接免费NLB/Flexible LB)、CSI(Block/FSS)与Workload Identity。",
+    "en": "Basic/Enhanced Control Plane, Node Pools/Virtual Nodes, VCN-Native CNI, OCI CCM/CSI, and Workload Identity."
+  },
+  "keyFeatures": {
+    "zh": [
+      "VCN-Native Pod Networking赋予每个Pod真实VCN IP，跨云路由与直连排障极度直观",
+      "Enhanced集群支持无服务器Virtual Nodes免节点运维按Pod付费",
+      "Basic集群控制平面零费用，结合免费ARM节点极适合多云K8s实验"
+    ],
+    "en": [
+      "VCN-Native CNI assigns real routable VCN IPs and NSGs directly to Pods",
+      "Enhanced clusters add serverless Virtual Nodes and 99.95% SLA",
+      "Free Basic control plane makes multi-cloud K8s labs highly accessible"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS ↔ OCI跨云架构中承载OCI侧微服务、Prometheus/SNMP采集器与业务工作负载",
+      "依托OCI Flex ARM与裸金属GPU运行高性价比云原生AI推理集群",
+      "搭配免费OCI NLB暴露跨云内部TCP/gRPC微服务"
+    ],
+    "en": [
+      "Hosting OCI-side microservices and telemetry agents in AWS-to-OCI cross-cloud setups",
+      "Cost-effective ARM and Bare Metal GPU Kubernetes fleets",
+      "Private multi-cloud services exposed via free OCI NLB"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn",
+    "oci-subnet",
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-drg",
+    "oci-fastconnect",
+    "oci-load-balancer",
+    "k8s-cluster",
+    "aws-eks"
+  ],
+  "networkProtocols": [
+    "Kubernetes API (HTTPS/6443)",
+    "OCI VCN-Native CNI",
+    "gRPC"
+  ],
+  "securityPermissions": {
+    "zh": "API Server Endpoint放私有子网通过OCI Bastion或FastConnect私网管理；开启OCI Vault KMS对etcd Secrets加密与Workload Identity。",
+    "en": "Keep the Kubernetes API Endpoint private, encrypt etcd Secrets with OCI Vault KMS, and enforce Workload Identity."
+  },
+  "configParameters": [
+    {
+      "name": "cni_type",
+      "example": "OCI_VCN_IP_NATIVE",
+      "descZh": "推荐的VCN原生Pod IP网络模式",
+      "descEn": "Recommended VCN-Native Pod IP CNI"
+    }
+  ],
+  "highAvailability": {
+    "zh": "选择Enhanced Cluster(99.95% SLA)，Worker Node Pool跨3个Fault Domains均匀分布并配置Cluster Autoscaler。",
+    "en": "Use Enhanced clusters with Node Pools distributed across FD-1/2/3 and Cluster Autoscaler."
+  },
+  "commonErrors": {
+    "zh": [
+      "使用VCN-Native CNI时Pod子网过小(/26)导致Pod无法扩容",
+      "忘记配置节点子网的Service Gateway与NAT Gateway导致节点注册Kubelet失败"
+    ],
+    "en": [
+      "Small Pod subnet exhausts IPs in VCN-Native CNI mode",
+      "Missing Service Gateway/NAT prevents worker node bootstrap"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "新建OKE Node Pool节点长期处于CREATING且kubectl get nodes看不到节点",
+      "symptomEn": "OKE worker nodes stay CREATING and never join cluster",
+      "causeZh": "Worker子网无法访问Kubernetes API私有端点(6443/12250端口被NSG拦截)或缺少Service Gateway访问OCI控制面",
+      "causeEn": "Worker NSG blocks TCP 6443/12250 to API Endpoint or missing Service Gateway to OCI APIs",
+      "fixZh": "核对官方OKE NSG矩阵放行Worker <-> API Endpoint的TCP 6443/12250，并确认子网路由指向Service Gateway",
+      "fixEn": "Allow TCP 6443/12250 between Worker and API Endpoint NSGs and attach Service Gateway route"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_containerengine_cluster\" \"lab_oke\" {\n  compartment_id     = var.compartment_ocid\n  kubernetes_version = \"v1.31.1\"\n  name               = \"demo-oci-oke\"\n  vcn_id             = oci_core_vcn.lab_vcn.id\n  type               = \"ENHANCED_CLUSTER\"\n  cluster_pod_network_options { cni_type = \"OCI_VCN_IP_NATIVE\" }\n  endpoint_config { subnet_id = oci_core_subnet.lab_oke_priv.id, is_public_ip_enabled = false }\n}",
+    "preconditionsZh": "需先规划API Endpoint、Worker、Pod与LB四个子网及对应NSG。",
+    "preconditionsEn": "Requires dedicated API, Worker, Pod, and LB subnets with OKE NSGs.",
+    "costNoteZh": "Basic控制平面免费，Enhanced控制平面$0.10/小时，另加工作节点与块卷费用。",
+    "costNoteEn": "Basic control plane is free; Enhanced is $0.10/hr plus worker compute."
+  },
+  "cliExample": {
+    "code": "oci ce cluster create-kubeconfig --cluster-id ocid1.cluster.oc1..demoplaceholder --file ~/.kube/config --region ap-tokyo-1 --token-version 2.0.0",
+    "preconditionsZh": "替换为实际Cluster OCID并确保具备OKE访问权限。",
+    "preconditionsEn": "Replace placeholder Cluster OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "kubernetes": "k8s-cluster"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在AWS与OCI跨云监控实战中，OKE选用OCI VCN-Native CNI相比Flannel有什么优势？",
+      "questionEn": "Why prefer OCI VCN-Native CNI over Flannel in an AWS-to-OCI cross-cloud lab?",
+      "answerZh": "VCN-Native直接为Pod分配VCN可路由私有IP，AWS侧经Direct Connect+FastConnect+DRG可直接按IP访问或监控目标Pod与Service且支持独立Pod NSG，无需封装开销。",
+      "answerEn": "VCN-Native gives Pods routable VCN IPs and per-Pod NSGs, allowing direct L3 cross-cloud reachability over FastConnect + DRG without overlay encapsulation."
+    }
+  ],
+  "speechZh": "OCI OKE是甲骨文云托管Kubernetes服务，支持VCN原生Pod网络让每个Pod直接拥有真实VCN私有IP。在AWS到OCI跨云架构中，它是承载微服务与跨云监控目标的核心终点。",
+  "speechEn": "OCI OKE delivers managed Kubernetes with VCN-Native Pod Networking giving every Pod a routable VCN IP—serving as the ideal cloud-native workload target in AWS-to-OCI architectures.",
+  "speechJa": "OCI OKEはVCNネイティブPodネットワークにより、マルチクラウド環境でも透過的なL3通信を実現します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

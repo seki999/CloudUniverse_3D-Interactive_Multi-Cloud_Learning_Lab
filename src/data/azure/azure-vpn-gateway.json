@@ -1,0 +1,146 @@
+{
+  "id": "azure-vpn-gateway",
+  "platform": "azure",
+  "nameEn": "Azure VPN Gateway",
+  "nameZh": "Azure VPN 网关",
+  "nameJa": "Azure VPN ゲートウェイ",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "部署在VNet专属GatewaySubnet中的托管加密网关，支持跨公网的Site-to-Site IPSec/IKEv2隧道、VNet-to-VNet加密互联以及员工远程Point-to-Site(OpenVPN/Entra ID)接入。",
+    "en": "A managed VPN gateway residing in GatewaySubnet supporting Site-to-Site IPSec/IKEv2, VNet-to-VNet encrypted peering, and Entra ID-authenticated Point-to-Site remote access."
+  },
+  "workingPrinciple": {
+    "zh": "内部由两台托管主备或Active-Active实例组成，终结IKEv2/IPSec隧道并通过eBGP(默认ASN 65515)动态交换本地或跨云路由，可与ExpressRoute共存作为加密备份链路。",
+    "en": "Runs two managed instances in Active-Standby or Active-Active mode terminating IKEv2/IPSec tunnels and exchanging dynamic eBGP routes (default ASN 65515)."
+  },
+  "internalStructure": {
+    "zh": "GatewaySubnet(/27建议)、Active-Active双公网IP实例、Local Network Gateway(对端描述)、Connection对象与BGP Peer配置。",
+    "en": "GatewaySubnet (/27+), Active-Active dual Public IPs, Local Network Gateway, Connection objects, and BGP Peering."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持Active-Active Zone-Redundant(VpnGw2AZ+)实现毫秒级隧道容灾",
+      "支持与ExpressRoute并存于同一VNet提供高性价比灾备通道",
+      "Point-to-Site支持OpenVPN结合Microsoft Entra ID MFA无密码接入"
+    ],
+    "en": [
+      "Active-Active Zone-Redundant SKUs (VpnGw2AZ+) for seamless failover",
+      "Coexists with ExpressRoute as a backup link",
+      "Point-to-Site integrates OpenVPN with Microsoft Entra ID MFA"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多云场景建立Azure VNet与AWS VGW/GCP Cloud VPN加密互通",
+      "企业远程开发工程师安全接入私有VNet与AKS",
+      "ExpressRoute专线的自动BGP备份隧道"
+    ],
+    "en": [
+      "Multi-cloud IPSec tunnels between Azure, AWS, and GCP",
+      "Remote developer access to private VNets via Entra ID",
+      "Automated BGP failover backup for ExpressRoute"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet",
+    "azure-subnet"
+  ],
+  "relatedServices": [
+    "azure-expressroute",
+    "aws-site-to-site-vpn",
+    "mc-ipsec-tunnel"
+  ],
+  "networkProtocols": [
+    "IKEv2 (UDP/500, 4500)",
+    "IPSec ESP",
+    "eBGP (TCP/179)",
+    "OpenVPN"
+  ],
+  "securityPermissions": {
+    "zh": "选用IKEv2 + GCMAES256自定义IPSec策略，启用Active-Active双隧道并禁用老旧Policy-Based网关。",
+    "en": "Enforce Route-Based IKEv2 with GCMAES256 custom IPSec policies and Active-Active mode."
+  },
+  "configParameters": [
+    {
+      "name": "sku",
+      "example": "VpnGw2AZ",
+      "descZh": "跨可用区冗余网关规格",
+      "descEn": "Zone-Redundant VPN Gateway SKU"
+    }
+  ],
+  "highAvailability": {
+    "zh": "开启Active-Active模式并选择*AZ跨区冗余SKU，实现双公网IP同时承载BGP流量。",
+    "en": "Enable Active-Active mode with Zone-Redundant *AZ SKUs for dual active tunnels."
+  },
+  "commonErrors": {
+    "zh": [
+      "VPN Gateway首次部署通常需25-45分钟，误判为卡死",
+      "GatewaySubnet小于/28导致无法与ExpressRoute共存或升级Active-Active"
+    ],
+    "en": [
+      "Provisioning legitimately takes 25–45 minutes",
+      "GatewaySubnet smaller than /27 prevents ExpressRoute coexistence"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Site-to-Site VPN连接状态为NotConnected",
+      "symptomEn": "Site-to-Site VPN shows NotConnected",
+      "causeZh": "对端公网IP、Pre-Shared Key、IKEv2加密套件或Local Network Gateway地址前缀不匹配",
+      "causeEn": "Peer IP, PSK, IKEv2 proposal, or Local Network Gateway CIDR mismatch",
+      "fixZh": "查看VPN Gateway Diagnostic Logs中的IKEDiagnosticLog精准比对Phase 1/2协商失败原因",
+      "fixEn": "Inspect IKEDiagnosticLog in Log Analytics to pinpoint exact Phase 1/2 mismatch"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_local_network_gateway\" \"lab_peer\" {\n  name                = \"demo-peer-datacenter\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  gateway_address     = \"203.0.113.20\"\n  address_space       = [\"10.20.0.0/16\"]\n}",
+    "preconditionsZh": "示例203.0.113.20为RFC 5737虚构占位IP，完整部署需配套GatewaySubnet与azurerm_virtual_network_gateway。",
+    "preconditionsEn": "Uses RFC 5737 placeholder IP; requires GatewaySubnet and Virtual Network Gateway.",
+    "costNoteZh": "VpnGw1约$0.19/h(约$140/月)，VpnGw2AZ约$0.50/h，另加出站流量费。",
+    "costNoteEn": "VpnGw1 ~$0.19/hr (~$140/mo); VpnGw2AZ ~$0.50/hr plus egress."
+  },
+  "cliExample": {
+    "code": "az network vpn-connection list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-site-to-site-vpn",
+    "gcp": "gcp-cloud-vpn",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "部署Azure VPN Gateway时为何官方最佳实践强烈建议GatewaySubnet至少规划/27？",
+      "questionEn": "Why does Microsoft recommend at least a /27 for GatewaySubnet?",
+      "answerZh": "未来启用Active-Active双实例、与ExpressRoute网关共存或升级高规格SKU需要足够预留IP，否则需重建整个网关导致长时业务中断。",
+      "answerEn": "A /27 ensures enough IPs for Active-Active instances, ExpressRoute coexistence, and future upgrades without tearing down the gateway."
+    }
+  ],
+  "speechZh": "Azure VPN网关部署在专属的GatewaySubnet中，通过IKEv2和IPSec加密隧道打通本地数据中心与其他公有云，生产环境建议开启Active-Active与跨可用区AZ规格。",
+  "speechEn": "Azure VPN Gateway terminates IKEv2/IPSec tunnels and eBGP sessions from GatewaySubnet, supporting Active-Active Zone-Redundant resilience and Entra ID remote access.",
+  "speechJa": "Azure VPNゲートウェイはGatewaySubnetに配置され、IPSec暗号化トンネルとBGP経路交換を提供します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpngateways",
+  "verifiedDate": "2026-12-01"
+}

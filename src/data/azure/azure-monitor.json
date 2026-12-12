@@ -1,0 +1,143 @@
+{
+  "id": "azure-monitor",
+  "platform": "azure",
+  "nameEn": "Azure Monitor & Log Analytics",
+  "nameZh": "监控与日志分析 (Azure Monitor)",
+  "nameJa": "Azure Monitor / Log Analytics",
+  "category": "Observability & Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "Azure统一全栈可观测平台，汇聚Metrics时间序列指标、Log Analytics(KQL日志分析引擎)、Managed Prometheus/Grafana、Application Insights APM链路追踪与Action Groups告警。",
+    "en": "Azure’s unified observability platform combining Metrics, Log Analytics (KQL query engine), Managed Prometheus/Grafana, Application Insights APM tracing, and Action Group alerting."
+  },
+  "workingPrinciple": {
+    "zh": "Azure资源通过Diagnostic Settings与Azure Monitor Agent(AMA + Data Collection Rules)将指标、Syslog、防火墙日志和OpenTelemetry链路汇聚至Log Analytics Workspace，使用强大的Kusto Query Language(KQL)实时检索分析并触发告警或自动化Runbook。",
+    "en": "Diagnostic Settings and Azure Monitor Agent (via Data Collection Rules) stream metrics, Syslog, firewall logs, and OpenTelemetry traces into Log Analytics Workspaces for real-time KQL analytics and alerting."
+  },
+  "internalStructure": {
+    "zh": "Log Analytics Workspace(KQL引擎)、Azure Monitor Metrics、Managed Prometheus、Application Insights(OpenTelemetry)、Data Collection Rules(DCR)与Alert Action Groups。",
+    "en": "Log Analytics Workspace (KQL), Metrics, Managed Prometheus, Application Insights, Data Collection Rules, and Action Groups."
+  },
+  "keyFeatures": {
+    "zh": [
+      "KQL(Kusto Query Language)具备极强日志管道聚合、时间图表与异常检测能力",
+      "原生提供Azure Monitor Managed Service for Prometheus支持AKS PromQL",
+      "Application Insights兼容OpenTelemetry自动绘制微服务依赖拓扑"
+    ],
+    "en": [
+      "KQL delivers expressive log pipelines and anomaly analytics",
+      "Native Managed Prometheus for AKS PromQL monitoring",
+      "OpenTelemetry-compatible Application Insights APM"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "集中分析Azure Firewall、NSG Flow Logs、AKS容器日志与VM Syslog",
+      "基于KQL日志告警与指标告警自动触发VMSS扩缩容与Webhook通知",
+      "跨微服务分布式APM慢查询与异常追踪"
+    ],
+    "en": [
+      "Central KQL analytics for Firewall, Flow Logs, AKS, and Syslog",
+      "Metric/log alerts driving VMSS scaling and incident webhooks",
+      "Distributed APM tracing across microservices"
+    ]
+  },
+  "dependencies": [
+    "azure-region"
+  ],
+  "relatedServices": [
+    "azure-aks",
+    "azure-firewall",
+    "mc-otel-pipeline",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTPS Ingestion API (TCP/443)",
+    "OTLP",
+    "Syslog"
+  ],
+  "securityPermissions": {
+    "zh": "使用Data Collection Rules在采集端过滤调试噪音日志控本；启用Workspace Daily Cap防日志洪峰账单失控。",
+    "en": "Filter noisy debug logs via Data Collection Rules and set a Daily Cap on dev workspaces."
+  },
+  "configParameters": [
+    {
+      "name": "retention_in_days",
+      "example": "30",
+      "descZh": "交互式热日志保留天数",
+      "descEn": "Interactive log retention in days"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域托管可观测基础设施，支持Workspace Replication跨区容灾。",
+    "en": "Regional managed observability with optional Workspace Replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "开启AKS全量ContainerLogV2且未过滤健康检查导致Log Analytics账单暴增",
+      "未配置Diagnostic Settings导致故障发生后完全查不到历史防火墙或SQL日志"
+    ],
+    "en": [
+      "Unfiltered AKS container logs inflate Log Analytics ingestion costs",
+      "Missing Diagnostic Settings leaves zero audit trail during incidents"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AKS或VM日志未出现在Log Analytics Workspace中",
+      "symptomEn": "Logs missing from Log Analytics Workspace",
+      "causeZh": "资源未配置Diagnostic Setting指向Workspace，或VM未安装AMA Agent与关联DCR规则",
+      "causeEn": "Missing Diagnostic Setting or unassociated Data Collection Rule (DCR) on AMA agent",
+      "fixZh": "检查Diagnostic Settings目标Workspace ID及VM的AMA扩展状态与DCR关联",
+      "fixEn": "Verify Diagnostic Settings target Workspace and check AMA extension + DCR associations"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_log_analytics_workspace\" \"lab_law\" {\n  name                = \"demo-cloudlab-law\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  sku                 = \"PerGB2018\"\n  retention_in_days   = 30\n}",
+    "preconditionsZh": "需先创建Resource Group。",
+    "preconditionsEn": "Requires existing Resource Group.",
+    "costNoteZh": "按写入GB计费(约$2.30-$3.00/GB，前5GB/月免费)，建议用Basic Logs档存海量低频审计日志。",
+    "costNoteEn": "Ingestion ~$2.30–$3.00/GB (first 5 GB/mo free); use Basic Logs for high-volume verbose logs."
+  },
+  "cliExample": {
+    "code": "az monitor log-analytics workspace list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需先登录Azure CLI。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "如何有效控制Azure Monitor Log Analytics在大规模AKS集群中的费用？",
+      "questionEn": "How do you control Log Analytics costs in large AKS clusters?",
+      "answerZh": "使用Data Collection Rules(DCR)过滤无关Info/健康检查日志、将高容量原始网络日志降级为低价Basic Logs表，并用Managed Prometheus替代高基数容器指标写入日志表。",
+      "answerEn": "Filter verbose logs via DCRs, route high-volume logs to Basic Logs tables, and move container metrics to Managed Prometheus."
+    }
+  ],
+  "speechZh": "Azure Monitor结合Log Analytics和KQL查询语言，将指标、容器日志、Syslog和OpenTelemetry链路汇于一处，是Azure全栈排障与智能告警的中枢。",
+  "speechEn": "Azure Monitor unifies metrics, KQL Log Analytics, Managed Prometheus, and OpenTelemetry APM into a single observability plane for troubleshooting and alerting.",
+  "speechJa": "Azure MonitorとLog AnalyticsはKQLによる高速ログ分析と統合監視を実現します。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/azure-monitor/overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,140 @@
+{
+  "id": "aws-organizations",
+  "platform": "aws",
+  "nameEn": "AWS Organizations & SCP",
+  "nameZh": "多账户组织治理 (Organizations & SCP)",
+  "nameJa": "AWS Organizations / SCP",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "compliance-governance",
+    "iam",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "企业级多账户集中治理与合并账单服务，通过组织单元(OU)隔离开发、测试、生产与安全审计账户，并用服务控制策略(SCP)设置不可逾越的全局权限护栏。",
+    "en": "Enterprise multi-account governance and consolidated billing platform organizing accounts into OUs and enforcing non-overridable permission guardrails via Service Control Policies (SCPs)."
+  },
+  "workingPrinciple": {
+    "zh": "将账户按职能划分至Security、Infrastructure、Workloads等OU。附加在OU或账户上的SCP定义成员账户(含成员账户Root与Admin)允许执行的最高权限天花板；任何未获SCP放行或被SCP显式Deny的操作均会被IAM引擎立即拦截。",
+    "en": "Groups AWS accounts into Organizational Units (OUs) and applies Service Control Policies (SCPs) capping maximum effective permissions for all IAM principals—including member account Root users."
+  },
+  "internalStructure": {
+    "zh": "Management Account、Organizational Units(OU)、Member Accounts、Service Control Policies(SCP)、Resource Control Policies(RCP)与Consolidated Billing。",
+    "en": "Management Account, OUs, Member Accounts, SCPs, RCPs, and Consolidated Billing."
+  },
+  "keyFeatures": {
+    "zh": [
+      "将爆炸半径严格隔离在单个工作负载账户内(Multi-Account Strategy)",
+      "SCP强制执行全局护栏：如禁止关闭CloudTrail、限制仅允许东京/新加坡Region",
+      "合并账单汇总各账户用量享更高阶梯折扣与Savings Plans共享"
+    ],
+    "en": [
+      "Limits blast radius strictly to individual workload accounts",
+      "SCPs enforce global guardrails like region restrictions and audit protection",
+      "Consolidated billing pools volume discounts and Savings Plans"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业AWS Control Tower多账户Landing Zone治理底座",
+      "强制拦截未加密EBS/S3或禁止成员账户离开组织",
+      "按OU和账户清晰分摊各业务线云成本(FinOps)"
+    ],
+    "en": [
+      "AWS Control Tower multi-account Landing Zones",
+      "Preventing CloudTrail tampering or unapproved Regions via SCP",
+      "Clean per-account FinOps cost attribution"
+    ]
+  },
+  "dependencies": [
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-cloudtrail",
+    "aws-guardduty",
+    "mc-finops-governance"
+  ],
+  "networkProtocols": [
+    "HTTPS Organizations Control API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "Management Account切勿部署任何业务工作负载(SCP对Management Account不生效)；先在Sandbox OU验证SCP再推广至Production OU。",
+    "en": "Never run workloads in the Management Account (SCPs do not apply to it), and test SCPs in a Sandbox OU first."
+  },
+  "configParameters": [
+    {
+      "name": "feature_set",
+      "example": "ALL",
+      "descZh": "启用完整治理特性(必须为ALL才支持SCP)",
+      "descEn": "Must be ALL to enable SCPs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "AWS全局治理控制平面服务。",
+    "en": "Global AWS governance control plane."
+  },
+  "commonErrors": {
+    "zh": [
+      "误把aws:RequestedRegion限制SCP作用于全局服务(IAM/STS/CloudFront)导致全组织登录崩溃",
+      "将业务跑在Management Account导致无法用SCP约束"
+    ],
+    "en": [
+      "Region-restriction SCP without global-service NotAction breaks IAM/STS/Route 53",
+      "Running workloads in the Management Account bypasses SCP guardrails"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "上线Region限制SCP后成员账户无法登录控制台或修改IAM角色",
+      "symptomEn": "Region restriction SCP breaks IAM and CloudFront in member accounts",
+      "causeZh": "IAM、STS、Route 53、CloudFront控制面位于us-east-1，被Region Deny误杀",
+      "causeEn": "Global services operating in us-east-1 were blocked by the Region Deny condition",
+      "fixZh": "在Region限制SCP中使用NotAction豁免iam:*、sts:*、route53:*、cloudfront:*、support:*等全局服务",
+      "fixEn": "Exempt global services (iam, sts, route53, cloudfront, support) using NotAction in the Region SCP"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_organizations_policy\" \"lab_guardrail\" {\n  name = \"demo-protect-cloudtrail-scp\"\n  content = jsonencode({\n    Version = \"2012-10-17\"\n    Statement = [{\n      Sid      = \"DenyDisableCloudTrail\"\n      Effect   = \"Deny\"\n      Action   = [\"cloudtrail:StopLogging\", \"cloudtrail:DeleteTrail\"]\n      Resource = \"*\"\n    }]\n  })\n}",
+    "preconditionsZh": "仅能在Organizations Management Account或委派管理员中执行。",
+    "preconditionsEn": "Must execute in the Management Account or delegated admin.",
+    "costNoteZh": "AWS Organizations与SCP完全免费。",
+    "costNoteEn": "AWS Organizations and SCPs are free."
+  },
+  "cliExample": {
+    "code": "aws organizations list-accounts --query \"Accounts[].{Id:Id,Name:Name,Status:Status}\" --output table",
+    "preconditionsZh": "需在Management Account具备organizations:ListAccounts权限。",
+    "preconditionsEn": "Requires organizations:ListAccounts in the Management Account.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-entra-id",
+    "gcp": "gcp-iam",
+    "oci": "oci-iam"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "SCP能否直接授予成员账户IAM用户权限？",
+      "questionEn": "Does an SCP itself grant permissions to IAM users in a member account?",
+      "answerZh": "不能！SCP只定义权限上限边界(过滤天花板)，绝不授予任何权限；实际放行仍需成员账户内部的IAM Identity/Resource Policy显式Allow。",
+      "answerEn": "No—SCPs only establish the maximum permission boundary; member-account IAM policies must still explicitly grant Allow."
+    }
+  ],
+  "speechZh": "AWS Organizations通过多账户隔离缩小安全爆炸半径，并用SCP服务控制策略设定全组织不可逾越的安全护栏。记住SCP只限制上限，不授予权限，且对管理账户本身不生效。",
+  "speechEn": "AWS Organizations isolates blast radius across accounts and enforces top-down guardrails via SCPs. Remember SCPs cap maximum permissions without granting them and never restrict the Management Account.",
+  "speechJa": "AWS Organizationsはマルチアカウント統制とSCPによる組織全体のガードレールを提供します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/organizations/",
+  "verifiedDate": "2026-12-01"
+}

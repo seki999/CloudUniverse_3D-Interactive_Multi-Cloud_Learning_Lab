@@ -1,0 +1,137 @@
+{
+  "id": "k8s-configmap",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes ConfigMap",
+  "nameZh": "非敏感配置管理 (ConfigMap)",
+  "nameJa": "ConfigMap",
+  "category": "Configuration & Storage",
+  "modelType": "file-storage",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "将非敏感应用配置(环境变量、nginx.conf、JSON/YAML参数与特性开关)与容器镜像彻底解耦的键值存储对象，实现同一份不可变容器镜像无缝跑在开发、测试与生产环境。",
+    "en": "A key-value configuration object decoupling non-sensitive application config (env vars, config files, feature flags) from container images so the exact same immutable image runs across dev, staging, and prod."
+  },
+  "workingPrinciple": {
+    "zh": "以envFrom环境变量或Volume文件挂载进Pod。以Volume目录挂载(不使用subPath)时，kubelet会周期性自动将ConfigMap最新修改热同步至容器文件系统；而环境变量注入与subPath挂载则需滚动重启Pod才生效。",
+    "en": "Injects config as env vars or mounted Volumes. Standard Volume mounts auto-refresh updates periodically inside running Pods, whereas env vars and subPath mounts require a Pod restart."
+  },
+  "internalStructure": {
+    "zh": "data(UTF-8键值或完整配置文件)、binaryData、immutable: true不可变保护标志(降API Server Watch负载防误改)与1 MiB单对象体积上限。",
+    "en": "UTF-8 data map, binaryData, immutable: true flag, and 1 MiB object limit."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底解耦“代码镜像”与“环境配置”，践行12-Factor云原生标准",
+      "支持immutable: true锁定生产配置防止意外热篡改并减轻kubelet Watch压力",
+      "配合Kustomize configMapGenerator自动追加内容哈希后缀触发Deployment自动滚动更新"
+    ],
+    "en": [
+      "Decouples immutable container images from environment config",
+      "immutable: true protects prod config and cuts API Server watch load",
+      "Kustomize hash suffixes trigger automatic rolling updates on config edits"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "存放微服务非敏感端口、日志级别、Feature Flags与Nginx/Envoy/CoreDNS配置文件",
+      "在开发/预发/生产环境复用同一个容器镜像仅替换ConfigMap"
+    ],
+    "en": [
+      "Non-sensitive env vars, log levels, and Nginx/Envoy/CoreDNS configs",
+      "Promoting one immutable image across environments"
+    ]
+  },
+  "dependencies": [
+    "k8s-etcd"
+  ],
+  "relatedServices": [
+    "k8s-secret",
+    "k8s-pod",
+    "aws-ssm"
+  ],
+  "networkProtocols": [
+    "Kubernetes Core/v1 API"
+  ],
+  "securityPermissions": {
+    "zh": "严禁把数据库密码、API Token或私钥写入ConfigMap(明文存于etcd且无Secret审计隔离)！敏感信息必须使用Secret+外部云KMS/Vault。",
+    "en": "Never store passwords, tokens, or keys in ConfigMaps—use Secrets backed by cloud Vault/Secrets Manager."
+  },
+  "configParameters": [
+    {
+      "name": "immutable",
+      "example": "true",
+      "descZh": "设为不可变提升安全性与大规模集群性能",
+      "descEn": "Make ConfigMap immutable for safety and scalability"
+    }
+  ],
+  "highAvailability": {
+    "zh": "持久化于高可用etcd中。",
+    "en": "Persisted inside HA etcd."
+  },
+  "commonErrors": {
+    "zh": [
+      "更新ConfigMap后忘记使用了envFrom或subPath挂载导致容器内配置压根没生效",
+      "试图将超过1 MiB的大型静态模型或数据文件塞进ConfigMap报错Request entity too large"
+    ],
+    "en": [
+      "Expecting envFrom or subPath mounts to hot-reload without restarting Pods",
+      "Exceeding 1 MiB etcd object cap fails creation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "修改了ConfigMap但线上应用读到的依然是旧配置，或Pod报错CreateContainerConfigError",
+      "symptomEn": "App still reads stale ConfigMap or Pod fails with CreateContainerConfigError",
+      "causeZh": "CreateContainerConfigError因引用了不存在的ConfigMap名/Key；未更新因使用env或subPath未触发滚动重启",
+      "causeEn": "Missing ConfigMap/key causes CreateContainerConfigError; env/subPath requires rollout restart",
+      "fixZh": "核对ConfigMap名称与Key拼写，并采用Kustomize哈希后缀或执行kubectl rollout restart生效变更",
+      "fixEn": "Fix ConfigMap key name and use Kustomize hash suffixes or kubectl rollout restart"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_config_map_v1\" \"lab_cfg\" {\n  metadata { name = \"demo-app-config\", namespace = \"demo-cloudlab-app\" }\n  immutable = true\n  data = { LOG_LEVEL = \"info\", REGION_MODE = \"multi-cloud\" }\n}",
+    "preconditionsZh": "仅存放非敏感公开配置。",
+    "preconditionsEn": "Store strictly non-sensitive configuration only.",
+    "costNoteZh": "免费内置对象。",
+    "costNoteEn": "Free built-in object."
+  },
+  "cliExample": {
+    "code": "kubectl get cm -n demo-cloudlab-app demo-app-config -o yaml",
+    "preconditionsZh": "需配置有效kubeconfig。",
+    "preconditionsEn": "Requires valid kubeconfig.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ssm",
+    "azure": "azure-key-vault",
+    "gcp": "gcp-cloud-kms",
+    "oci": "oci-vault"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "修改ConfigMap后，哪几种挂载方式不会自动热更新到运行中的容器？",
+      "questionEn": "Which ConfigMap consumption patterns do NOT auto-update inside running Pods?",
+      "answerZh": "1.作为环境变量(env/envFrom)注入的不会更新；2.Volume挂载中指定了subPath的单个文件不会更新；3.设为immutable的不可修改。生产最佳实践是用内容哈希命名新ConfigMap驱动Deployment滚动更新。",
+      "answerEn": "Environment variables and subPath volume mounts never auto-refresh; best practice is hashed immutable ConfigMaps triggering controlled rolling updates."
+    }
+  ],
+  "speechZh": "ConfigMap用于把非敏感配置和容器镜像彻底解耦，让同一份镜像无缝跨越开发、测试和生产环境。记住千万不要把密码放进ConfigMap，修改环境变量类配置后需滚动重启生效。",
+  "speechEn": "ConfigMap decouples non-sensitive configuration from container images. Never place credentials inside ConfigMaps, and remember env or subPath mounts require a rollout restart to pick up edits.",
+  "speechJa": "ConfigMapは非機密の設定をコンテナイメージから分離し、環境間のポータビリティを高めます。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/configuration/configmap/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,140 @@
+{
+  "id": "aws-igw",
+  "platform": "aws",
+  "nameEn": "Internet Gateway (IGW)",
+  "nameZh": "互联网网关 (Internet Gateway)",
+  "nameJa": "インターネットゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "挂载在VPC边界的水平扩展、高可用AWS托管网关，负责公有子网中具公网IPv4/IPv6地址的实例与公网互联网之间的双向通信。",
+    "en": "A horizontally scaled, redundant, AWS-managed VPC gateway enabling bidirectional Internet communication for instances with public IPv4 or IPv6 addresses."
+  },
+  "workingPrinciple": {
+    "zh": "对于IPv4流量，IGW在VPC边界执行无状态1:1 NAT，将实例ENI上的私有IPv4映射为分配的公网IPv4/Elastic IP，操作系统内部网卡仅看到私有IP。",
+    "en": "For IPv4, IGW performs transparent 1:1 NAT between an instance’s private ENI IP and its assigned public IPv4/EIP; the guest OS itself only sees the private IP."
+  },
+  "internalStructure": {
+    "zh": "分布式多AZ边界转发集群、1:1 NAT映射表、VPC单对单挂载关系(一个VPC最多挂载一个IGW)。",
+    "en": "Distributed Multi-AZ edge forwarding fabric, 1:1 NAT translation table, and strict 1:1 VPC attachment."
+  },
+  "keyFeatures": {
+    "zh": [
+      "原生水平扩展且无带宽上限瓶颈",
+      "对IPv4透明执行1:1地址转换",
+      "对IPv6直接执行路由转发无需NAT"
+    ],
+    "en": [
+      "Horizontally scaled with no single-point bandwidth bottleneck",
+      "Transparent 1:1 NAT for IPv4",
+      "Native routing without NAT for IPv6"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公有ALB对外提供HTTPS业务入口",
+      "NAT Gateway通过公有子网与IGW为私有实例提供出网通道",
+      "公有跳板机或对外API端点接入"
+    ],
+    "en": [
+      "Exposing public ALBs over HTTPS",
+      "Providing outbound Internet egress for NAT Gateways",
+      "Public ingress endpoints"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-route-table",
+    "aws-subnet",
+    "aws-nat-gateway",
+    "aws-alb"
+  ],
+  "networkProtocols": [
+    "IPv4 1:1 NAT",
+    "IPv6 Routing"
+  ],
+  "securityPermissions": {
+    "zh": "IGW本身不做包过滤，必须配合Security Group、NACL和WAF防止公网未授权访问。",
+    "en": "IGW does not filter packets; enforce ingress protection via Security Groups, NACLs, and WAF."
+  },
+  "configParameters": [
+    {
+      "name": "vpc_id",
+      "example": "vpc-0123456789abcdef0",
+      "descZh": "挂载的目标VPC ID",
+      "descEn": "Attached VPC ID"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由AWS完全托管并天然跨AZ高可用，无需用户部署双活。",
+    "en": "Fully managed and natively redundant across Availability Zones by AWS."
+  },
+  "commonErrors": {
+    "zh": [
+      "已挂载IGW但未在子网路由表添加0.0.0.0/0路由",
+      "实例未分配公网IP导致经IGW出站被直接丢弃"
+    ],
+    "en": [
+      "IGW attached to VPC but omitted from subnet route table",
+      "Instance lacks public IP so packets dropped at IGW"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "私有IP实例路由指向IGW后无法访问外网",
+      "symptomEn": "Instance without public IP cannot reach Internet through IGW",
+      "causeZh": "IGW仅对已绑定公网IPv4/EIP的实例做1:1 NAT",
+      "causeEn": "IGW only translates instances with an assigned public IPv4/EIP",
+      "fixZh": "为公有资源绑定EIP，或将私有子网默认路由改为指向NAT Gateway",
+      "fixEn": "Assign an EIP for public nodes or route private subnets through a NAT Gateway"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_internet_gateway\" \"lab_igw\" {\n  vpc_id = aws_vpc.lab_vpc.id\n  tags   = { Name = \"demo-lab-igw\" }\n}",
+    "preconditionsZh": "需先创建目标VPC。",
+    "preconditionsEn": "Requires existing VPC.",
+    "costNoteZh": "IGW资源本身免费，但经由IGW流向互联网的出站流量(Data Transfer Out)按GB计费。",
+    "costNoteEn": "IGW itself is free; outbound Internet data transfer is billed per GB."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-internet-gateway --tag-specifications 'ResourceType=internet-gateway,Tags=[{Key=Name,Value=demo-lab-igw}]'",
+    "preconditionsZh": "创建后需执行attach-internet-gateway挂载至VPC。",
+    "preconditionsEn": "Must attach to VPC using attach-internet-gateway after creation.",
+    "costNoteZh": "免费(按出网流量计费)。",
+    "costNoteEn": "Free resource; egress billed per GB."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc",
+    "oci": "oci-igw"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "EC2执行ip addr为何看不到公网IP？",
+      "questionEn": "Why does ip addr inside EC2 not show the public IP?",
+      "answerZh": "因为公网IPv4到私有IPv4的1:1映射是由边界IGW完成的，内核网卡仅感知私有IP。",
+      "answerEn": "Because 1:1 public-to-private IPv4 translation occurs at the Internet Gateway rather than inside the guest OS NIC."
+    }
+  ],
+  "speechZh": "互联网网关挂载在VPC边界，为公有子网中拥有公网IP的资源提供双向互联网通信，并在边界透明完成IPv4的一对一地址转换。",
+  "speechEn": "The Internet Gateway attaches to your VPC edge to provide scalable bidirectional Internet access, performing transparent 1-to-1 IPv4 NAT for resources with public IPs.",
+  "speechJa": "インターネットゲートウェイはVPC境界で1対1 NATを行い、パブリックサブネットとインターネットを双方向接続します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,143 @@
+{
+  "id": "aws-sns",
+  "platform": "aws",
+  "nameEn": "Amazon SNS",
+  "nameZh": "发布订阅通知服务 (Amazon SNS)",
+  "nameJa": "Amazon SNS",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管高吞吐发布/订阅(Pub/Sub)消息推送服务，支持一对多扇出(Fan-out)将单条事件同时推送给多个SQS队列、Lambda函数、HTTPS Webhook、短信与邮件订阅者。",
+    "en": "A fully managed Pub/Sub messaging service pushing messages instantaneously to multiple subscribers—SQS queues, Lambda functions, HTTPS endpoints, email, and SMS."
+  },
+  "workingPrinciple": {
+    "zh": "发布者将消息发布到SNS Topic，SNS立即按每个Subscription的Filter Policy进行属性过滤，并并行推送给所有匹配订阅者。搭配SQS组成SNS+SQS Fan-out经典架构，兼具广播解耦与持久缓冲重试。",
+    "en": "Publishers send events to an SNS Topic, which evaluates per-subscription Filter Policies and fans messages out in parallel to matched subscribers—commonly paired with SQS queues for durable fan-out."
+  },
+  "internalStructure": {
+    "zh": "Standard/FIFO Topic、Subscriptions(SQS/Lambda/HTTP/Email/SMS)、Message Filter Policy、Delivery Retry Policy与Topic Access Policy。",
+    "en": "Standard/FIFO Topics, Subscriptions, Filter Policies, Delivery Retry Policies, and Access Policies."
+  },
+  "keyFeatures": {
+    "zh": [
+      "毫秒级一对多广播扇出，新增下游零改造上游",
+      "Subscription Filter Policy在推送层过滤无关消息省成本",
+      "支持FIFO Topic + FIFO SQS全链路严格保序扇出"
+    ],
+    "en": [
+      "Instant 1-to-N fan-out without modifying publishers",
+      "Server-side Filter Policies avoid invoking unnecessary consumers",
+      "End-to-end ordered fan-out with FIFO Topics + FIFO SQS"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "订单支付成功后同时广播给库存、积分、物流、风控四个SQS队列",
+      "CloudWatch告警推送给运维值班Webhook/Slack/PagerDuty",
+      "S3对象上传触发多路并行数据处理"
+    ],
+    "en": [
+      "Fanning out order events to inventory, billing, and shipping queues",
+      "Routing CloudWatch alarms to incident response webhooks",
+      "Multi-consumer S3 event distribution"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-sqs",
+    "aws-lambda",
+    "aws-cloudwatch",
+    "aws-eventbridge"
+  ],
+  "networkProtocols": [
+    "HTTPS Push (TCP/443)",
+    "SMTP",
+    "SMS"
+  ],
+  "securityPermissions": {
+    "zh": "开启KMS静态加密；若加密Topic推送给加密SQS，需在KMS Key Policy中明确授权sns.amazonaws.com调用kms:GenerateDataKey与kms:Decrypt。",
+    "en": "Enable KMS encryption and grant sns.amazonaws.com KMS key permissions when fanning out to encrypted SQS queues."
+  },
+  "configParameters": [
+    {
+      "name": "filter_policy",
+      "example": "{\"eventType\":[\"ORDER_PAID\"]}",
+      "descZh": "按消息属性过滤投递",
+      "descEn": "Attribute-based subscription filtering"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域内多AZ托管发布订阅基础设施，支持订阅级死信队列防止投递丢失。",
+    "en": "Multi-AZ managed delivery with per-subscription DLQs for failed deliveries."
+  },
+  "commonErrors": {
+    "zh": [
+      "SQS Queue Policy未放行SNS Topic SourceArn导致消息静默投递失败",
+      "KMS密钥未授权sns.amazonaws.com导致加密队列收不到任何消息"
+    ],
+    "en": [
+      "Missing SNS SourceArn in SQS Queue Policy silently drops fan-out",
+      "Encrypted SQS rejects SNS messages when KMS policy omits sns.amazonaws.com"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "发布到SNS成功但下游加密SQS队列消息数始终为0",
+      "symptomEn": "SNS Publish succeeds yet subscribed encrypted SQS stays empty",
+      "causeZh": "SQS队列策略未允许SNS发送，或SQS的KMS CMK未授权sns.amazonaws.com",
+      "causeEn": "SQS policy denies SNS or KMS key lacks sns.amazonaws.com GenerateDataKey/Decrypt",
+      "fixZh": "检查SNS投递状态日志，补全SQS Queue Policy与KMS Key Policy授权",
+      "fixEn": "Inspect SNS delivery logs and grant sns.amazonaws.com in both SQS and KMS policies"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_sns_topic\" \"lab_events\" {\n  name = \"demo-order-events-topic\"\n}\n\nresource \"aws_sns_topic_subscription\" \"lab_to_sqs\" {\n  topic_arn = aws_sns_topic.lab_events.arn\n  protocol  = \"sqs\"\n  endpoint  = aws_sqs_queue.lab_orders_q.arn\n}",
+    "preconditionsZh": "同时需配置SQS Queue Policy允许该SNS Topic执行sqs:SendMessage。",
+    "preconditionsEn": "Requires matching SQS Queue Policy permitting sqs:SendMessage from this Topic.",
+    "costNoteZh": "免费套餐含每月100万次发布；SNS推送到SQS与Lambda无额外投递费。",
+    "costNoteEn": "1M free publishes/month; deliveries to SQS and Lambda incur no delivery fee."
+  },
+  "cliExample": {
+    "code": "aws sns publish --topic-arn arn:aws:sns:ap-northeast-1:111122223333:demo-order-events-topic --message '{\"event\":\"ORDER_CREATED\"}'",
+    "preconditionsZh": "替换占位ARN为实际Topic ARN。",
+    "preconditionsEn": "Replace placeholder ARN with real Topic ARN.",
+    "costNoteZh": "免费套餐覆盖。",
+    "costNoteEn": "Covered in free tier."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-service-bus",
+    "gcp": "gcp-pubsub",
+    "oci": "oci-streaming"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "SNS和SQS的核心区别及为何常组合使用？",
+      "questionEn": "How do SNS and SQS differ, and why combine them?",
+      "answerZh": "SNS是Push一对多广播、不持久化堆积；SQS是Pull队列、支持缓冲与重试。SNS+多SQS组合既能广播解耦，又保证每个消费者按自身速度可靠处理不丢消息。",
+      "answerEn": "SNS pushes 1-to-N without buffering; SQS buffers for pull consumers. SNS+SQS Fan-out delivers decoupled broadcast with durable per-consumer retries."
+    }
+  ],
+  "speechZh": "Amazon SNS是发布订阅消息服务，擅长一对多实时推送。在云架构中，将SNS与多个SQS队列组合的扇出模式，既能广播事件，又能为每个下游提供独立的缓冲与重试保护。",
+  "speechEn": "Amazon SNS provides 1-to-N Pub/Sub push messaging. Pairing SNS with multiple SQS queues forms the classic fan-out pattern combining broadcast decoupling with durable buffering.",
+  "speechJa": "Amazon SNSは1対多のPub/Sub配信を提供し、SQSと組み合わせたファンアウト構成が定番です。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/sns/",
+  "verifiedDate": "2026-12-01"
+}

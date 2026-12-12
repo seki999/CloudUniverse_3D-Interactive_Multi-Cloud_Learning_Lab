@@ -1,0 +1,147 @@
+{
+  "id": "aws-fis",
+  "platform": "aws",
+  "nameEn": "AWS Fault Injection Service (FIS)",
+  "nameZh": "混沌工程故障注入 (AWS FIS)",
+  "nameJa": "AWS Fault Injection Service",
+  "category": "DevOps & Operations",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "ha-dr",
+    "observability",
+    "devops-iac"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管的混沌工程(Chaos Engineering)故障注入演练服务，支持受控模拟EC2宕机、RDS故障转移、单AZ断网黑洞、EKS Pod强杀与CPU/延迟压力，配合CloudWatch熔断保护科学验证系统韧性。",
+    "en": "A managed Chaos Engineering service enabling controlled fault injection—AZ blackholes, EC2 stops, RDS failovers, EKS Pod kills, and latency—safeguarded by CloudWatch Stop Conditions."
+  },
+  "workingPrinciple": {
+    "zh": "依据Experiment Template按步骤向目标标签资源注入真实控制面或OS级故障(如中断某AZ子网全部路由、强制RDS Failover)，同时实时监控Stop Condition告警；一旦业务错误率超警戒线立即自动中止并恢复环境。",
+    "en": "Executes Experiment Templates injecting real API or OS faults (AZ network disruption, RDS failover, Pod termination) while monitoring CloudWatch Stop Conditions to halt and roll back safely if blast thresholds trip."
+  },
+  "internalStructure": {
+    "zh": "Experiment Template、Actions(EC2/RDS/EKS/Network/AZ Power Interruption)、Resource Targets、Stop Conditions(安全急停开关)与Experiment Reports。",
+    "en": "Experiment Templates, Fault Actions, Target Selectors, CloudWatch Stop Conditions, and Experiment Reports."
+  },
+  "keyFeatures": {
+    "zh": [
+      "将“假设高可用”转化为真实可复现的混沌演练验证",
+      "内置CloudWatch Stop Conditions防止故障演练失控波及生产SLO",
+      "支持一键演练整AZ电源/网络中断测试Multi-AZ架构韧性"
+    ],
+    "en": [
+      "Turns theoretical HA designs into verified resilience drills",
+      "CloudWatch Stop Conditions abort experiments automatically on SLA breach",
+      "Supports full Multi-AZ power/network interruption scenarios"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "定期演练Multi-AZ故障转移验证ALB、ASG与RDS切换耗时",
+      "在Kubernetes集群验证HPA扩容、PDB与Pod自愈能力",
+      "对应本平台故障排查实验的真实云端混沌工程理念"
+    ],
+    "en": [
+      "Validating Multi-AZ failover timelines across ALB, ASG, and RDS",
+      "Verifying Kubernetes HPA, PDBs, and self-healing under load",
+      "Continuous resilience verification in CI/CD"
+    ]
+  },
+  "dependencies": [
+    "aws-iam",
+    "aws-cloudwatch"
+  ],
+  "relatedServices": [
+    "aws-rds",
+    "aws-auto-scaling",
+    "aws-eks",
+    "aws-ec2"
+  ],
+  "networkProtocols": [
+    "HTTPS FIS Control API (TCP/443)",
+    "SSM Fault Agent"
+  ],
+  "securityPermissions": {
+    "zh": "严格用Tag(如ChaosSafe=true)限定故障注入靶标范围，并强制绑定至少一个CloudWatch Stop Condition急停告警。",
+    "en": "Scope targets strictly by tags (e.g., ChaosSafe=true) and attach CloudWatch Stop Conditions to every experiment."
+  },
+  "configParameters": [
+    {
+      "name": "action_id",
+      "example": "aws:rds:failover-db-cluster",
+      "descZh": "注入的故障动作类型",
+      "descEn": "Fault action identifier"
+    }
+  ],
+  "highAvailability": {
+    "zh": "实验控制平面全托管，异常终止时自动撤回网络黑洞等临时故障规则。",
+    "en": "Managed control plane automatically reverts injected network faults on stop."
+  },
+  "commonErrors": {
+    "zh": [
+      "缺少Stop Condition导致演练故障扩散影响真实客户",
+      "未加Tag过滤误选中核心生产实例"
+    ],
+    "en": [
+      "Omitting Stop Conditions risks prolonged customer impact",
+      "Broad target filters accidentally hit non-target production nodes"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "AZ黑洞故障演练后业务5XX飙升未在目标RTO内恢复",
+      "symptomEn": "5XX errors spike beyond RTO during AZ blackhole drill",
+      "causeZh": "应用静态连接未关闭、私有子网跨AZ依赖单NAT Gateway或未在备AZ预留足够ASG容量",
+      "causeEn": "Stale sockets, shared single-AZ NAT dependency, or insufficient standby AZ capacity",
+      "fixZh": "消除跨AZ单点依赖(每AZ独立NAT)、开启RDS Proxy并确保单AZ承载峰值容量或开启Warm Pools",
+      "fixEn": "Eliminate cross-AZ SPOFs (per-AZ NAT), use RDS Proxy, and verify standby AZ headroom"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_fis_experiment_template\" \"lab_az_drill\" {\n  description = \"Simulated RDS failover resilience drill\"\n  role_arn    = aws_iam_role.lab_app_role.arn\n  stop_condition {\n    source = \"none\" # Production should bind a CloudWatch Alarm ARN\n  }\n  action {\n    name      = \"trigger-rds-failover\"\n    action_id = \"aws:rds:failover-db-cluster\"\n    target { key = \"Clusters\", value = \"lab-aurora\" }\n  }\n  target {\n    name           = \"lab-aurora\"\n    resource_type  = \"aws:rds:cluster\"\n    selection_mode = \"ALL\"\n    resource_tags { key = \"ChaosSafe\", value = \"true\" }\n  }\n}",
+    "preconditionsZh": "生产演练务必在stop_condition中绑定CloudWatch 5XX急停告警ARN。",
+    "preconditionsEn": "Always bind a CloudWatch Alarm ARN in stop_condition for real environments.",
+    "costNoteZh": "按执行动作分钟数计费(约$0.10/动作·分钟)。",
+    "costNoteEn": "Billed ~$0.10 per action-minute executed."
+  },
+  "cliExample": {
+    "code": "aws fis list-experiment-templates --query \"experimentTemplates[].{Id:id,Desc:description}\"",
+    "preconditionsZh": "需具备fis:ListExperimentTemplates权限。",
+    "preconditionsEn": "Requires fis:ListExperimentTemplates permission.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-monitor",
+    "gcp": "gcp-compute-engine",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "混沌工程演练中为何必须遵循“最小爆炸半径+急停条件”原则？",
+      "questionEn": "Why must Chaos Engineering enforce minimal blast radius and Stop Conditions?",
+      "answerZh": "混沌工程的目的是暴露隐藏脆弱点而非制造生产事故；先从非生产或单实例/小流量开始，并配置自动急停指标保护真实SLO。",
+      "answerEn": "Chaos Engineering surfaces hidden weaknesses safely—starting with narrow tagged targets and automated CloudWatch Stop Conditions to protect live SLOs."
+    }
+  ],
+  "speechZh": "AWS Fault Injection Service是托管混沌工程平台，通过受控注入AZ断网、数据库切换和Pod故障，搭配CloudWatch急停护栏，科学检验云架构的真实抗毁能力。",
+  "speechEn": "AWS Fault Injection Service runs controlled Chaos Engineering experiments like AZ disruptions and DB failovers, protected by CloudWatch Stop Conditions to verify true resilience.",
+  "speechJa": "AWS Fault Injection ServiceはカオスエンジニアリングでマルチAZ耐障害性を安全に検証します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/fis/",
+  "verifiedDate": "2026-12-01"
+}

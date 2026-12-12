@@ -1,0 +1,141 @@
+{
+  "id": "mc-tcp-ping-probe",
+  "platform": "multi-cloud",
+  "nameEn": "Synthetic TCP Ping & Latency Prober",
+  "nameZh": "合成 TCP Ping 拨测探针",
+  "nameJa": "合成 TCP Ping 遅延プローバー",
+  "category": "Multi-Cloud Monitoring",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "observability",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SaaS",
+  "definition": {
+    "zh": "通过发起真实TCP三次握手(SYN -> SYN-ACK -> RST/FIN)测量端到端端口可达性、握手RTT延迟、抖动与丢包率的轻量合成拨测组件(如Prometheus Blackbox Exporter / CloudWatch Synthetics)，完美绕开云环境常禁用的ICMP Ping限制。",
+    "en": "A synthetic active network prober (e.g., Prometheus Blackbox Exporter) performing real TCP handshakes to measure port reachability, RTT latency, jitter, and packet loss even where ICMP is blocked."
+  },
+  "workingPrinciple": {
+    "zh": "AWS侧拨测探针每10秒向OCI OKE内部Service/LB业务端口(如TCP 443或8080)发起TCP SYN，记录收到SYN-ACK的精确毫秒RTT(模拟跨云专线约3.5ms)，一旦连续3次超时或握手被RST拒绝立即触发跨云链路或端口异常告警。",
+    "en": "Probes target OCI OKE/LB TCP ports every 10 seconds, recording SYN-to-SYN-ACK RTT latency and raising immediate alerts on timeouts (routing/firewall drop) or TCP RST (app down)."
+  },
+  "internalStructure": {
+    "zh": "Blackbox Exporter Prober、TCP Connect / TLS / HTTP多协议探测模块、RTT/Jitter时序指标(probe_success & probe_duration_seconds)与Alertmanager告警规则。",
+    "en": "Blackbox Exporter, TCP/TLS/HTTP probe modules, probe_success & probe_duration_seconds metrics, and Alertmanager."
+  },
+  "keyFeatures": {
+    "zh": [
+      "直接探测真实业务TCP端口，比常被安全组禁止的ICMP Ping更贴近真实用户体验",
+      "能精准区分Timeout(路由黑洞/安全组丢包)与Connection Refused RST(网络通但应用进程挂了)",
+      "跨云专线持续基线画图，瞬间暴露路由绕公网(RTT从3ms突增至40ms)的隐蔽故障"
+    ],
+    "en": [
+      "Tests real application TCP ports even when ICMP is blocked",
+      "Cleanly separates network drops (Timeout) from stopped apps (TCP RST)",
+      "Catches silent fiber-to-VPN/Internet rerouting via sudden RTT spikes"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS监控端持续拨测OCI OKE业务端口验证跨云专线健康与RTT基线",
+      "验证故障修复(如恢复路由表或放行安全组)后端到端TCP握手立刻恢复正常"
+    ],
+    "en": [
+      "Continuous AWS-to-OCI cross-cloud reachability and RTT baseline monitoring",
+      "Automated post-remediation verification of route and firewall fixes"
+    ]
+  },
+  "dependencies": [
+    "mc-carrier-backbone"
+  ],
+  "relatedServices": [
+    "mc-snmp-poller",
+    "mc-syslog-collector",
+    "mc-otel-pipeline"
+  ],
+  "networkProtocols": [
+    "TCP 3-Way Handshake (SYN/SYN-ACK)",
+    "HTTPS / TLS Probe"
+  ],
+  "securityPermissions": {
+    "zh": "仅从指定拨测探针IP放行至目标端口，合理控制探测频率避免触发业务端WAF/连接限流。",
+    "en": "Allowlist prober IPs specifically and pace probe intervals to avoid triggering rate limits."
+  },
+  "configParameters": [
+    {
+      "name": "probe_interval",
+      "example": "10s",
+      "descZh": "合成拨测时间间隔",
+      "descEn": "Active probe cadence"
+    }
+  ],
+  "highAvailability": {
+    "zh": "在多AZ甚至双向(AWS测OCI + OCI测AWS)部署对等拨测探针消除单边误报。",
+    "en": "Run bidirectional probes (AWS -> OCI and OCI -> AWS) across AZs."
+  },
+  "commonErrors": {
+    "zh": [
+      "只用ICMP Ping监控导致应用进程崩了但OS活着毫无告警",
+      "超时阈值设得过大导致故障发生数分钟才触发告警"
+    ],
+    "en": [
+      "Monitoring with ICMP alone misses crashed app processes",
+      "Oversized probe timeout delays incident detection"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "TCP Ping探针显示probe_success=0，错误分别为i/o timeout或connection refused",
+      "symptomEn": "TCP probe fails with i/o timeout vs connection refused",
+      "causeZh": "i/o timeout意味着路由黑洞、专线断链或防火墙静默丢包(DROP)；connection refused说明三层网络全通但目标端口无进程监听或OS防火墙主动回RST",
+      "causeEn": "i/o timeout = routing blackhole or silent firewall DROP; connection refused = network reachable but no listener/active RST",
+      "fixZh": "Timeout查BGP路由、Direct Connect/FastConnect状态与SG/NSG；Refused直接查目标OKE Pod/Service健康与目标监听端口",
+      "fixEn": "For timeout inspect BGP/DX/FC/SG/NSG; for refused inspect target OKE Pod/Service process and listener port"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Simulated Blackbox TCP probe target configuration\nlocals {\n  tcp_ping_targets = [\n    { name = \"oci-oke-api-tcp\", target = \"10.50.20.50:8443\", timeout = \"3s\" },\n    { name = \"oci-adb-tls-tcp\", target = \"10.50.30.10:1522\", timeout = \"3s\" }\n  ]\n}",
+    "preconditionsZh": "配合Prometheus + blackbox_exporter即可零成本部署跨云合成TCP拨测。",
+    "preconditionsEn": "Pair with open-source Prometheus Blackbox Exporter.",
+    "costNoteZh": "开源Blackbox Exporter完全免费。",
+    "costNoteEn": "Open-source Blackbox Exporter is free."
+  },
+  "cliExample": {
+    "code": "nc -zv -w 3 10.50.20.50 8443",
+    "preconditionsZh": "最简洁的命令行TCP端口握手可达性验证工具(示例IP为虚构OCI私网IP)。",
+    "preconditionsEn": "Quick CLI TCP handshake check using fictional OCI private IP.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-cloudwatch",
+    "azure": "azure-monitor",
+    "gcp": "gcp-vertex-ai",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "跨云TCP Ping拨测中，“i/o timeout”和“connection refused”分别告诉你哪一层出了故障？",
+      "questionEn": "In cross-cloud TCP probing, what different layers do \"i/o timeout\" and \"connection refused\" diagnose?",
+      "answerZh": "i/o timeout是数据包石沉大海，指向L1-L4网络中断、路由黑洞或云安全组/NSG静默丢弃；connection refused说明SYN已经穿过整个跨云专线抵达目标主机并收到TCP RST，故障聚焦在目标进程未启动或OS防火墙主动拒绝。",
+      "answerEn": "i/o timeout points to L1–L4 outage, blackhole route, or silent SG/NSG drop; connection refused proves the network path works and isolates the fault to the target service/OS."
+    }
+  ],
+  "speechZh": "合成TCP Ping拨测直接向目标业务端口发起真实三次握手，不受禁Ping限制。排障时看到Timeout立刻查路由和防火墙，看到Connection Refused则说明网络已通、故障在目标应用进程。",
+  "speechEn": "Synthetic TCP Ping probes measure real port reachability and RTT across clouds—cleanly distinguishing network/firewall drops (timeout) from stopped services (connection refused).",
+  "speechJa": "合成TCP Ping監視はタイムアウトと接続拒否の違いから、ネットワーク障害とアプリ障害を即座に切り分けます。",
+  "officialDocsUrl": "https://github.com/prometheus/blackbox_exporter",
+  "verifiedDate": "2026-12-01"
+}

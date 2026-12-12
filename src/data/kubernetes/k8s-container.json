@@ -1,0 +1,138 @@
+{
+  "id": "k8s-container",
+  "platform": "kubernetes",
+  "nameEn": "Container (Linux Namespaces & cgroups)",
+  "nameZh": "容器与内核隔离 (Container)",
+  "nameJa": "コンテナ (Namespaces / cgroups)",
+  "category": "Workloads",
+  "modelType": "k8s-container",
+  "layer": 9,
+  "crossCutting": [
+    "network-security",
+    "devops-iac"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "Pod内部实际运行业务代码的轻量进程隔离实体，并非微型虚拟机，而是由Linux内核Namespaces(视图隔离)、cgroups v2(资源配额限制)与OverlayFS只读镜像层共同构筑的受控进程。",
+    "en": "An isolated Linux application process inside a Pod—not a VM—built from Linux Namespaces (isolation), cgroups v2 (CPU/memory limits), and layered OverlayFS OCI images."
+  },
+  "workingPrinciple": {
+    "zh": "Namespaces让进程拥有独立的PID、Mount、UTS、IPC与网络视图；cgroups v2强制执行CPU CFS时间片配额(cpu limits超限触发节流Throttling)与内存硬上限(memory limits超限触发OOM Killer强杀)；只读OCI镜像层加可写容器层实现毫秒启动。",
+    "en": "Namespaces isolate PID, Mount, Network, and IPC views; cgroups v2 enforce CPU CFS quotas (throttling) and memory ceilings (OOMKill); immutable OCI image layers deliver millisecond startup."
+  },
+  "internalStructure": {
+    "zh": "OCI分层镜像(Distroless/Alpine推荐)、Linux Namespaces、cgroups v2(Requests/Limits)、Capabilities最小权限集与Seccomp/AppArmor内核调用过滤。",
+    "en": "Layered OCI image, Linux Namespaces, cgroups v2 requests/limits, Linux Capabilities, and Seccomp/AppArmor profiles."
+  },
+  "keyFeatures": {
+    "zh": [
+      "共享宿主机Linux内核，毫秒级启动且内存开销远低于传统虚拟机",
+      "多阶段构建(Multi-stage Build)搭配Distroless无Shell镜像极小体积、极低CVE漏洞面",
+      "合理配置Requests/Limits决定Pod的QoS等级(Guaranteed/Burstable/BestEffort)"
+    ],
+    "en": [
+      "Millisecond startup sharing the host Linux kernel",
+      "Multi-stage Distroless builds eliminate shells and shrink CVE surface",
+      "Requests and Limits establish Pod QoS classes (Guaranteed/Burstable/BestEffort)"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "打包无状态微服务、AI推理服务与批处理工具实现一次构建跨云一致运行",
+      "利用Kubernetes Ephemeral Debug Containers临时排查无Shell Distroless生产容器"
+    ],
+    "en": [
+      "Consistent cross-cloud packaging of microservices and AI agents",
+      "Debugging Distroless containers safely with kubectl debug ephemeral containers"
+    ]
+  },
+  "dependencies": [
+    "k8s-pod",
+    "k8s-container-runtime"
+  ],
+  "relatedServices": [
+    "aws-ecr",
+    "k8s-hpa"
+  ],
+  "networkProtocols": [
+    "Application Protocols (HTTP/gRPC/TCP)"
+  ],
+  "securityPermissions": {
+    "zh": "永远不在镜像内包含密钥；以非Root UID(如10001)运行；使用Distroless镜像并用Trivy/Inspector在CI阶段扫描CVE。",
+    "en": "Never bake secrets into images, run as non-root UID, prefer Distroless base images, and scan CVEs in CI."
+  },
+  "configParameters": [
+    {
+      "name": "resources.requests / limits",
+      "example": "cpu: 250m, memory: 256Mi",
+      "descZh": "调度预留与cgroups硬上限",
+      "descEn": "Scheduling reservation and cgroup ceiling"
+    }
+  ],
+  "highAvailability": {
+    "zh": "设计遵循12-Factor无状态原则，将所有日志输出至stdout/stderr并响应SIGTERM平滑退出。",
+    "en": "Follow 12-Factor statelessness: log to stdout/stderr and handle SIGTERM cleanly."
+  },
+  "commonErrors": {
+    "zh": [
+      "CPU Limit设得过严引发严重CFS Throttling导致P99接口延迟飙升",
+      "容器内JVM/Node未感知cgroup内存上限按宿主机总内存分配堆导致秒被OOMKilled"
+    ],
+    "en": [
+      "Overly tight CPU limits cause severe CFS throttling on P99 latency",
+      "Runtimes ignoring cgroup memory caps trigger immediate OOMKills"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "微服务CPU平均使用率仅30%但P99响应延迟极高",
+      "symptomEn": "High P99 latency despite low 30% average CPU usage",
+      "causeZh": "设置了过小的CPU Limit导致突发多线程处理在100ms CFS周期内耗尽配额被Linux内核强制Throttling挂起",
+      "causeEn": "Tight CPU limits cause bursty threads to exhaust their 100ms CFS quota and get throttled",
+      "fixZh": "检查container_cpu_cfs_throttled_periods_total指标，适当放宽或移除CPU Limit(但保留准确CPU Request与严格Memory Request=Limit)",
+      "fixEn": "Inspect CFS throttling metrics and raise/remove tight CPU limits while keeping accurate CPU requests and strict memory limits"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Recommended container resources: accurate CPU request + matched memory request/limit\n# resources {\n#   requests = { cpu = \"250m\", memory = \"256Mi\" }\n#   limits   = { memory = \"256Mi\" }\n# }",
+    "preconditionsZh": "生产关键服务强烈建议memory request等于memory limit防止内存超售被驱逐。",
+    "preconditionsEn": "Match memory request == limit for critical workloads to avoid OOM evictions.",
+    "costNoteZh": "精简镜像体积与准确Requests直接决定集群节点扩缩成本。",
+    "costNoteEn": "Right-sized requests directly optimize cloud node spend."
+  },
+  "cliExample": {
+    "code": "kubectl debug -it <pod-name> --image=busybox:1.36 --target=<container-name>",
+    "preconditionsZh": "在不修改生产Distroless镜像的前提下临时注入调试容器排障！",
+    "preconditionsEn": "Attaches an ephemeral debug container to a Distroless Pod safely.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ecs",
+    "azure": "azure-aks",
+    "gcp": "gcp-cloud-run",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "容器的本质是什么？为什么容器比虚拟机快，但隔离强度弱于虚拟机？",
+      "questionEn": "What is a container fundamentally, and why is it faster yet less isolated than a VM?",
+      "answerZh": "容器只是宿主机内核上受Namespaces和cgroups约束的普通Linux进程，共享同一内核因此毫秒启动零虚拟化开销，但也意味着内核漏洞存在逃逸风险(故多租户需加gVisor/Firecracker)。",
+      "answerEn": "A container is an isolated Linux process using Namespaces and cgroups sharing the host kernel—giving millisecond boot but weaker kernel isolation than VMs/microVMs."
+    }
+  ],
+  "speechZh": "容器并非小型虚拟机，而是共享宿主机Linux内核、受Namespaces隔离和cgroups资源配额约束的轻量进程。排查高延迟时留意CPU限流，排查137退出码则重点检查内存上限。",
+  "speechEn": "Containers are isolated Linux processes governed by Namespaces and cgroups v2 rather than VMs. Watch for CFS CPU throttling on P99 latency and memory limits on OOMKills.",
+  "speechJa": "コンテナはLinuxカーネルのNamespacesとcgroupsで分離された軽量プロセスです。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/containers/",
+  "verifiedDate": "2026-12-01"
+}

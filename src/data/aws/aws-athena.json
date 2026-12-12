@@ -1,0 +1,140 @@
+{
+  "id": "aws-athena",
+  "platform": "aws",
+  "nameEn": "Amazon Athena",
+  "nameZh": "无服务器交互查询 (Amazon Athena)",
+  "nameJa": "Amazon Athena",
+  "category": "AI & Data Analytics",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "cost-management",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "基于开源Trino/Presto与Apache Spark的无服务器交互式SQL分析引擎，无需搭建集群即可直接查询存放在Amazon S3数据湖中的Parquet、ORC、Iceberg、JSON与CSV日志数据。",
+    "en": "A serverless interactive SQL analytics service powered by Trino/Presto directly querying Parquet, Iceberg, JSON, and CSV datasets in Amazon S3 with zero cluster management."
+  },
+  "workingPrinciple": {
+    "zh": "依据AWS Glue Data Catalog中的表元数据读取S3分区对象，采用分布式内存并行扫描仅按实际扫描字节数计费($5/TB)。支持Apache Iceberg ACID事务表与Federated Query联合查询RDS/DynamoDB。",
+    "en": "Reads table schemas from AWS Glue Data Catalog, prunes S3 partitions, and executes distributed SQL scans billed strictly per terabyte scanned ($5/TB), supporting Apache Iceberg and federated queries."
+  },
+  "internalStructure": {
+    "zh": "Workgroups(成本护栏与查询隔离)、Glue Data Catalog元数据表、S3 Query Results目录、Trino SQL引擎与Apache Iceberg开放表格式支持。",
+    "en": "Workgroups (cost guardrails), Glue Data Catalog, S3 query output location, Trino SQL engine, and Iceberg support."
+  },
+  "keyFeatures": {
+    "zh": [
+      "零服务器运维，秒级对TB级CloudTrail/ALB/VPC Flow Logs执行SQL排查",
+      "列式压缩格式(Parquet/ORC)+分区裁剪可省95%扫描成本并提速10倍",
+      "Workgroup设置单次查询扫描上限防止误写SELECT *产生天价账单"
+    ],
+    "en": [
+      "Instant SQL troubleshooting over TB-scale CloudTrail, ALB, and Flow Logs",
+      "Columnar Parquet + partition pruning cuts scan cost by up to 95%",
+      "Workgroup scan limits prevent accidental full-bucket SELECT * bills"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "安全应急直接SQL检索S3中的CloudTrail与VPC Flow Logs",
+      "低成本Serverless数据湖BI报表(对接QuickSight)",
+      "基于Apache Iceberg构建开源湖仓一体分析"
+    ],
+    "en": [
+      "Ad-hoc forensic SQL over CloudTrail and VPC Flow Logs in S3",
+      "Serverless BI over S3 data lakes",
+      "Open lakehouse analytics with Apache Iceberg"
+    ]
+  },
+  "dependencies": [
+    "aws-s3",
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-redshift",
+    "aws-cloudtrail",
+    "aws-bedrock"
+  ],
+  "networkProtocols": [
+    "HTTPS Athena API / JDBC / ODBC (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "配合AWS Lake Formation实施列级与行级细粒度数据权限控制；加密S3查询结果目录。",
+    "en": "Enforce column/row-level governance with Lake Formation and encrypt query output buckets with KMS."
+  },
+  "configParameters": [
+    {
+      "name": "bytes_scanned_cutoff_per_query",
+      "example": "10737418240",
+      "descZh": "Workgroup单查询扫描字节上限(如10GB)",
+      "descEn": "Per-query scan guardrail in bytes"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管多AZ无服务器计算服务。",
+    "en": "Fully managed Multi-AZ serverless analytics."
+  },
+  "commonErrors": {
+    "zh": [
+      "直接对未分区明文JSON跑全表SELECT *导致扫描数百GB慢且贵",
+      "忘记配置Partition Projection导致每日新增日志目录查不到"
+    ],
+    "en": [
+      "Running SELECT * over unpartitioned JSON scans huge volumes slowly",
+      "Missing Partition Projection omits newly arrived date partitions"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Athena查询非常慢且单次扫描量达数百GB",
+      "symptomEn": "Athena queries run slowly and scan hundreds of GBs",
+      "causeZh": "数据为未压缩JSON/CSV、小文件过多或未按dt=YYYY-MM-DD分区裁剪",
+      "causeEn": "Uncompressed JSON/CSV, tiny files, or missing date partition pruning",
+      "fixZh": "转换为Snappy压缩Parquet(单文件128MB左右)，按日期分区并开启Partition Projection",
+      "fixEn": "Convert to Snappy Parquet (~128 MB files), partition by date, and enable Partition Projection"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_athena_workgroup\" \"lab_wg\" {\n  name = \"demo-analytics-wg\"\n  configuration {\n    bytes_scanned_cutoff_per_query = 10737418240\n    result_configuration {\n      output_location = \"s3://demo-cloudlab-docs-example-001/athena-results/\"\n    }\n  }\n}",
+    "preconditionsZh": "需先创建存放查询结果的S3存储桶。",
+    "preconditionsEn": "Requires an S3 bucket for Athena query results.",
+    "costNoteZh": "按扫描数据量$5.00/TB计费(最低10MB)，无闲置集群费。",
+    "costNoteEn": "$5.00 per TB scanned (10 MB minimum); zero idle fees."
+  },
+  "cliExample": {
+    "code": "aws athena start-query-execution --work-group demo-analytics-wg --query-string \"SELECT count(*) FROM demo_logs WHERE dt='2026-12-12'\"",
+    "preconditionsZh": "需具备athena:StartQueryExecution与目标S3读取权限。",
+    "preconditionsEn": "Requires athena:StartQueryExecution and S3 read permissions.",
+    "costNoteZh": "仅按实际扫描量微额计费。",
+    "costNoteEn": "Billed strictly by bytes scanned."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-sql",
+    "gcp": "gcp-bigquery",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "优化Amazon Athena查询成本与性能最核心的三板斧是什么？",
+      "questionEn": "What are the top three optimizations for Amazon Athena cost and speed?",
+      "answerZh": "1.使用列式压缩格式(Parquet/ORC)；2.合理分区并启用Partition Projection；3.合并海量小文件至128-256MB并在SQL中避免SELECT *。",
+      "answerEn": "1) Columnar compressed Parquet/ORC, 2) Partitioning with Partition Projection, and 3) Compacting small files while avoiding SELECT *."
+    }
+  ],
+  "speechZh": "Amazon Athena让你无需部署任何数据库集群，直接用标准SQL分析S3里的海量日志和数据湖文件。搭配Parquet列式存储和分区裁剪，能节省超过九成的扫描费用。",
+  "speechEn": "Amazon Athena runs serverless Trino SQL directly against S3 data lakes, billed strictly per terabyte scanned. Columnar Parquet and partition pruning can cut costs by over 90%.",
+  "speechJa": "Amazon AthenaはS3上のデータレイクをサーバーレスで直接SQL分析できるサービスです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/athena/",
+  "verifiedDate": "2026-12-01"
+}

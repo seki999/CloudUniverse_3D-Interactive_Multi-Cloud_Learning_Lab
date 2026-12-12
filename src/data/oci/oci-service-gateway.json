@@ -1,0 +1,142 @@
+{
+  "id": "oci-service-gateway",
+  "platform": "oci",
+  "nameEn": "OCI Service Gateway",
+  "nameZh": "OCI 服务网关 (Service Gateway)",
+  "nameJa": "OCI サービスゲートウェイ",
+  "category": "Networking",
+  "modelType": "gateway",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    3,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "完全免费的VCN私有边界网关，允许私有子网无公网IP、不经互联网直接走Oracle私有骨干网高速访问同Region内所有OCI托管服务(Object Storage、OCIR、Autonomous DB、Vault、Logging等)。",
+    "en": "A free VCN gateway allowing private subnets to access all regional OCI services (Object Storage, OCIR, Autonomous DB, Vault, Logging) privately over Oracle’s backbone without Internet traversal."
+  },
+  "workingPrinciple": {
+    "zh": "在私有子网Route Table中添加一条指向Service Gateway的路由(目标选择All <Region> Services in Oracle Services Network)，单个网关即可覆盖几乎全部OCI区域服务，彻底免除AWS中按服务逐个付费建十几个Interface Endpoints的麻烦！",
+    "en": "Adding one route targeting \"All <Region> Services in Oracle Services Network\" to the Service Gateway covers virtually all regional OCI PaaS APIs in one free gateway."
+  },
+  "internalStructure": {
+    "zh": "Service Gateway对象、Service CIDR Label(All Region Services / Object Storage Only)与子网路由条目。",
+    "en": "Service Gateway resource, Service CIDR Labels, and Subnet Route Table rule."
+  },
+  "keyFeatures": {
+    "zh": [
+      "一个免费网关覆盖全Region所有OCI服务(无需逐服务买Interface Endpoint)",
+      "支持结合DRG Transit Routing让本地数据中心或跨云AWS通过FastConnect经VCN私网直达OCI Object Storage",
+      "全程不经公网，零流量处理费"
+    ],
+    "en": [
+      "One free gateway covers all regional OCI services",
+      "Supports DRG Transit Routing for hybrid/AWS private access to OCI services",
+      "Zero hourly and zero data-processing charges"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "完全断网的私有OKE集群拉取OCIR镜像、读写Object Storage并推送OCI Logging",
+      "跨云场景下AWS经FastConnect+DRG+Service Gateway私有访问OCI托管服务",
+      "Autonomous DB自动备份直写Object Storage全程走内网"
+    ],
+    "en": [
+      "Air-gapped OKE clusters pulling OCIR images and writing to Object Storage/Logging",
+      "Cross-cloud private access to OCI services via DRG Transit",
+      "Private Autonomous DB backups to Object Storage"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn"
+  ],
+  "relatedServices": [
+    "oci-nat-gateway",
+    "oci-object-storage",
+    "oci-drg",
+    "aws-vpc-endpoint"
+  ],
+  "networkProtocols": [
+    "HTTPS over Oracle Services Network (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "配合IAM Network Source策略仅允许来自指定VCN OCID经Service Gateway访问敏感Object Storage桶。",
+    "en": "Combine with IAM Network Sources to lock sensitive Object Storage buckets strictly to your VCN via Service Gateway."
+  },
+  "configParameters": [
+    {
+      "name": "service_label",
+      "example": "All NRT Services In Oracle Services Network",
+      "descZh": "覆盖东京区域全部OCI托管服务的路由标签",
+      "descEn": "CIDR label covering all Tokyo OCI services"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管区域高可用无单点。",
+    "en": "Fully managed Regional HA."
+  },
+  "commonErrors": {
+    "zh": [
+      "路由目标仅选了Object Storage而忘了选All Services导致OKE节点无法私网连OCIR或Monitoring",
+      "忘记在私有子网Security List放行出站至All Services CIDR Label的TCP 443"
+    ],
+    "en": [
+      "Selecting Object Storage-only label blocks OCIR and Monitoring APIs",
+      "Missing egress Security List rule to All Services CIDR blocks 443"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "私有OKE节点拉取OCIR容器镜像或推送日志超时",
+      "symptomEn": "Private OKE node times out pulling from OCIR",
+      "causeZh": "Service Gateway路由仅配置了Object Storage未覆盖All Services，或NSG未放行443出站",
+      "causeEn": "Service Gateway bound only to Object Storage label or NSG blocks outbound 443",
+      "fixZh": "将Service Gateway目标切换为All <Region> Services in OSN并放行出站TCP 443",
+      "fixEn": "Attach All <Region> Services in OSN to the Service Gateway and allow outbound TCP/443"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_service_gateway\" \"lab_sgw\" {\n  compartment_id = var.compartment_ocid\n  vcn_id         = oci_core_vcn.lab_vcn.id\n  display_name   = \"demo-oci-sgw\"\n  services { service_id = data.oci_core_services.all_osn.services[0].id }\n}",
+    "preconditionsZh": "需先用data \"oci_core_services\"过滤All Services In Oracle Services Network。",
+    "preconditionsEn": "Query All Services In Oracle Services Network via data source first.",
+    "costNoteZh": "Service Gateway完全免费！",
+    "costNoteEn": "Completely free."
+  },
+  "cliExample": {
+    "code": "oci network service list --all --output table",
+    "preconditionsZh": "列出当前区域可用Service Gateway目标标签。",
+    "preconditionsEn": "Lists available regional OSN service labels.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-vpc-endpoint",
+    "azure": "azure-vnet",
+    "gcp": "gcp-subnet"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI Service Gateway相比AWS VPC Interface Endpoints最大的工程与财务亮点是什么？",
+      "questionEn": "How does OCI Service Gateway improve upon AWS VPC Interface Endpoints?",
+      "answerZh": "AWS仅S3/DynamoDB有免费Gateway Endpoint，其他服务需逐个建付费Interface Endpoint；OCI只需建1个完全免费的Service Gateway即可覆盖全区域所有OCI服务。",
+      "answerEn": "One single free OCI Service Gateway covers all regional OCI services instead of paying hourly per service for individual Interface Endpoints."
+    }
+  ],
+  "speechZh": "OCI服务网关完全免费，只需一条路由即可让私有子网内的OKE和数据库走甲骨文内网直达对象存储、镜像库和日志监控等全部区域托管服务。",
+  "speechEn": "OCI Service Gateway is a single free VCN gateway giving private subnets private-backbone access to all regional OCI services including Object Storage, OCIR, and Logging.",
+  "speechJa": "OCIサービスゲートウェイは無料で全リージョンOCIサービスへの閉域アクセスを1つに集約します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/servicegateway.htm",
+  "verifiedDate": "2026-12-01"
+}

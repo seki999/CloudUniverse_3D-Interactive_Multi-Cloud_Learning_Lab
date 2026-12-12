@@ -1,0 +1,146 @@
+{
+  "id": "azure-firewall",
+  "platform": "azure",
+  "nameEn": "Azure Firewall",
+  "nameZh": "云原生防火墙 (Azure Firewall)",
+  "nameJa": "Azure Firewall",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "observability"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "全托管、云原生、高可用的有状态L3-L7企业级网络防火墙服务，部署在Hub VNet的AzureFirewallSubnet中，提供FQDN域名白名单过滤、TLS深度检测、IDPS入侵防御与威胁情报拦截。",
+    "en": "A managed cloud-native stateful L3–L7 firewall deployed in a Hub VNet offering FQDN egress filtering, TLS inspection, IDPS intrusion prevention, and Microsoft Threat Intelligence."
+  },
+  "workingPrinciple": {
+    "zh": "配合Spoke子网的UDR(0.0.0.0/0 -> Firewall私网IP)集中承接全企业出网与跨Spoke东西向流量，依次评估DNAT、Network Rules(L3/L4)与Application Rules(L7 HTTP/HTTPS FQDN SNI过滤)，自动弹性扩容最高达100 Gbps。",
+    "en": "Inspects UDR-steered Hub-and-Spoke traffic across DNAT, L3/L4 Network Rules, and L7 FQDN Application Rules with threat-intel feeds and automatic cloud scaling."
+  },
+  "internalStructure": {
+    "zh": "AzureFirewallSubnet(/26最小)、Firewall Policy(分层继承管理)、Network/Application/DNAT Rule Collections、IDPS签名引擎(Premium)与Log Analytics审计日志。",
+    "en": "AzureFirewallSubnet (/26), hierarchical Firewall Policy, DNAT/Network/Application rules, Premium IDPS, and Log Analytics telemetry."
+  },
+  "keyFeatures": {
+    "zh": [
+      "原生支持L7 FQDN域名白名单(如仅允许AKS出站访问*.mcr.microsoft.com)",
+      "Premium版内置实时IDPS入侵检测防御与TLS解密审查",
+      "内置高可用自动跨3 AZ扩展无需自维双活HA虚机防火墙"
+    ],
+    "en": [
+      "Native L7 FQDN allowlisting for controlled egress (e.g. AKS registries)",
+      "Premium SKU adds real-time IDPS and TLS inspection",
+      "Built-in 3-AZ HA and autoscaling with zero appliance maintenance"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业Hub-and-Spoke架构统一南北向与东西向安全检查点",
+      "严格管控AKS与生产服务器仅能访问批准的域名FQDN",
+      "替代复杂第三方双活NVA防火墙集群降低运维风险"
+    ],
+    "en": [
+      "Centralized Hub-and-Spoke north-south and east-west inspection",
+      "Restricting AKS and VM egress strictly by FQDN",
+      "Replacing self-managed HA NVA appliances"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet",
+    "azure-subnet"
+  ],
+  "relatedServices": [
+    "azure-nsg",
+    "azure-monitor",
+    "azure-expressroute"
+  ],
+  "networkProtocols": [
+    "L3/L4 TCP/UDP",
+    "L7 HTTP/HTTPS SNI/TLS",
+    "DNS Proxy"
+  ],
+  "securityPermissions": {
+    "zh": "启用DNS Proxy确保FQDN规则与客户端解析IP严格一致；开启Threat Intelligence Alert and Deny模式。",
+    "en": "Enable DNS Proxy for accurate FQDN rule resolution and set Threat Intelligence to Alert and Deny."
+  },
+  "configParameters": [
+    {
+      "name": "sku_tier",
+      "example": "Standard / Premium",
+      "descZh": "Basic/Standard/Premium版本",
+      "descEn": "Firewall SKU tier"
+    }
+  ],
+  "highAvailability": {
+    "zh": "部署时指定zones=[\"1\",\"2\",\"3\"]获得99.99%跨3 AZ SLA。",
+    "en": "Deploy across zones 1, 2, 3 for 99.99% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "子网未精确命名为AzureFirewallSubnet或掩码小于/26导致创建失败",
+      "未开启DNS Proxy导致FQDN白名单因CDN IP变动间歇放行失败"
+    ],
+    "en": [
+      "Subnet not named AzureFirewallSubnet or smaller than /26 fails deployment",
+      "Disabled DNS Proxy causes CDN FQDN mismatches"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "配置了FQDN Application Rule放行外部API但仍间歇被Deny",
+      "symptomEn": "Allowlisted FQDN intermittently denied by Azure Firewall",
+      "causeZh": "VM与Azure Firewall各自解析CDN域名得到不同IP地址",
+      "causeEn": "VM and Firewall resolved different CDN IPs due to separate DNS resolvers",
+      "fixZh": "启用Azure Firewall DNS Proxy并将Spoke VNet自定义DNS指向Firewall私网IP",
+      "fixEn": "Enable Firewall DNS Proxy and point Spoke VNet DNS servers to the Firewall private IP"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_firewall_policy\" \"lab_fw_pol\" {\n  name                = \"demo-hub-fw-policy\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  location            = azurerm_resource_group.lab_rg.location\n  sku                 = \"Standard\"\n}",
+    "preconditionsZh": "部署Firewall本体需专用/26的AzureFirewallSubnet与Standard Public IP。",
+    "preconditionsEn": "Requires dedicated /26 AzureFirewallSubnet and Standard Public IP.",
+    "costNoteZh": "注意费用：Standard版约$1.25/小时(约$900+/月)加每GB处理费，实验环境可选Basic版或用后即删！",
+    "costNoteEn": "Cost warning: Standard ~$1.25/hr (~$900/mo) + per-GB. Use Basic or destroy promptly in labs!"
+  },
+  "cliExample": {
+    "code": "az network firewall list -g demo-cloudlab-rg -o table",
+    "preconditionsZh": "需安装azure-firewall CLI扩展。",
+    "preconditionsEn": "Requires azure-firewall CLI extension.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-waf",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-nsg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure NSG和Azure Firewall在安全架构中如何协同分工？",
+      "questionEn": "How do Azure NSG and Azure Firewall complement each other?",
+      "answerZh": "NSG作为免费分布式微隔离部署在每个子网拦截基础L3/L4端口；Azure Firewall作为Hub集中L7防线提供FQDN过滤、IDPS、TLS检测和集中威胁情报审计。",
+      "answerEn": "NSGs provide free distributed L3/L4 micro-segmentation per subnet, while Azure Firewall provides centralized L7 FQDN filtering, IDPS, and threat intelligence in the Hub."
+    }
+  ],
+  "speechZh": "Azure Firewall是部署在Hub网络中的全托管云原生防火墙，支持按FQDN域名白名单管控出网流量，并提供实时IDPS入侵防御与跨三可用区高可用。",
+  "speechEn": "Azure Firewall is a managed Hub L3–L7 firewall featuring FQDN egress filtering, Premium IDPS, TLS inspection, and built-in 3-AZ high availability.",
+  "speechJa": "Azure FirewallはFQDNフィルタリングやIDPSを備えたハブ集約型のマネージドL3-L7ファイアウォールです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/firewall/overview",
+  "verifiedDate": "2026-12-01"
+}

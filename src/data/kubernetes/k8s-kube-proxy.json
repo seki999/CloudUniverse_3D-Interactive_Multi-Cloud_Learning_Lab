@@ -1,0 +1,142 @@
+{
+  "id": "k8s-kube-proxy",
+  "platform": "kubernetes",
+  "nameEn": "kube-proxy & eBPF Dataplane",
+  "nameZh": "服务网络代理 (kube-proxy / eBPF)",
+  "nameJa": "kube-proxy / eBPF",
+  "category": "Networking & Services",
+  "modelType": "load-balancer",
+  "layer": 9,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "在每台Worker Node上实现Kubernetes Service虚拟VIP(ClusterIP/NodePort)四层负载均衡转发的网络数据平面组件，支持iptables、IPVS、nftables及现代无kube-proxy的Cilium eBPF取代模式。",
+    "en": "The per-node L4 service-proxy data plane translating Service virtual ClusterIP/NodePort traffic to healthy Pod IPs via iptables, IPVS, nftables, or kube-proxy-less Cilium eBPF."
+  },
+  "workingPrinciple": {
+    "zh": "持续Watch API Server中的Service与EndpointSlice对象：当访问ClusterIP时，内核Netfilter(iptables/IPVS/nftables)或eBPF Socket Hook在数据包离开源Pod前直接做DNAT，将虚拟ClusterIP改写为后端某个Ready Pod的真实IP实现无单点分布式四层均衡。",
+    "en": "Watches Service and EndpointSlice updates to program kernel DNAT rules (iptables/IPVS/nftables or eBPF socket-level LB), translating virtual ClusterIPs directly to Ready backend Pod IPs with zero central proxy hop."
+  },
+  "internalStructure": {
+    "zh": "DaemonSet per Node、Service/EndpointSlice Watch器、iptables/IPVS/nftables或Cilium eBPF Socket LB与conntrack连接跟踪表。",
+    "en": "Per-node DaemonSet, EndpointSlice Watcher, iptables/IPVS/nftables or Cilium eBPF dataplane, and conntrack table."
+  },
+  "keyFeatures": {
+    "zh": [
+      "完全去中心化的节点本地内核态DNAT，不存在中心LB代理瓶颈",
+      "IPVS与Cilium eBPF将O(N)线性规则查找优化为O(1)哈希表支撑数万Service",
+      "支持Topology Aware Routing优先将流量路由给同AZ内的Pod省跨AZ流量费"
+    ],
+    "en": [
+      "Decentralized kernel-space DNAT with zero central bottleneck",
+      "IPVS and Cilium eBPF achieve O(1) lookup at tens of thousands of Services",
+      "Topology Aware Routing prefers same-AZ Pods to cut cross-AZ egress"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "支撑全集群ClusterIP、NodePort与ExternalTrafficPolicy转发",
+      "在大规模集群采用Cilium eBPF替代传统iptables消除长尾延迟"
+    ],
+    "en": [
+      "Powering ClusterIP and NodePort Service forwarding",
+      "Replacing iptables with Cilium eBPF for ultra-low-latency scale"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver",
+    "k8s-node"
+  ],
+  "relatedServices": [
+    "k8s-service",
+    "k8s-network-policy",
+    "azure-aks",
+    "gcp-gke"
+  ],
+  "networkProtocols": [
+    "TCP/UDP Kernel DNAT",
+    "eBPF Socket LB"
+  ],
+  "securityPermissions": {
+    "zh": "配合Cilium eBPF可同时统一接管kube-proxy转发与高性能L3-L7 NetworkPolicy执行；监控宿主机nf_conntrack_count防表满丢包。",
+    "en": "Monitor host nf_conntrack table utilization and consider Cilium eBPF for unified Service LB and NetworkPolicy."
+  },
+  "configParameters": [
+    {
+      "name": "mode",
+      "example": "ipvs / nftables / ebpf",
+      "descZh": "内核转发模式(大规模避开传统iptables)",
+      "descEn": "Kernel forwarding mode (avoid legacy iptables at huge scale)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "以DaemonSet形式在集群每一台工作节点本地运行，无单点。",
+    "en": "Runs locally on every Worker Node via DaemonSet."
+  },
+  "commonErrors": {
+    "zh": [
+      "超过数千个Service时传统iptables O(N)遍历导致CPU飙升与规则刷新耗时数十秒",
+      "宿主机conntrack表打满导致新建连接随机丢包超时"
+    ],
+    "en": [
+      "Legacy iptables O(N) rule traversal degrades latency past thousands of Services",
+      "Full host conntrack table causes silent packet drops"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "高并发短连接压测时Pod访问ClusterIP偶发1-3秒SYN重传超时",
+      "symptomEn": "Intermittent 1–3s SYN retransmission timeouts hitting ClusterIP under load",
+      "causeZh": "宿主机nf_conntrack_max表满丢包，或老版本内核DNS UDP conntrack竞态",
+      "causeEn": "Host conntrack table full or UDP DNS conntrack race condition",
+      "fixZh": "检查dmesg是否出现nf_conntrack: table full，调大conntrack上限或迁移至Cilium eBPF无conntrack开销转发",
+      "fixEn": "Check dmesg for conntrack table full, increase nf_conntrack_max, or adopt Cilium eBPF / NodeLocal DNSCache"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Example annotation enabling Topology Aware Routing to keep traffic in-AZ\n# metadata:\n#   annotations:\n#     service.kubernetes.io/topology-mode: \"Auto\"",
+    "preconditionsZh": "需集群存在多AZ节点且Endpoints数量满足拓扑均衡阈值。",
+    "preconditionsEn": "Requires Multi-AZ nodes with balanced Endpoint distribution.",
+    "costNoteZh": "开启Topology Aware Routing可显著削减AWS/Azure/GCP跨AZ流量费。",
+    "costNoteEn": "Topology Aware Routing significantly reduces cross-AZ cloud data transfer bills."
+  },
+  "cliExample": {
+    "code": "kubectl get daemonset -n kube-system kube-proxy -o wide",
+    "preconditionsZh": "在启用Cilium eBPF kube-proxy-less的AKS/GKE集群中此DaemonSet可能已由Cilium替代。",
+    "preconditionsEn": "May be absent on kube-proxy-less Cilium eBPF clusters (AKS/GKE Dataplane V2).",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么超大规模Kubernetes集群正全面从iptables kube-proxy转向Cilium eBPF？",
+      "questionEn": "Why are large Kubernetes clusters moving from iptables kube-proxy to Cilium eBPF?",
+      "answerZh": "iptables采用O(N)线性规则链表且每次增删Pod需全量锁表重写；Cilium eBPF用O(1)内核哈希Map在Socket层直接改写目标地址，延迟极低且顺带实现L7 NetworkPolicy与可观测性。",
+      "answerEn": "iptables scales linearly O(N) with full table reloads, whereas Cilium eBPF uses O(1) hash maps at the socket layer with integrated NetworkPolicy and telemetry."
+    }
+  ],
+  "speechZh": "kube-proxy运行在每台工作节点上，负责把访问Service虚拟ClusterIP的流量通过内核规则实时改写并分发到健康Pod上。在大规模云原生集群中，Cilium eBPF正加速取代传统iptables。",
+  "speechEn": "kube-proxy implements decentralized Service virtual IP load balancing on every node via kernel DNAT, increasingly modernized by O(1) Cilium eBPF dataplanes.",
+  "speechJa": "kube-proxyは各ノードのカーネル内でService VIPをPod IPへ負荷分散し、近年はCilium eBPFへの移行が進んでいます。",
+  "officialDocsUrl": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-proxy/",
+  "verifiedDate": "2026-12-01"
+}

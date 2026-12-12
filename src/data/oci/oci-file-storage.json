@@ -1,0 +1,144 @@
+{
+  "id": "oci-file-storage",
+  "platform": "oci",
+  "nameEn": "OCI File Storage (FSS)",
+  "nameZh": "文件存储 (OCI File Storage)",
+  "nameJa": "OCI ファイルストレージ",
+  "category": "Storage",
+  "modelType": "file-storage",
+  "layer": 7,
+  "crossCutting": [
+    "ha-dr",
+    "data-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全托管、无服务器弹性扩展至EB级的企业POSIX NFSv3共享文件系统，按实际写入字节计费，提供只读快照、克隆、跨Region异步复制以及OKE ReadWriteMany(RWX) CSI支持。",
+    "en": "A serverless, exabyte-scalable POSIX NFSv3 shared file system billed strictly by bytes used, offering snapshots, instant clones, cross-Region replication, and OKE ReadWriteMany (RWX) CSI."
+  },
+  "workingPrinciple": {
+    "zh": "在VCN子网创建Mount Target(暴露私网IP与NSG)，通过Export Set挂载一个或多个File System；客户端经TCP/UDP 111与2048-2050挂载共享目录，支持TLS传输加密(oci-fss-utils)与Kerberos/LDAP认证。",
+    "en": "Exposes a private Mount Target IP inside a VCN subnet exporting one or more File Systems over NFSv3 with optional in-transit TLS (oci-fss-utils) and cross-Region Replication."
+  },
+  "internalStructure": {
+    "zh": "File System、Mount Target(VCN VNIC + NSG)、Export Options(Squash/CIDR白名单)、Snapshots(多达10,000份)、Replication与OKE FSS CSI Driver。",
+    "en": "File System, Mount Target VNIC/NSG, Export Options, Snapshots, Cross-Region Replication, and FSS CSI Driver."
+  },
+  "keyFeatures": {
+    "zh": [
+      "按实际存储量计费无需预置1TB底价，弹性直达EB级",
+      "支持跨Region异步文件系统复制实现灾难恢复",
+      "为OKE提供跨节点并发读写ReadWriteMany(RWX)共享卷"
+    ],
+    "en": [
+      "Pay strictly for bytes used with zero minimum provisioning",
+      "Native cross-Region asynchronous filesystem replication",
+      "Provides ReadWriteMany (RWX) persistent storage for OKE"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "OKE多Pod共享CMS文件、AI模型与分析中间产物",
+      "传统企业应用Lift-and-Shift共享POSIX目录",
+      "多台计算节点共享高可用配置文件与Web静态资产"
+    ],
+    "en": [
+      "OKE ReadWriteMany shared volumes and ML model stores",
+      "Enterprise lift-and-shift shared POSIX storage",
+      "Multi-node shared web assets and config"
+    ]
+  },
+  "dependencies": [
+    "oci-subnet",
+    "oci-nsg"
+  ],
+  "relatedServices": [
+    "oci-oke",
+    "oci-compute",
+    "aws-efs"
+  ],
+  "networkProtocols": [
+    "NFSv3 (TCP/2049, 2048, 2050, 111)",
+    "TLS (oci-fss-utils)"
+  ],
+  "securityPermissions": {
+    "zh": "在Mount Target绑定严格NSG仅放行客户端网段NFS端口，同时在Export Options限定来源CIDR与启用Root Squash。",
+    "en": "Lock Mount Target NSG and Export Options to exact client CIDRs with Root Squash and TLS in transit."
+  },
+  "configParameters": [
+    {
+      "name": "access",
+      "example": "READ_WRITE",
+      "descZh": "Export读写权限控制",
+      "descEn": "NFS Export read/write access mode"
+    }
+  ],
+  "highAvailability": {
+    "zh": "AD内多副本冗余；跨Region容灾配置OCI File Storage Replication。",
+    "en": "Durable within AD with native Cross-Region Replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "只放行了TCP 2049却漏放TCP 2048/2050/111导致NFS mount锁与挂载挂起",
+      "Export Options未限制CIDR导致同VCN任意测试节点均可读写挂载"
+    ],
+    "en": [
+      "Opening only TCP 2049 while blocking 2048/2050/111 hangs NFSv3 mounts",
+      "Overly broad 0.0.0.0/0 Export Options weaken isolation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OKE或Linux挂载OCI File Storage卡在mount.nfs: Connection timed out",
+      "symptomEn": "mount.nfs hangs with Connection timed out",
+      "causeZh": "Mount Target NSG漏放了OCI FSS必需的TCP 111、2048、2049、2050或UDP 111、2048端口",
+      "causeEn": "Mount Target NSG missing required FSS NFSv3 ports TCP 111/2048-2050 or UDP 111/2048",
+      "fixZh": "核查OCI FSS官方端口矩阵并在Mount Target NSG放行来自客户端NSG的全部必需NFS端口",
+      "fixEn": "Permit TCP 111, 2048–2050 and UDP 111, 2048 from client NSGs on the Mount Target NSG"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_file_storage_file_system\" \"lab_fss\" {\n  availability_domain = data.oci_identity_availability_domains.lab_ads.availability_domains[0].name\n  compartment_id      = var.compartment_ocid\n  display_name        = \"demo-oci-shared-fss\"\n}",
+    "preconditionsZh": "随后需在同一AD创建Mount Target与Export对象并配置NSG。",
+    "preconditionsEn": "Follow up with Mount Target, Export, and NFS NSG rules.",
+    "costNoteZh": "按实际写入量约$0.30/GB·月计费，无最低容量限制。",
+    "costNoteEn": "~$0.30/GB-month for actual data stored with no minimum size."
+  },
+  "cliExample": {
+    "code": "oci fs file-system list --compartment-id ocid1.compartment.oc1..demoplaceholder --availability-domain \"DEMO:AP-TOKYO-1-AD-1\" --output table",
+    "preconditionsZh": "替换为实际Compartment与AD名称。",
+    "preconditionsEn": "Replace placeholder Compartment and AD.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-efs",
+    "azure": "azure-files",
+    "gcp": "gcp-filestore",
+    "kubernetes": "k8s-pv-pvc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI File Storage(NFSv3)与AWS EFS(NFSv4.1)在防火墙端口配置上有什么显著坑点？",
+      "questionEn": "What firewall port difference must you remember between OCI FSS (NFSv3) and AWS EFS (NFSv4.1)?",
+      "answerZh": "AWS EFS(NFSv4.1)只需放行单个TCP 2049端口；OCI FSS基于NFSv3，必须同时放行TCP 111、2048、2049、2050以及UDP 111、2048，漏一个就会挂载卡死。",
+      "answerEn": "AWS EFS needs only TCP/2049, whereas OCI FSS (NFSv3) requires TCP 111, 2048–2050 and UDP 111, 2048."
+    }
+  ],
+  "speechZh": "OCI文件存储是按实际用量计费的无服务器共享NFS服务，为OKE容器集群提供跨节点并发读写卷，部署时切记同时放行NFSv3所需的多个挂载与锁端口。",
+  "speechEn": "OCI File Storage delivers serverless pay-as-you-go NFSv3 shared storage for OKE ReadWriteMany workloads with snapshots and cross-Region replication.",
+  "speechJa": "OCIファイルストレージは使用量課金のサーバーレスNFSv3共有ストレージです。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/File/Concepts/filestorageoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

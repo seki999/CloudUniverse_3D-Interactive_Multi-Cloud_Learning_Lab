@@ -1,0 +1,143 @@
+{
+  "id": "azure-nsg",
+  "platform": "azure",
+  "nameEn": "Network Security Group (NSG)",
+  "nameZh": "网络安全组 (Azure NSG)",
+  "nameJa": "ネットワークセキュリティグループ",
+  "category": "Security & Networking",
+  "modelType": "firewall",
+  "layer": 5,
+  "crossCutting": [
+    "network-security"
+  ],
+  "osiLayers": [
+    3,
+    4
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "Azure VNet中的有状态L3/L4虚拟防火墙，可同时挂载在Subnet子网与VM NIC网卡两层，支持Allow与Deny规则、Service Tags(如AzureCloud/Storage)与Application Security Groups(ASG)。",
+    "en": "A stateful L3/L4 virtual firewall attachable to both Subnets and VM NICs supporting Allow/Deny rules, dynamic Service Tags, and Application Security Groups (ASGs)."
+  },
+  "workingPrinciple": {
+    "zh": "按Priority编号(100-4096)从小到大首次匹配即停止评估。若同时绑定了Subnet NSG和NIC NSG，入站先过Subnet NSG再过NIC NSG，出站顺序相反，双方都必须Allow才放行。",
+    "en": "Evaluates rules in ascending Priority (100–4096) with first-match semantics. Traffic must pass both Subnet NSG and NIC NSG (Subnet then NIC inbound; NIC then Subnet outbound)."
+  },
+  "internalStructure": {
+    "zh": "Inbound/Outbound Rules(Priority 100-4096)、默认65000+系统规则、Service Tags(动态维护Azure IP段)、ASG应用标签组与NSG Flow Logs。",
+    "en": "Ordered Inbound/Outbound rules, default 65000+ rules, Service Tags, Application Security Groups, and Flow Logs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持显式Deny与Priority优先级，兼具AWS SG有状态和NACL拒绝能力",
+      "内置Service Tags自动追踪Azure SQL/Storage/KeyVault IP段变更",
+      "支持ASG按应用角色写规则无需硬编码IP"
+    ],
+    "en": [
+      "Stateful with both explicit Allow and Deny priorities",
+      "Dynamic Service Tags track Azure PaaS IP ranges automatically",
+      "ASGs group VMs logically without hardcoded IPs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "隔离Web/App/DB子网三层访问控制",
+      "封禁公网直接SSH(22)/RDP(3389)，仅放行Azure Bastion子网",
+      "启用VNet Flow Logs审计异常端口扫描"
+    ],
+    "en": [
+      "3-tier subnet segmentation",
+      "Blocking Internet SSH/RDP except from Azure Bastion",
+      "Auditing lateral movement with Flow Logs"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet"
+  ],
+  "relatedServices": [
+    "azure-subnet",
+    "azure-firewall",
+    "azure-vm"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "ICMP"
+  ],
+  "securityPermissions": {
+    "zh": "遵循最小权限并注意Azure默认规则65000 AllowVnetInBound允许同VNet全通，高敏子网需用更高优先级Deny收紧东西向流量。",
+    "en": "Override the default 65000 AllowVnetInBound rule with explicit Deny rules in sensitive subnets to restrict east-west traffic."
+  },
+  "configParameters": [
+    {
+      "name": "priority",
+      "example": "100",
+      "descZh": "规则评估优先级(100-4096，越小越优先)",
+      "descEn": "Rule priority (100-4096, lower evaluated first)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "由Azure VFP分布式虚拟交换层无单点执行。",
+    "en": "Enforced distributedly in Azure Virtual Filtering Platform."
+  },
+  "commonErrors": {
+    "zh": [
+      "误删或遮蔽65001 AllowAzureLoadBalancerInBound导致LB健康探测失败",
+      "Subnet与NIC双层NSG冲突导致排障困惑"
+    ],
+    "en": [
+      "Overriding AllowAzureLoadBalancerInBound breaks LB health probes",
+      "Conflicting Subnet and NIC NSGs cause unexpected drops"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Azure Load Balancer探测后端VM持续不健康",
+      "symptomEn": "Azure Load Balancer health probes fail on backend VM",
+      "causeZh": "自定义高优先级Deny All入站规则阻断了来自AzureLoadBalancer Service Tag(168.63.129.16)的探测包",
+      "causeEn": "Custom Deny rule blocked AzureLoadBalancer probe IP 168.63.129.16",
+      "fixZh": "在Deny All之前显式放行Source=AzureLoadBalancer至健康检查端口",
+      "fixEn": "Add higher-priority Allow rule from Service Tag AzureLoadBalancer to the probe port"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_network_security_group\" \"lab_nsg\" {\n  name                = \"demo-app-nsg\"\n  location            = azurerm_resource_group.lab_rg.location\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  security_rule {\n    name                       = \"AllowHttpsIn\"\n    priority                   = 100\n    direction                  = \"Inbound\"\n    access                     = \"Allow\"\n    protocol                   = \"Tcp\"\n    source_port_range          = \"*\"\n    destination_port_range     = \"443\"\n    source_address_prefix      = \"VirtualNetwork\"\n    destination_address_prefix = \"*\"\n  }\n}",
+    "preconditionsZh": "需先创建Resource Group随后关联至子网。",
+    "preconditionsEn": "Requires Resource Group; associate with target subnet.",
+    "costNoteZh": "NSG完全免费。",
+    "costNoteEn": "NSGs are free."
+  },
+  "cliExample": {
+    "code": "az network nic list-effective-nsg -g demo-cloudlab-rg -n demo-vm-nic -o table",
+    "preconditionsZh": "可实时查看合并Subnet与NIC后的最终生效安全规则。",
+    "preconditionsEn": "Inspects merged effective rules across Subnet and NIC.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-security-group",
+    "gcp": "gcp-vpc-firewall",
+    "oci": "oci-nsg",
+    "kubernetes": "k8s-network-policy"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure NSG与AWS Security Group有哪些显著差异？",
+      "questionEn": "How does Azure NSG differ from AWS Security Group?",
+      "answerZh": "Azure NSG有状态但支持Allow与Deny并按Priority顺序首次匹配即止，且可同时挂在Subnet和NIC；AWS SG仅支持Allow、评估全部规则且只挂在ENI。",
+      "answerEn": "Azure NSG is stateful like AWS SG but supports explicit Deny, priority ordering, Service Tags, and both Subnet and NIC attachment."
+    }
+  ],
+  "speechZh": "Azure网络安全组NSG是有状态防火墙，可同时挂载在子网和网卡两层，支持显式拒绝规则与动态Service Tags，排查负载均衡探测失败时记得放行AzureLoadBalancer标签。",
+  "speechEn": "Azure Network Security Group is a stateful firewall attachable to subnets and NICs with priority-based Allow/Deny rules and dynamic Service Tags.",
+  "speechJa": "Azure NSGはサブネットとNICの両方に適用できるステートフルなアクセス制御機能です。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview",
+  "verifiedDate": "2026-12-01"
+}

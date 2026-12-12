@@ -1,0 +1,142 @@
+{
+  "id": "oci-streaming",
+  "platform": "oci",
+  "nameEn": "OCI Streaming & Queue",
+  "nameZh": "实时流与消息队列 (OCI Streaming / Queue)",
+  "nameJa": "OCI Streaming / Queue",
+  "category": "Application Integration",
+  "modelType": "message-queue",
+  "layer": 10,
+  "crossCutting": [
+    "ha-dr",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "OCI云原生异步消息与流数据双剑客：OCI Streaming提供完全兼容Apache Kafka API的全托管高吞吐实时流，OCI Queue提供轻量可靠的点对点解耦队列与死信队列(DLQ)。",
+    "en": "OCI’s asynchronous messaging duo: OCI Streaming (fully managed Apache Kafka-compatible real-time event streaming) and OCI Queue (serverless decoupled queuing with DLQ)."
+  },
+  "workingPrinciple": {
+    "zh": "OCI Streaming基于Stream Pool与Partitions水平扩展，现有Java/Go/Python Kafka客户端与Kafka Connect无需改代码只需换Bootstrap地址和SASL凭证即可直接读写；配合Service Connector Hub可免代码将OCI监控/审计日志流式输出至外部SIEM或跨云分析。",
+    "en": "OCI Streaming exposes Kafka-compatible endpoints over partitioned Stream Pools so existing Kafka producers, consumers, and Connect plugins work out of the box, linking via Service Connector Hub to logging and cross-cloud SIEMs."
+  },
+  "internalStructure": {
+    "zh": "Stream Pool(含Private Endpoint与Kafka配置)、Streams & Partitions、Consumer Groups、Service Connector Hub与OCI Queue(Visibility Timeout + DLQ)。",
+    "en": "Stream Pools, Kafka-compatible Partitions, Consumer Groups, Service Connector Hub, and OCI Queue with DLQ."
+  },
+  "keyFeatures": {
+    "zh": [
+      "原生完全兼容Apache Kafka协议，免去自建维护ZooKeeper/KRaft与Broker集群的噩梦",
+      "与OCI Service Connector Hub无缝联动，实现日志/指标流式ETL与跨云导出",
+      "OCI Queue补充经典单消息确认与死信队列能力"
+    ],
+    "en": [
+      "Drop-in Apache Kafka compatibility with zero broker ops",
+      "Service Connector Hub streams OCI logs and telemetry effortlessly",
+      "OCI Queue covers traditional work-queue decoupling and DLQs"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "跨云监控Syslog/遥测事件高吞吐缓冲与流式处理",
+      "现有Kafka微服务平滑迁移至OCI全托管Streaming",
+      "基于OCI Queue的异步订单与AI任务削峰解耦"
+    ],
+    "en": [
+      "High-throughput telemetry/Syslog streaming and cross-cloud SIEM export",
+      "Zero-ops migration of Apache Kafka microservices",
+      "Asynchronous task decoupling via OCI Queue"
+    ]
+  },
+  "dependencies": [
+    "oci-region",
+    "oci-iam"
+  ],
+  "relatedServices": [
+    "oci-functions",
+    "oci-monitoring",
+    "aws-kinesis",
+    "aws-sqs"
+  ],
+  "networkProtocols": [
+    "Apache Kafka Protocol (SASL_SSL TCP/9092)",
+    "HTTPS REST API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "在Stream Pool配置Private Endpoint屏蔽公网接入，强制SASL/PLAIN over TLS + Auth Token或IAM凭证，并启用OCI Vault CMEK加密。",
+    "en": "Use Private Endpoints on Stream Pools with SASL_SSL TLS, scoped IAM policies, and OCI Vault CMEK."
+  },
+  "configParameters": [
+    {
+      "name": "partitions",
+      "example": "3",
+      "descZh": "流分区并发数(单分区写1MB/s、读2MB/s)",
+      "descEn": "Partition count (1 MB/s in, 2 MB/s out per partition)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨AD/FD自动多副本持久化流数据，保留期支持最长7天。",
+    "en": "Automatically replicated across ADs/FDs with up to 7-day retention."
+  },
+  "commonErrors": {
+    "zh": [
+      "Kafka客户端忘记配置security.protocol=SASL_SSL与OCI格式用户名<tenancy>/<user>/<pool_ocid>导致认证失败",
+      "单分区热点写入超1MB/s限流"
+    ],
+    "en": [
+      "Incorrect Kafka SASL username format causes authentication failure",
+      "Hot key saturates single partition 1 MB/s write limit"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Kafka生产者连接OCI Streaming报AuthenticationFailedException",
+      "symptomEn": "Kafka client gets AuthenticationFailedException on OCI Streaming",
+      "causeZh": "SASL username未遵循tenancyName/username/streamPoolOcid三段格式，或Auth Token已过期",
+      "causeEn": "SASL username does not match tenancyName/username/streamPoolOcid format or Auth Token expired",
+      "fixZh": "核对Stream Pool Kafka Connection Settings里的精确SASL配置与有效IAM Auth Token",
+      "fixEn": "Copy exact SASL username format from Stream Pool Kafka Connection Settings and refresh Auth Token"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_streaming_stream\" \"lab_stream\" {\n  name               = \"demo-telemetry-stream\"\n  partitions         = 2\n  compartment_id     = var.compartment_ocid\n  retention_in_hours = 24\n}",
+    "preconditionsZh": "私有接入需先创建绑定Private Endpoint的oci_streaming_stream_pool。",
+    "preconditionsEn": "Attach to an oci_streaming_stream_pool with Private Endpoint for private VCN access.",
+    "costNoteZh": "按实际读写GB数据与每分区存储小时微额计费(极低成本无昂贵集群底价)。",
+    "costNoteEn": "Pay per GB transferred and partition-hour stored with zero idle broker cluster cost."
+  },
+  "cliExample": {
+    "code": "oci streaming admin stream list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-kinesis",
+    "azure": "azure-service-bus",
+    "gcp": "gcp-pubsub"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么OCI Streaming对已有Kafka技术栈的工程师格外友好？",
+      "questionEn": "Why is OCI Streaming especially convenient for Kafka engineering teams?",
+      "answerZh": "它完全托管且按量计费零Broker运维，原生兼容Kafka客户端与Kafka Connect协议，无需重构业务代码即可接入云原生流平台。",
+      "answerEn": "It speaks native Kafka protocol with serverless pay-per-use pricing and zero broker/KRaft maintenance."
+    }
+  ],
+  "speechZh": "OCI Streaming原生兼容Apache Kafka协议却无需运维任何集群节点，配合Service Connector Hub能轻松把云上日志和监控流式输送到下游或跨云平台。",
+  "speechEn": "OCI Streaming delivers serverless Apache Kafka-compatible event streaming integrated with Service Connector Hub, alongside OCI Queue for decoupled DLQ workflows.",
+  "speechJa": "OCI StreamingはApache Kafka互換のフルマネージドストリーム基盤で、運用負荷ゼロで導入できます。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Streaming/Concepts/streamingoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

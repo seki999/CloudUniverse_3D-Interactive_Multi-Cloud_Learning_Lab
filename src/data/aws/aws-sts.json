@@ -1,0 +1,148 @@
+{
+  "id": "aws-sts",
+  "platform": "aws",
+  "nameEn": "AWS STS (Security Token Service)",
+  "nameZh": "安全令牌服务 (AWS STS)",
+  "nameJa": "AWS STS",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "iam"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "签发短期临时安全凭证(AccessKeyId、SecretAccessKey、SessionToken)的核心身份交换服务，支撑IAM Role扮演、跨账户访问以及OIDC/SAML企业单点登录联邦。",
+    "en": "The core token brokerage service issuing short-lived temporary security credentials (AccessKey, SecretKey, SessionToken) for IAM Role assumption, cross-account access, and OIDC/SAML federation."
+  },
+  "workingPrinciple": {
+    "zh": "主体携带自身凭证或外部OIDC/SAML令牌调用sts:AssumeRole或AssumeRoleWithWebIdentity。STS校验目标角色的Trust Policy与可选ExternalId/MFA条件后，签发默认1小时(可设15分钟至12小时)自动过期的临时凭证。",
+    "en": "Callers invoke AssumeRole or AssumeRoleWithWebIdentity. STS validates the target Role’s Trust Policy, optional ExternalId, and MFA conditions before issuing auto-expiring temporary credentials."
+  },
+  "internalStructure": {
+    "zh": "区域级STS v2端点(推荐低延迟高可用)、AssumeRole / AssumeRoleWithWebIdentity / AssumeRoleWithSAML API、Session Policy与GetCallerIdentity诊断接口。",
+    "en": "Regional STS v2 endpoints, AssumeRole/AssumeRoleWithWebIdentity/SAML APIs, Session Policies, and GetCallerIdentity."
+  },
+  "keyFeatures": {
+    "zh": [
+      "短期凭证到期自动失效，极大缩小泄露后的爆炸半径",
+      "支持ExternalId条件防止第三方SaaS跨账户困惑代理人攻击(Confused Deputy)",
+      "支持区域STS端点避免全局单点并降低令牌签发延迟"
+    ],
+    "en": [
+      "Auto-expiring tokens dramatically shrink credential blast radius",
+      "ExternalId mitigates cross-account Confused Deputy attacks",
+      "Regional STS endpoints improve latency and resilience"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "EKS Pod通过OIDC换取短期AWS凭证(IRSA)访问S3/DynamoDB",
+      "GitHub Actions部署流水线免静态AK/SK无密钥认证",
+      "运维工程师跨账户切换至生产只读或紧急变更角色"
+    ],
+    "en": [
+      "EKS Pod OIDC token exchange (IRSA)",
+      "Keyless GitHub Actions CI/CD authentication",
+      "Cross-account role switching for production operations"
+    ]
+  },
+  "dependencies": [
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-eks",
+    "aws-ec2",
+    "aws-lambda",
+    "aws-cloudtrail"
+  ],
+  "networkProtocols": [
+    "HTTPS STS Regional API (TCP/443)",
+    "OIDC JWT",
+    "SAML 2.0"
+  ],
+  "securityPermissions": {
+    "zh": "始终优先配置Regional STS Endpoints；跨账户委托给第三方服务时务必在Trust Policy强制校验sts:ExternalId。",
+    "en": "Use Regional STS endpoints and enforce sts:ExternalId in third-party cross-account Trust Policies."
+  },
+  "configParameters": [
+    {
+      "name": "duration_seconds",
+      "example": "3600",
+      "descZh": "临时凭证有效时长(秒)",
+      "descEn": "Temporary credential lifetime in seconds"
+    },
+    {
+      "name": "external_id",
+      "example": "lab-ext-98765",
+      "descZh": "防困惑代理人攻击的外部校验ID",
+      "descEn": "ExternalId preventing confused deputy access"
+    }
+  ],
+  "highAvailability": {
+    "zh": "推荐使用与工作负载同Region的区域STS端点，消除跨Region依赖。",
+    "en": "Prefer regional STS endpoints colocated with workloads for optimal resilience."
+  },
+  "commonErrors": {
+    "zh": [
+      "目标角色Trust Policy未包含调用者ARN导致AssumeRole报AccessDenied",
+      "临时SessionToken过期未刷新导致ExpiredTokenException"
+    ],
+    "en": [
+      "Target Trust Policy omits caller ARN causing AssumeRole AccessDenied",
+      "Expired SessionToken triggers ExpiredTokenException"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "调用sts:AssumeRole报错User is not authorized to perform: sts:AssumeRole on resource",
+      "symptomEn": "sts:AssumeRole fails with not authorized on resource",
+      "causeZh": "调用者缺少sts:AssumeRole身份权限，或目标角色Trust Policy未信任该主体/条件不符",
+      "causeEn": "Caller lacks sts:AssumeRole permission, or target Role Trust Policy does not trust caller",
+      "fixZh": "同时检查调用方Identity Policy和目标角色Trust Policy中的Principal与ExternalId条件",
+      "fixEn": "Verify both caller Identity Policy and target Role Trust Policy Principal/ExternalId"
+    }
+  ],
+  "terraformExample": {
+    "code": "data \"aws_caller_identity\" \"lab_current\" {}\n\noutput \"lab_assumed_arn\" {\n  value = data.aws_caller_identity.lab_current.arn\n}",
+    "preconditionsZh": "已配置有效AWS凭证或IAM Role。",
+    "preconditionsEn": "Requires active AWS credentials or role.",
+    "costNoteZh": "AWS STS所有API调用完全免费。",
+    "costNoteEn": "All AWS STS API calls are free."
+  },
+  "cliExample": {
+    "code": "aws sts get-caller-identity && aws sts assume-role --role-arn arn:aws:iam::111122223333:role/demo-readonly --role-session-name lab-session",
+    "preconditionsZh": "替换为真实目标Role ARN并具备sts:AssumeRole权限。",
+    "preconditionsEn": "Substitute target Role ARN with sts:AssumeRole permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-entra-id",
+    "gcp": "gcp-iam",
+    "oci": "oci-iam",
+    "kubernetes": "k8s-rbac"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "什么是跨账户的“困惑代理人(Confused Deputy)”问题，STS如何解决？",
+      "questionEn": "What is the Confused Deputy problem and how does STS prevent it?",
+      "answerZh": "第三方服务可能被恶意租户诱导去Assume另一个客户的Role；通过在Trust Policy要求第三方无法被他人猜到的sts:ExternalId即可防冒用。",
+      "answerEn": "A malicious tenant tricks a shared third-party service into assuming another victim’s role; enforcing a unique sts:ExternalId in the Trust Policy defeats it."
+    }
+  ],
+  "speechZh": "AWS STS安全令牌服务负责签发自动过期的临时凭证。无论是EC2实例角色、EKS Pod身份还是跨账户切换，背后都是STS校验信任策略并动态颁发短期令牌。",
+  "speechEn": "AWS STS issues auto-expiring temporary credentials for IAM Roles, cross-account access, and OIDC federation—validating Trust Policies before minting short-lived tokens.",
+  "speechJa": "AWS STSはIAMロールやフェデレーション向けに一時的なセキュリティ認証情報を発行します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/STS/latest/APIReference/welcome.html",
+  "verifiedDate": "2026-12-01"
+}

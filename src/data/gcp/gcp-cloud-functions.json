@@ -1,0 +1,140 @@
+{
+  "id": "gcp-cloud-functions",
+  "platform": "gcp",
+  "nameEn": "Cloud Run Functions (2nd Gen)",
+  "nameZh": "事件驱动函数 (Cloud Run Functions)",
+  "nameJa": "Cloud Run Functions",
+  "category": "Serverless Compute",
+  "modelType": "serverless",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "FaaS",
+  "definition": {
+    "zh": "GCP第二代事件驱动无服务器函数服务(原Cloud Functions 2nd Gen)，底层统一构建在Cloud Run与Eventarc之上，原生支持90+ GCP事件源、长超时(最高60分钟)与单实例并发。",
+    "en": "GCP’s 2nd-generation FaaS built directly on Cloud Run and Eventarc, supporting 90+ native CloudEvents triggers, up to 60-minute HTTP timeouts, and multi-request concurrency."
+  },
+  "workingPrinciple": {
+    "zh": "开发者只需提交轻量函数代码(Python/Node/Go/Java等)，Cloud Buildpacks自动打包容器并托管于Cloud Run；Eventarc将GCS上传、Pub/Sub消息、Firestore变更与Audit Logs以标准CloudEvents格式实时路由至函数。",
+    "en": "Cloud Buildpacks containerizes submitted source code onto Cloud Run automatically while Eventarc routes GCS, Pub/Sub, Firestore, and Cloud Audit Log CloudEvents directly to the function."
+  },
+  "internalStructure": {
+    "zh": "Function Source(Buildpacks)、Eventarc Trigger(CloudEvents)、Cloud Run底层执行引擎、Runtime Service Account与Secret Manager集成。",
+    "en": "Source Buildpacks, Eventarc CloudEvents Triggers, Cloud Run runtime, Service Account, and Secret Manager."
+  },
+  "keyFeatures": {
+    "zh": [
+      "底层融合Cloud Run，彻底打破传统函数单并发与短超时限制",
+      "通过Eventarc支持90+原生GCP服务与Cloud Audit Log事件触发",
+      "免写Dockerfile快速交付轻量化事件胶水与Webhook逻辑"
+    ],
+    "en": [
+      "Built on Cloud Run for multi-concurrency and extended timeouts",
+      "Eventarc integrates 90+ GCP services and Audit Logs via CloudEvents",
+      "Source-first deployment with zero Dockerfile maintenance"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "GCS对象上传自动触发缩略图、病毒扫描或BigQuery入库",
+      "Pub/Sub异步消息消费与告警自动响应脚本",
+      "轻量Webhook接收器与定时运维自动化"
+    ],
+    "en": [
+      "GCS upload triggers for ETL, media, or malware scanning",
+      "Pub/Sub consumers and automated incident remediation",
+      "Lightweight HTTP webhooks and cron tasks"
+    ]
+  },
+  "dependencies": [
+    "gcp-region",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-run",
+    "gcp-cloud-storage",
+    "gcp-pubsub"
+  ],
+  "networkProtocols": [
+    "HTTPS CloudEvents (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "绑定最小权限Runtime Service Account；切勿为非公开函数授予allUsers的invoker权限。",
+    "en": "Use dedicated least-privilege Runtime Service Accounts and never grant allUsers invoker on internal functions."
+  },
+  "configParameters": [
+    {
+      "name": "max_instance_request_concurrency",
+      "example": "40",
+      "descZh": "单实例并发处理请求数",
+      "descEn": "Concurrent requests per function instance"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域内多Zone自动弹性运行，支持Pub/Sub触发失败重试。",
+    "en": "Multi-Zone execution with configurable event retry."
+  },
+  "commonErrors": {
+    "zh": [
+      "Eventarc触发函数开启无限Retry却未做死信/时间截断导致异常函数无限循环烧钱",
+      "未启用Eventarc与Cloud Build API导致首次部署失败"
+    ],
+    "en": [
+      "Unbounded retry on failing Eventarc triggers causes retry storms",
+      "Disabled Eventarc/Cloud Build APIs fail initial deployment"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "GCS上传文件后Eventarc触发的Function报错或未执行",
+      "symptomEn": "GCS upload fails to trigger Cloud Run Function",
+      "causeZh": "GCS服务代理账号缺少roles/pubsub.publisher权限，或函数位于与Bucket不同的Region",
+      "causeEn": "GCS service agent lacks Pub/Sub Publisher role or Bucket/Function Region mismatch",
+      "fixZh": "授予service-<NUM>@gs-project-accounts.iam.gserviceaccount.com Pub/Sub Publisher并对齐触发器Region",
+      "fixEn": "Grant Pub/Sub Publisher to the GCS service agent and align Eventarc trigger location with the bucket"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_cloudfunctions2_function\" \"lab_fn\" {\n  name     = \"demo-gcs-handler\"\n  location = \"asia-northeast1\"\n  build_config {\n    runtime     = \"nodejs22\"\n    entry_point = \"handleEvent\"\n    source { storage_source { bucket = \"demo-src-bucket\", object = \"placeholder.zip\" } }\n  }\n  service_config { available_memory = \"256M\", timeout_seconds = 60 }\n}",
+    "preconditionsZh": "需先将源码打包上传至GCS并启用cloudfunctions、run、cloudbuild、eventarc API。",
+    "preconditionsEn": "Requires zipped source in GCS and cloudfunctions/run/cloudbuild/eventarc APIs.",
+    "costNoteZh": "永久免费层含每月200万次调用；超出按调用数与vCPU/内存秒计费。",
+    "costNoteEn": "Free tier includes 2M invocations/month."
+  },
+  "cliExample": {
+    "code": "gcloud functions list --v2 --regions=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-lambda",
+    "azure": "azure-functions",
+    "oci": "oci-functions"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "GCP 2nd Gen Cloud Run Functions相比1st Gen带来了哪些底层变革？",
+      "questionEn": "What architectural upgrades did 2nd Gen Cloud Run Functions introduce over 1st Gen?",
+      "answerZh": "2nd Gen完全运行在Cloud Run之上，带来单实例并发(最多1000)、最长60分钟HTTP超时、更高内存(32GB)、Revision流量切分及Eventarc 90+事件源支持。",
+      "answerEn": "Running on Cloud Run unlocks multi-concurrency, 60-minute HTTP timeouts, 32 GiB RAM, traffic splitting, and 90+ Eventarc CloudEvents triggers."
+    }
+  ],
+  "speechZh": "GCP第二代云函数底层已与Cloud Run全面融合，通过Eventarc监听九十多种云事件，既保持了免写Dockerfile的极简开发体验，又拥有多并发和长超时能力。",
+  "speechEn": "Google Cloud Run Functions (2nd Gen) builds directly on Cloud Run and Eventarc, blending source-only simplicity with multi-concurrency and 90+ CloudEvents triggers.",
+  "speechJa": "Cloud Run Functions第2世代はCloud RunとEventarc上で動作し、高い同時実行性と豊富なイベント連携を備えます。",
+  "officialDocsUrl": "https://cloud.google.com/functions/docs/concepts/overview",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,144 @@
+{
+  "id": "oci-drg",
+  "platform": "oci",
+  "nameEn": "Dynamic Routing Gateway v2 (DRG)",
+  "nameZh": "动态路由网关 (OCI DRG v2)",
+  "nameJa": "動的ルーティングゲートウェイ (DRG)",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "OCI核心区域级软件定义中心路由器(对标AWS Transit Gateway+VGW合一)，统一汇聚最多300个VCN、FastConnect物理专线、Site-to-Site IPSec VPN与跨Region Remote Peering Connection(RPC)。",
+    "en": "OCI’s regional virtual hub router (combining AWS TGW + VGW capabilities) interconnecting up to 300 VCNs, FastConnect circuits, IPSec VPNs, and cross-Region Remote Peering Connections."
+  },
+  "workingPrinciple": {
+    "zh": "每个挂载点(VCN/FastConnect/VPN/RPC)均绑定专属DRG Route Table与Import/Export Route Distribution策略，实现精细的BGP前缀过滤、多VCN传递路由以及AWS Direct Connect ↔ 运营商 ↔ OCI FastConnect ↔ DRG ↔ VCN ↔ OKE端到端跨云路由编排。",
+    "en": "Assigns per-attachment DRG Route Tables with Import/Export Route Distributions for granular BGP filtering, transitive multi-VCN routing, and seamless AWS-to-OCI FastConnect orchestration."
+  },
+  "internalStructure": {
+    "zh": "DRG v2实例、Attachments(VCN/Virtual Circuit/IPSec/RPC)、DRG Route Tables(多VRF隔离)、Import/Export Route Distributions与Transit Routing(至Hub防火墙或Service Gateway)。",
+    "en": "DRG v2 Hub, Attachments (VCN/FastConnect/IPSec/RPC), DRG Route Tables, Import/Export Distributions, and Transit Routing."
+  },
+  "keyFeatures": {
+    "zh": [
+      "完全免费！无AWS TGW每Attachment小时费也无每GB转发处理费",
+      "多DRG Route Table+Import/Export Distribution支持企业级多域安全隔离与Hub防火墙引流",
+      "原生支持跨Region RPC走Oracle私有骨干网直连全球其他OCI区域"
+    ],
+    "en": [
+      "Completely free: zero attachment-hour and zero per-GB transit fees",
+      "Multi-table Import/Export Route Distributions enable VRF segmentation and Hub firewall steering",
+      "Native cross-Region RPC over Oracle’s private backbone"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC → VGW → DXGW → Direct Connect → 运营商 → OCI FastConnect → DRG → VCN → OKE核心跨云架构枢纽",
+      "企业多VCN星型中心辐射组网与集中安全检测",
+      "东京与大阪双Region DRG通过RPC私网容灾互联"
+    ],
+    "en": [
+      "Core OCI routing hub in AWS-to-OCI FastConnect cross-cloud architectures",
+      "Enterprise multi-VCN Hub-and-Spoke networking",
+      "Tokyo-to-Osaka cross-Region DR via RPC"
+    ]
+  },
+  "dependencies": [
+    "oci-region"
+  ],
+  "relatedServices": [
+    "oci-vcn",
+    "oci-fastconnect",
+    "aws-transit-gateway",
+    "aws-vgw",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "eBGP (TCP/179)",
+    "IPv4/IPv6 L3 Routing",
+    "ECMP"
+  ],
+  "securityPermissions": {
+    "zh": "在DRG Route Distribution中配置显式前缀过滤，仅向FastConnect/VPN通告允许的VCN子网并过滤非预期外来前缀。",
+    "en": "Use DRG Route Distributions to filter advertised and imported BGP prefixes explicitly across cloud boundaries."
+  },
+  "configParameters": [
+    {
+      "name": "drg_route_table",
+      "example": "drg-rt-fastconnect",
+      "descZh": "绑定到FastConnect或VCN附件的独立DRG路由表",
+      "descEn": "Dedicated DRG route table per attachment"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管区域级软件定义路由器，天然跨AD冗余并支持ECMP多链路负载均衡。",
+    "en": "Fully managed Regional hub router with native ECMP support across redundant FastConnect circuits."
+  },
+  "commonErrors": {
+    "zh": [
+      "DRG附件Route Table未Import对端FastConnect/VCN路由导致数据包进DRG后直接丢弃",
+      "开启Hub防火墙引流时忘记设置VCN Attachment的Ingress Route Table"
+    ],
+    "en": [
+      "Missing Import Route Distribution on DRG attachment drops packets inside DRG",
+      "Missing VCN Ingress Route Table breaks Hub firewall inspection"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "FastConnect BGP已学习到AWS 10.20.0.0/16，但OCI VCN依然无法连通AWS",
+      "symptomEn": "DRG learns AWS 10.20.0.0/16 via FastConnect yet VCN cannot reach AWS",
+      "causeZh": "VCN Attachment绑定的DRG Route Table未导入FastConnect路由，或VCN子网Route Table缺少10.20.0.0/16 -> DRG条目",
+      "causeEn": "VCN DRG Route Table does not import FastConnect routes, or VCN subnet lacks route to DRG",
+      "fixZh": "检查DRG路由表get-all-drg-route-rules确认10.20.0.0/16有效，并补齐VCN子网指向DRG的路由",
+      "fixEn": "Inspect get-all-drg-route-rules to confirm AWS prefix import, and add 10.20.0.0/16 -> DRG to VCN subnet Route Table"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_drg\" \"lab_drg\" {\n  compartment_id = var.compartment_ocid\n  display_name   = \"demo-crosscloud-drg\"\n}\n\nresource \"oci_core_drg_attachment\" \"lab_vcn_att\" {\n  drg_id = oci_core_drg.lab_drg.id\n  network_details { id = oci_core_vcn.lab_vcn.id, type = \"VCN\" }\n}",
+    "preconditionsZh": "需先创建VCN；若对接FastConnect需随后挂载Virtual Circuit Attachment。",
+    "preconditionsEn": "Requires VCN; attach FastConnect Virtual Circuit for cross-cloud BGP.",
+    "costNoteZh": "DRG v2完全免费(无小时费、无按GB转发费)！",
+    "costNoteEn": "DRG v2 is completely free (no hourly or per-GB fees)."
+  },
+  "cliExample": {
+    "code": "oci network drg-route-table-route-rule list --drg-route-table-id ocid1.drgroutetable.oc1..demoplaceholder --output table",
+    "preconditionsZh": "核查DRG实时学习到的动态BGP与VCN静态路由表。",
+    "preconditionsEn": "Displays dynamic BGP and static VCN routes inside DRG.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-transit-gateway",
+    "azure": "azure-vpn-gateway",
+    "gcp": "gcp-cloud-router"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在AWS与OCI跨云架构中，OCI DRG v2同时对应了AWS中的哪两个组件职责？",
+      "questionEn": "Which two AWS components does OCI DRG v2 consolidate in cross-cloud networking?",
+      "answerZh": "OCI DRG v2集成了AWS VGW(单VPC专线/VPN入口)与Transit Gateway(多VCN中心路由与VRF隔离)的双重能力，并且完全免费。",
+      "answerEn": "DRG v2 unifies AWS VGW (hybrid/FastConnect termination) and Transit Gateway (transitive multi-VCN VRF routing) in one free service."
+    }
+  ],
+  "speechZh": "OCI动态路由网关DRG v2是甲骨文云的中心路由器，免费融合了VGW和Transit Gateway的能力。在AWS到OCI跨云架构中，它承接FastConnect专线并动态调度BGP路由进入VCN与OKE集群。",
+  "speechEn": "OCI Dynamic Routing Gateway v2 is a free regional hub router unifying VGW and Transit Gateway roles, terminating FastConnect BGP sessions and routing traffic cleanly into VCNs and OKE.",
+  "speechJa": "OCI DRG v2は複数VCN・FastConnect・VPNを無料で集約ルーティングするハブルーターです。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingDRGs.htm",
+  "verifiedDate": "2026-12-01"
+}

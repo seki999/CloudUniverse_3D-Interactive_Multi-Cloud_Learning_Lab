@@ -1,0 +1,145 @@
+{
+  "id": "oci-load-balancer",
+  "platform": "oci",
+  "nameEn": "OCI Flexible LB & Network LB",
+  "nameZh": "弹性负载均衡 (OCI LB & NLB)",
+  "nameJa": "OCI ロードバランサー / NLB",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "OCI双引擎负载均衡体系：Flexible Load Balancer提供可自定义最小/最大带宽(10 Mbps-8 Gbps)的L7 HTTP/HTTPS均衡与WAF集成；Network Load Balancer提供完全免费的L4超低延迟TCP/UDP直通转发。",
+    "en": "OCI’s dual load balancing suite: Flexible Load Balancer (10 Mbps–8 Gbps L7 HTTP/HTTPS with WAF) and completely free Network Load Balancer (ultra-low-latency L4 TCP/UDP pass-through)."
+  },
+  "workingPrinciple": {
+    "zh": "Flexible LB默认部署跨多AD或跨Fault Domain主备双节点并共享同一VIP，支持按实际流量在min/max带宽间平滑自动伸缩；NLB基于OCI软件定义数据平面实现源IP透传且不收取任何小时或流量费。",
+    "en": "Flexible LB runs active-standby nodes across ADs/FDs scaling automatically between min and max Mbps; NLB forwards L4 TCP/UDP with native source-IP preservation completely free of charge."
+  },
+  "internalStructure": {
+    "zh": "Flexible L7 LB(Min/Max Mbps Shape)、Free L4 NLB、Listeners(OCI Certificates TLS)、Backend Sets、Health Checks与OCI WAF Policy挂载。",
+    "en": "Flexible L7 LB, Free L4 NLB, TLS Listeners, Backend Sets, Health Checks, and OCI WAF."
+  },
+  "keyFeatures": {
+    "zh": [
+      "OCI Network Load Balancer(L4)完全免费且支持源IP保留与极低延迟",
+      "Flexible LB低至10 Mbps起步(Always Free免费含1个10 Mbps LB)",
+      "原生对接OKE Cloud Controller Manager暴露Kubernetes Service"
+    ],
+    "en": [
+      "L4 Network Load Balancer is 100% free with source IP preservation",
+      "Flexible L7 LB starts at 10 Mbps (1 included Always Free)",
+      "Native integration with OKE Service type=LoadBalancer"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "公有/私有OKE Ingress与微服务L7 HTTPS与WAF入口",
+      "跨云私网内部服务通过免费Private NLB暴露给AWS对端访问",
+      "Always Free低成本搭建个人与实验高可用Web架构"
+    ],
+    "en": [
+      "Public/private HTTPS + WAF ingress for OKE",
+      "Free Private L4 NLB exposing OCI services to AWS over FastConnect",
+      "Always Free HA web gateway"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn",
+    "oci-subnet"
+  ],
+  "relatedServices": [
+    "oci-oke",
+    "oci-compute",
+    "aws-alb",
+    "aws-nlb"
+  ],
+  "networkProtocols": [
+    "HTTP/HTTPS TLS 1.3 (Flexible LB)",
+    "TCP/UDP (Free NLB)"
+  ],
+  "securityPermissions": {
+    "zh": "公网Flexible LB务必挂载OCI WAF Policy并使用OCI Certificates托管TLS 1.3证书；后端通过NSG仅放行LB NSG。",
+    "en": "Attach OCI WAF Policies and TLS 1.3 certs on public Flexible LBs, locking backend NSGs to the LB NSG."
+  },
+  "configParameters": [
+    {
+      "name": "minimum_bandwidth_in_mbps",
+      "example": "10",
+      "descZh": "Flexible LB保底带宽(Mbps)",
+      "descEn": "Minimum guaranteed bandwidth in Mbps"
+    }
+  ],
+  "highAvailability": {
+    "zh": "使用Regional Subnet部署即自动跨AD/FD双节点热备高可用。",
+    "en": "Automatically deploys HA active-standby across ADs/FDs in a Regional Subnet."
+  },
+  "commonErrors": {
+    "zh": [
+      "在单AD区域使用老式AD子网部署LB需手工传两个子网",
+      "NLB启用Preserve Source IP时忘记后端路由与NSG须放行客户端真实源IP"
+    ],
+    "en": [
+      "Legacy AD-specific subnets require dual subnet wiring",
+      "NLB source IP preservation requires backend NSGs to allow real client CIDRs"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "OKE创建LoadBalancer Service一直卡在EXTERNAL-IP <pending>",
+      "symptomEn": "OKE LoadBalancer Service stuck at <pending>",
+      "causeZh": "OKE集群未配置Load Balancer专用子网，或Service注解与子网公私属性不匹配",
+      "causeEn": "OKE cluster missing LB subnet or public/private annotation mismatch",
+      "fixZh": "核对OKE集群LB子网配置并在Service添加oci.oraclecloud.com/load-balancer-type: \"nlb\"或internal注解",
+      "fixEn": "Verify OKE LB subnet and set matching internal/public or NLB annotations on the K8s Service"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_network_load_balancer_network_load_balancer\" \"lab_nlb\" {\n  compartment_id = var.compartment_ocid\n  display_name   = \"demo-free-oci-nlb\"\n  subnet_id      = oci_core_subnet.lab_oke_priv.id\n  is_private     = true\n}",
+    "preconditionsZh": "需先创建VCN与目标子网。",
+    "preconditionsEn": "Requires VCN and subnet.",
+    "costNoteZh": "OCI Network Load Balancer(L4)完全免费；Flexible L7 LB约$0.011/h起(首10 Mbps Always Free免费)。",
+    "costNoteEn": "L4 NLB is 100% free; Flexible L7 LB ~$0.011/hr+ (first 10 Mbps Always Free)."
+  },
+  "cliExample": {
+    "code": "oci nlb network-load-balancer list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-alb",
+    "azure": "azure-app-gateway",
+    "gcp": "gcp-cloud-lb",
+    "kubernetes": "k8s-service"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "在OKE暴露四层TCP/内部服务时为什么优先通过注解选用OCI NLB而不是Flexible LB？",
+      "questionEn": "Why prefer OCI NLB via annotation for OKE internal/L4 Services?",
+      "answerZh": "OCI NLB不仅完全免费、延迟更低，而且直接透传客户端源IP给Pod，无需额外承担Flexible LB带宽费用。",
+      "answerEn": "OCI NLB is completely free, lower latency, and preserves client source IPs natively."
+    }
+  ],
+  "speechZh": "OCI同时提供按需伸缩带宽的七层Flexible LB和完全免费的四层Network Load Balancer，在跨云私网内部暴露OKE服务时，免费NLB兼具极低延迟与源IP透传。",
+  "speechEn": "OCI offers bandwidth-flexible Layer 7 Load Balancers plus a completely free Layer 4 Network Load Balancer with native source IP preservation.",
+  "speechJa": "OCIはL7フレキシブルLBに加え、完全無料で低遅延なL4ネットワークロードバランサーを提供します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Balance/Concepts/balanceoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

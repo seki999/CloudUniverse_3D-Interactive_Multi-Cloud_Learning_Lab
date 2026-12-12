@@ -1,0 +1,140 @@
+{
+  "id": "k8s-statefulset",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes StatefulSet",
+  "nameZh": "有状态部署 (StatefulSet)",
+  "nameJa": "StatefulSet",
+  "category": "Workloads",
+  "modelType": "database",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "专为有状态分布式应用(数据库、Kafka、etcd、Elasticsearch、Redis集群)设计的控制器，为每个Pod提供稳定有序的序号身份(app-0, app-1)、固定DNS主机名与专属持久化PVC存储卷。",
+    "en": "A workload controller for stateful distributed systems (databases, Kafka, etcd, OpenSearch) guaranteeing stable ordinal Pod identities (app-0, app-1), stable DNS names, and dedicated persistent PVCs."
+  },
+  "workingPrinciple": {
+    "zh": "配合Headless Service(clusterIP: None)为每个Pod生成固定FQDN(如db-0.db-headless.ns.svc.cluster.local)；严格按0->1->2顺序启动且按2->1->0逆序缩容；每个Pod由volumeClaimTemplates获得独立PVC，即便Pod被重建漂移到其他节点仍精确重挂回原PVC数据盘。",
+    "en": "Pairs with a Headless Service to grant stable per-Pod DNS names, ordered startup/teardown, and per-ordinal PVCs via volumeClaimTemplates that re-attach automatically after Pod rescheduling."
+  },
+  "internalStructure": {
+    "zh": "Headless ServiceName、OrderedReady / Parallel Pod Management、volumeClaimTemplates(每副本独立PVC)与Partition金丝雀分段升级。",
+    "en": "Headless Service, OrderedReady/Parallel policies, volumeClaimTemplates, and partitioned canary updates."
+  },
+  "keyFeatures": {
+    "zh": [
+      "稳定唯一网络身份与持久化磁盘一一绑定，重启重建绝不串盘",
+      "缩容或删除StatefulSet时默认保留PVC数据防止误操作删库",
+      "支持updateStrategy.rollingUpdate.partition仅升级高序号单个副本做金丝雀验证"
+    ],
+    "en": [
+      "Stable ordinal DNS and dedicated 1:1 PVC binding per Pod",
+      "Retains PVCs on scale-down/deletion by default to prevent data loss",
+      "Partitioned rolling updates canary-test a single ordinal first"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "在K8s内通过Operator运行PostgreSQL(CloudNativePG)、Kafka(Strimzi)、Prometheus或向量数据库",
+      "需要固定节点拓扑标识的主从/共识分布式集群"
+    ],
+    "en": [
+      "Running CloudNativePG, Strimzi Kafka, Prometheus, or Qdrant/Milvus vector DBs",
+      "Consensus and primary-replica clusters needing stable identities"
+    ]
+  },
+  "dependencies": [
+    "k8s-controller-manager",
+    "k8s-pv-pvc"
+  ],
+  "relatedServices": [
+    "k8s-deployment",
+    "k8s-service",
+    "aws-ebs"
+  ],
+  "networkProtocols": [
+    "Cluster DNS SRV/A",
+    "TCP Replication"
+  ],
+  "securityPermissions": {
+    "zh": "对跨节点数据库复制流量启用mTLS并用NetworkPolicy仅允许同集群Peer与指定业务Pod访问数据库端口。",
+    "en": "Enforce mTLS between StatefulSet peers and lock database ports with NetworkPolicies."
+  },
+  "configParameters": [
+    {
+      "name": "serviceName",
+      "example": "demo-db-headless",
+      "descZh": "赋予稳定DNS的Headless Service名称",
+      "descEn": "Governing Headless Service name"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨3个AZ配置PodAntiAffinity避免多个主备副本落在同一节点或同一AZ，并使用WaitForFirstConsumer StorageClass。",
+    "en": "Enforce PodAntiAffinity across nodes/AZs with WaitForFirstConsumer StorageClasses."
+  },
+  "commonErrors": {
+    "zh": [
+      "误以为缩容StatefulSet会自动删除PVC导致产生长期计费孤儿盘",
+      "单副本异常时OrderedReady阻塞后续所有节点滚动更新"
+    ],
+    "en": [
+      "Scaling down StatefulSet leaves PVCs intact and billing unless retention policy set",
+      "A broken Pod blocks OrderedReady rolling updates"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "StatefulSet更新卡在db-1一直不推进到db-0",
+      "symptomEn": "StatefulSet rolling update stalls at db-1",
+      "causeZh": "db-1新镜像启动失败未Ready，OrderedReady策略拒绝继续滚动升级以免全集群瘫痪",
+      "causeEn": "db-1 failed Readiness; OrderedReady halts rollout to preserve quorum",
+      "fixZh": "排查db-1崩溃日志并修复镜像(必要时手工删除损坏Pod触发拉取修复镜像)，切勿强删全部Pod",
+      "fixEn": "Fix image/config from db-1 logs and delete the stalled Pod to pull the corrected release"
+    }
+  ],
+  "terraformExample": {
+    "code": "# Headless Service required to provide stable DNS records for StatefulSet Pods\nresource \"kubernetes_service_v1\" \"lab_headless\" {\n  metadata { name = \"demo-db-headless\", namespace = \"demo-cloudlab-app\" }\n  spec {\n    cluster_ip = \"None\"\n    selector   = { app = \"demo-db\" }\n    port { port = 5432 }\n  }\n}",
+    "preconditionsZh": "cluster_ip = \"None\"即创建Headless Service，为StatefulSet每个Pod生成独立A记录。",
+    "preconditionsEn": "cluster_ip = \"None\" defines the governing Headless Service.",
+    "costNoteZh": "Service免费；各副本PVC按底层云块存储GB计费。",
+    "costNoteEn": "Service is free; per-Pod PVCs bill per cloud block storage GB."
+  },
+  "cliExample": {
+    "code": "kubectl get sts,pvc -n demo-cloudlab-app",
+    "preconditionsZh": "同时查看StatefulSet副本与一一对应的持久化PVC绑定状态。",
+    "preconditionsEn": "Displays StatefulSet ordinals and their bound PVCs.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-rds",
+    "azure": "azure-sql",
+    "gcp": "gcp-cloud-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么StatefulSet必须搭配Headless Service(clusterIP: None)？",
+      "questionEn": "Why does StatefulSet require a Headless Service (clusterIP: None)?",
+      "answerZh": "普通ClusterIP Service把流量随机打给任意Pod，而有状态集群需要精准定位到主节点db-0或具体从节点db-1；Headless Service让CoreDNS为每个Pod返回独立的固定DNS A记录。",
+      "answerEn": "ClusterIP randomizes backends; Headless Service instructs CoreDNS to publish deterministic per-Pod DNS records like db-0.db-headless."
+    }
+  ],
+  "speechZh": "StatefulSet专为数据库、Kafka和向量库等有状态分布式集群而生，搭配Headless Service赋予每个副本固定序号主机名和专属持久化磁盘，重启后依然精准挂载原有数据。",
+  "speechEn": "StatefulSet orchestrates stateful systems like databases and Kafka, pairing with a Headless Service to provide deterministic ordinal hostnames and dedicated persistent PVCs.",
+  "speechJa": "StatefulSetは固定ホスト名と専用PVCを保証し、DBやKafkaなどのステートフル基盤を運用します。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/",
+  "verifiedDate": "2026-12-01"
+}

@@ -1,0 +1,145 @@
+{
+  "id": "oci-vcn",
+  "platform": "oci",
+  "nameEn": "OCI Virtual Cloud Network (VCN)",
+  "nameZh": "虚拟云网络 (OCI VCN)",
+  "nameJa": "OCI 仮想クラウドネットワーク (VCN)",
+  "category": "Networking",
+  "modelType": "vpc",
+  "layer": 5,
+  "crossCutting": [
+    "network-security",
+    "ha-dr"
+  ],
+  "osiLayers": [
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "OCI区域级软件定义虚拟私有云网络，底层构建于Off-Box硬件卸载虚拟化与无超售Flat Clos网络，通过IGW、NAT Gateway、Service Gateway、LPG与DRG v2实现灵活混合云与跨云路由。",
+    "en": "OCI’s Regional software-defined virtual network running on Off-Box hardware-offloaded virtualization and flat non-oversubscribed Clos networking with IGW, NAT, Service Gateway, and DRG v2."
+  },
+  "workingPrinciple": {
+    "zh": "VCN跨越Region内所有AD与FD，规划独立RFC 1918网段(如跨云实验中与AWS 10.20.0.0/16无重叠的10.50.0.0/16)。内部路由由子网Route Table控制，并通过挂载DRG v2轻松打通FastConnect、IPSec VPN与多VCN传递互联。",
+    "en": "Spans all ADs in a Region using non-overlapping CIDRs (e.g., 10.50.0.0/16 paired with AWS 10.20.0.0/16), steering traffic via Subnet Route Tables to IGW, NAT, Service Gateway, or DRG v2."
+  },
+  "internalStructure": {
+    "zh": "VCN CIDR Blocks(支持多IPv4/IPv6段)、Regional Subnets、Route Tables、Security Lists & NSGs、IGW/NAT/SGW以及DRG Attachment。",
+    "en": "Multi-CIDR VCN, Regional Subnets, Route Tables, Security Lists & NSGs, Gateways (IGW/NAT/SGW), and DRG Attachment."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Off-Box虚拟化把网络虚拟化剥离到专用硬件卡，裸金属与虚机共享同一张VCN无性能损耗",
+      "通过DRG v2原生实现多VCN传递路由与AWS/Azure高速跨云BGP互联",
+      "支持免费Service Gateway私网直达全部OCI区域托管服务"
+    ],
+    "en": [
+      "Off-Box virtualization unifies Bare Metal and VMs in the same flat VCN",
+      "DRG v2 enables transitive multi-VCN and AWS/OCI BGP interconnect",
+      "Free Service Gateway reaches all regional OCI services privately"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC ↔ Direct Connect ↔ 运营商 ↔ OCI FastConnect ↔ DRG ↔ OCI VCN ↔ OKE跨云实战拓扑",
+      "高性能Oracle Exadata/Autonomous DB与OKE私有网络底座",
+      "多部门通过VCN与Compartment隔离生产与测试网段"
+    ],
+    "en": [
+      "AWS-to-OCI cross-cloud interconnect topology into OKE",
+      "Private networking for Autonomous DB and OKE clusters",
+      "Multi-compartment network isolation"
+    ]
+  },
+  "dependencies": [
+    "oci-region"
+  ],
+  "relatedServices": [
+    "oci-subnet",
+    "oci-drg",
+    "oci-fastconnect",
+    "oci-nsg",
+    "aws-vpc"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6",
+    "OCI Off-Box SDN"
+  ],
+  "securityPermissions": {
+    "zh": "跨云组网前务必确保VCN CIDR与AWS VPC/Azure VNet零重叠；优先使用VNIC级NSG替代粗粒度Security List并启用VCN Flow Logs。",
+    "en": "Ensure zero CIDR overlap with AWS/Azure, prefer VNIC-level NSGs over broad Security Lists, and enable VCN Flow Logs."
+  },
+  "configParameters": [
+    {
+      "name": "cidr_blocks",
+      "example": "[\"10.50.0.0/16\"]",
+      "descZh": "VCN主IPv4网段(与AWS 10.20/16无重叠)",
+      "descEn": "Primary VCN IPv4 CIDR (non-overlapping with AWS)"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域级SDN控制与数据平面天然跨全部AD/FD高可用。",
+    "en": "Regional SDN spans all ADs and FDs natively."
+  },
+  "commonErrors": {
+    "zh": [
+      "在DRG配置好路由却忘记在VCN子网Route Table添加指向DRG的对端AWS网段路由",
+      "忘记OCI VCN默认Security List放行SSH 22但拦截ICMP/应用业务端口导致跨云监控失败"
+    ],
+    "en": [
+      "Forgetting to add AWS CIDR -> DRG in VCN Subnet Route Table drops cross-cloud packets",
+      "Default Security List blocks application and monitoring ports"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "FastConnect与DRG BGP已UP，但AWS无法Ping通或访问OCI VCN内OKE节点",
+      "symptomEn": "FastConnect BGP is UP yet AWS cannot reach OCI VCN workloads",
+      "causeZh": "OCI私有子网Route Table缺少10.20.0.0/16 -> DRG路由，或OCI Security List/NSG未放行AWS源CIDR",
+      "causeEn": "VCN subnet Route Table lacks route to AWS CIDR via DRG, or OCI Security List/NSG blocks ingress",
+      "fixZh": "在VCN子网Route Table添加10.20.0.0/16 -> DRG，并在NSG/Security List放行AWS CIDR所需端口与ICMP",
+      "fixEn": "Add 10.20.0.0/16 -> DRG on the VCN subnet Route Table and permit AWS CIDR on OCI NSG/Security List"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_vcn\" \"lab_vcn\" {\n  compartment_id = var.compartment_ocid\n  cidr_blocks    = [\"10.50.0.0/16\"]\n  display_name   = \"demo-oci-crosscloud-vcn\"\n  dns_label      = \"demovcn\"\n}",
+    "preconditionsZh": "需传入有效compartment_ocid并规划无重叠CIDR。",
+    "preconditionsEn": "Requires compartment_ocid and non-overlapping CIDR.",
+    "costNoteZh": "创建VCN完全免费。",
+    "costNoteEn": "VCN is completely free."
+  },
+  "cliExample": {
+    "code": "oci network vcn list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "将示例占位OCID替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace fictional placeholder OCID with real Compartment OCID.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-vpc",
+    "azure": "azure-vnet",
+    "gcp": "gcp-vpc"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI的Off-Box网络虚拟化给VCN带来了什么独特优势？",
+      "questionEn": "What advantage does OCI’s Off-Box network virtualization bring to VCN?",
+      "answerZh": "传统云将虚拟交换机跑在宿主机CPU上，OCI将网络与存储虚拟化完全卸载到独立物理智能网卡硬件，不仅零CPU损耗，还能让物理裸金属服务器直接无缝加入同一张VCN并享完整NSG与路由功能。",
+      "answerEn": "By offloading virtualization to dedicated hardware cards, Bare Metal servers and VMs coexist in the same VCN with full NSG/routing and zero host CPU overhead."
+    }
+  ],
+  "speechZh": "OCI虚拟云网络VCN采用独特的Off-Box硬件卸载虚拟化架构，让裸金属与虚拟机共用同一张高速私网。在跨云实战中，VCN通过动态路由网关DRG和FastConnect专线无缝对接AWS。",
+  "speechEn": "OCI Virtual Cloud Network uses Off-Box hardware-offloaded virtualization so VMs and bare metal share a flat Regional network, linking seamlessly to AWS via DRG and FastConnect.",
+  "speechJa": "OCI VCNはOff-Box仮想化によりベアメタルとVMを同一ネットワークで統合し、DRG経由でマルチクラウド接続します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/overview.htm",
+  "verifiedDate": "2026-12-01"
+}

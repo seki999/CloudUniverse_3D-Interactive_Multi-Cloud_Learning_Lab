@@ -1,0 +1,149 @@
+{
+  "id": "aws-nlb",
+  "platform": "aws",
+  "nameEn": "Network Load Balancer (NLB)",
+  "nameZh": "网络型负载均衡 (NLB)",
+  "nameJa": "Network Load Balancer",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr"
+  ],
+  "osiLayers": [
+    4
+  ],
+  "tcpIpLayers": [
+    "transport"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "基于AWS Hyperplane架构构建的OSI第4层(TCP/UDP/TLS)超高性能负载均衡器，支持每秒数百万级并发连接、超低微秒级延迟以及每个AZ固定静态IP/Elastic IP。",
+    "en": "An OSI Layer 4 (TCP/UDP/TLS) ultra-high-throughput load balancer built on AWS Hyperplane supporting millions of requests per second, microsecond latency, and static per-AZ Elastic IPs."
+  },
+  "workingPrinciple": {
+    "zh": "NLB在四层流哈希转发TCP/UDP数据包，不解析HTTP报文内容，直接保留客户端原始源IP到达后端(Instance模式)，并可作为AWS PrivateLink的Endpoint Service提供跨VPC私网暴露。",
+    "en": "Performs L4 flow-hash forwarding on TCP/UDP without inspecting HTTP payloads, natively preserving client source IPs and serving as the frontend for AWS PrivateLink Endpoint Services."
+  },
+  "internalStructure": {
+    "zh": "Hyperplane分布式数据平面、每AZ固定静态IP/EIP、TCP/UDP/TLS Listeners、Target Groups与可选Security Group关联。",
+    "en": "Hyperplane L4 data plane, static per-AZ IPs/EIPs, TCP/UDP/TLS Listeners, Target Groups, and optional Security Groups."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持每AZ绑定固定静态Elastic IP便于客户防火墙白名单",
+      "原生透传客户端源IP无需X-Forwarded-For",
+      "作为AWS PrivateLink服务提供方的必备入口"
+    ],
+    "en": [
+      "Static per-AZ Elastic IPs for strict allowlisting",
+      "Native client source IP preservation",
+      "Required frontend for AWS PrivateLink services"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "非HTTP协议负载：金融FIX、MQTT、游戏UDP、Syslog、数据库代理",
+      "超高突发流量且要求固定静态入口IP的API系统",
+      "向合作伙伴VPC通过PrivateLink暴露私网服务"
+    ],
+    "en": [
+      "Non-HTTP protocols: FIX, MQTT, gaming UDP, Syslog, DB proxies",
+      "Extreme burst throughput with static IP requirements",
+      "Exposing private SaaS APIs via AWS PrivateLink"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc",
+    "aws-subnet"
+  ],
+  "relatedServices": [
+    "aws-alb",
+    "aws-ec2",
+    "aws-eks"
+  ],
+  "networkProtocols": [
+    "TCP",
+    "UDP",
+    "TCP_UDP",
+    "TLS Pass-through / Termination"
+  ],
+  "securityPermissions": {
+    "zh": "创建NLB时建议显式绑定Security Group(创建后若未绑定则无法补绑)；注意Instance模式下后端SG需放行真实客户端IP。",
+    "en": "Attach a Security Group at NLB creation time; remember backend SGs must permit original client IPs when source IP preservation is active."
+  },
+  "configParameters": [
+    {
+      "name": "cross_zone_load_balancing",
+      "example": "true",
+      "descZh": "跨AZ负载均衡开关(NLB默认关闭)",
+      "descEn": "Cross-zone balancing (off by default on NLB)"
+    },
+    {
+      "name": "preserve_client_ip",
+      "example": "true",
+      "descZh": "保留客户端原始源IP",
+      "descEn": "Preserve original client source IP"
+    }
+  ],
+  "highAvailability": {
+    "zh": "跨AZ部署并按需开启Cross-Zone Load Balancing，避免单AZ后端宕机导致该AZ入口黑洞。",
+    "en": "Deploy across multiple AZs and enable Cross-Zone Balancing to prevent blackholing if one AZ loses all targets."
+  },
+  "commonErrors": {
+    "zh": [
+      "NLB默认关闭跨AZ均衡，导致某AZ无健康后端时该AZ流量全丢",
+      "客户端与后端在同一台EC2上经NLB回环访问触发Client IP Preservation死锁"
+    ],
+    "en": [
+      "Cross-zone balancing is off by default causing drops when one AZ has 0 targets",
+      "Hairpin loop failure when an instance calls its own NLB with client IP preservation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "同VPC内客户端偶发无法连通NLB后端",
+      "symptomEn": "Intermittent connection failure from same-VPC client to NLB",
+      "causeZh": "后端所在AZ无健康目标且Cross-Zone未开，或客户端本身正是目标实例触发回环丢包",
+      "causeEn": "Target AZ empty with cross-zone disabled, or client-is-target hairpinning",
+      "fixZh": "开启Cross-Zone Load Balancing或禁用回环场景的Client IP Preservation",
+      "fixEn": "Enable Cross-Zone Load Balancing or disable client IP preservation for hairpin traffic"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_lb\" \"lab_nlb\" {\n  name               = \"demo-tcp-nlb\"\n  internal           = false\n  load_balancer_type = \"network\"\n  subnets            = [aws_subnet.lab_public_a.id, aws_subnet.lab_public_b.id]\n  enable_cross_zone_load_balancing = true\n}",
+    "preconditionsZh": "需配置子网与TCP/UDP监听器和Target Group。",
+    "preconditionsEn": "Requires subnets, listeners, and target groups.",
+    "costNoteZh": "按小时(约$0.0225/小时)加NLCU计费，开启跨AZ时跨AZ流量按标准计费。",
+    "costNoteEn": "Billed hourly (~$0.0225/hr) plus NLCU; cross-zone data transfer billed separately."
+  },
+  "cliExample": {
+    "code": "aws elbv2 create-load-balancer --name demo-tcp-nlb --type network --subnets subnet-0puba111 subnet-0pubb222",
+    "preconditionsZh": "需具备elasticloadbalancing:CreateLoadBalancer权限。",
+    "preconditionsEn": "Requires elasticloadbalancing:CreateLoadBalancer permission.",
+    "costNoteZh": "创建后按小时计费。",
+    "costNoteEn": "Hourly billing starts upon creation."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-load-balancer",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer",
+    "kubernetes": "k8s-service"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "ALB和NLB在选型时的核心区别是什么？",
+      "questionEn": "How do you choose between ALB and NLB?",
+      "answerZh": "需要L7 HTTP路径路由、WAF集成与Cookie粘性选ALB；需要TCP/UDP非HTTP协议、固定静态IP、极低延迟或PrivateLink提供方则选NLB。",
+      "answerEn": "Pick ALB for L7 HTTP routing, WAF, and OIDC; pick NLB for raw TCP/UDP, static Elastic IPs, microsecond latency, or PrivateLink."
+    }
+  ],
+  "speechZh": "Network Load Balancer工作在OSI第四层，基于Hyperplane架构处理每秒数百万级TCP和UDP并发，提供固定静态IP并原生保留客户端真实源IP，适合极低延迟与非HTTP协议。",
+  "speechEn": "Network Load Balancer operates at OSI Layer 4 on AWS Hyperplane, handling millions of TCP/UDP flows with microsecond latency, static Elastic IPs, and native source IP preservation.",
+  "speechJa": "NLBはOSI第4層で超低遅延・高スループットのTCP/UDP分散と固定IPを提供します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html",
+  "verifiedDate": "2026-12-01"
+}

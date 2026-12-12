@@ -1,0 +1,149 @@
+{
+  "id": "aws-s3",
+  "platform": "aws",
+  "nameEn": "Amazon S3",
+  "nameZh": "对象存储 (Amazon S3)",
+  "nameJa": "Amazon S3",
+  "category": "Storage",
+  "modelType": "object-storage",
+  "layer": 7,
+  "crossCutting": [
+    "data-security",
+    "ha-dr",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "无限扩展的高持久性区域级对象存储服务，以Key-Value形式通过HTTP/REST读写任意规模非结构化数据，标准存储设计持久性高达11个9(99.999999999%)。",
+    "en": "Infinitely scalable Regional object storage offering 11 nines (99.999999999%) durability for unstructured data accessed over HTTPS REST APIs."
+  },
+  "workingPrinciple": {
+    "zh": "对象上传后在区域内自动纠删码切分并跨至少3个物理可用区同步落盘，提供强写后读一致性(Strong Read-After-Write Consistency)。支持事件通知实时触发Lambda/SQS/EventBridge，并可按生命周期自动沉降到Glacier归档层。",
+    "en": "Automatically erasure-codes and replicates objects synchronously across at least 3 AZs with strong read-after-write consistency, emitting event notifications to Lambda/SQS/EventBridge and tiering via Lifecycle policies."
+  },
+  "internalStructure": {
+    "zh": "全局唯一Bucket名称空间、Object(Data+Metadata+Key)、存储类别(Standard/Intelligent-Tiering/IA/Glacier)、版本控制、Bucket Policy、Block Public Access与Event Notifications。",
+    "en": "Globally unique Buckets, Objects, Storage Classes, Versioning, Bucket Policies, Block Public Access, and Event Notifications."
+  },
+  "keyFeatures": {
+    "zh": [
+      "11个9设计持久性与强写后读一致性",
+      "原生事件驱动：上传对象可自动触发Lambda/SQS/SNS/EventBridge",
+      "支持Object Lock(WORM)防勒索软件篡改与S3 Gateway Endpoint内网免费访问"
+    ],
+    "en": [
+      "11 nines durability and strong read-after-write consistency",
+      "Event-driven triggers on PutObject to Lambda/SQS/SNS/EventBridge",
+      "WORM Object Lock against ransomware and free VPC Gateway Endpoints"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业数据湖、日志归档、AI训练语料与RAG知识文档库",
+      "前端静态网站托管(配合CloudFront OAC私有化)",
+      "跨云备份与Terraform远程State锁定存储"
+    ],
+    "en": [
+      "Data lakes, audit log archives, and RAG document repositories",
+      "Private static site origin behind CloudFront OAC",
+      "Terraform remote state and disaster recovery backups"
+    ]
+  },
+  "dependencies": [
+    "aws-region"
+  ],
+  "relatedServices": [
+    "aws-lambda",
+    "aws-cloudfront",
+    "aws-kms",
+    "aws-sqs",
+    "aws-eventbridge"
+  ],
+  "networkProtocols": [
+    "HTTPS REST API (TCP/443)",
+    "SigV4 Auth"
+  ],
+  "securityPermissions": {
+    "zh": "默认开启Block Public Access与SSE-S3/SSE-KMS服务端加密；强制Bucket Policy拒绝非TLS(aws:SecureTransport=false)请求。",
+    "en": "Enforce Block Public Access, default SSE-KMS encryption, and bucket policies denying non-HTTPS requests."
+  },
+  "configParameters": [
+    {
+      "name": "storage_class",
+      "example": "INTELLIGENT_TIERING",
+      "descZh": "存储分层策略",
+      "descEn": "Object storage class"
+    },
+    {
+      "name": "block_public_acls",
+      "example": "true",
+      "descZh": "禁止任何公有ACL暴露",
+      "descEn": "Block all public ACLs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Standard类别天然跨至少3 AZ同步冗余；需要跨Region灾备时开启Cross-Region Replication(CRR)。",
+    "en": "Standard class spans >=3 AZs automatically; enable Cross-Region Replication (CRR) for multi-Region DR."
+  },
+  "commonErrors": {
+    "zh": [
+      "桶策略或公开ACL配置失误导致敏感数据公网泄露",
+      "KMS加密桶授权了s3:GetObject却忘给kms:Decrypt导致403 AccessDenied"
+    ],
+    "en": [
+      "Misconfigured public bucket leaks sensitive data",
+      "Granting s3:GetObject without kms:Decrypt on SSE-KMS buckets causes 403"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Lambda读取SSE-KMS加密的S3对象返回403 AccessDenied",
+      "symptomEn": "Lambda receives 403 AccessDenied reading an SSE-KMS S3 object",
+      "causeZh": "IAM角色虽有s3:GetObject，但缺少对应KMS CMK的kms:Decrypt权限",
+      "causeEn": "IAM role has s3:GetObject but lacks kms:Decrypt on the bucket KMS key",
+      "fixZh": "在IAM策略与KMS Key Policy同时授予该角色kms:Decrypt权限",
+      "fixEn": "Grant kms:Decrypt in both the IAM role policy and the KMS Key Policy"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_s3_bucket\" \"lab_docs\" {\n  bucket = \"demo-cloudlab-docs-example-001\"\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"lab_docs_pab\" {\n  bucket                  = aws_s3_bucket.lab_docs.id\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}",
+    "preconditionsZh": "S3桶名全球唯一，请将demo-cloudlab-docs-example-001替换为自定义唯一名。",
+    "preconditionsEn": "Bucket names are globally unique; replace the fictional example name before applying.",
+    "costNoteZh": "按实际存储GB(约$0.023-$0.025/GB·月)与API请求数计费。",
+    "costNoteEn": "Billed per GB-month (~$0.023-$0.025/GB) plus API requests."
+  },
+  "cliExample": {
+    "code": "aws s3 cp ./sample-doc.txt s3://demo-cloudlab-docs-example-001/incoming/sample-doc.txt --sse aws:kms",
+    "preconditionsZh": "需具备s3:PutObject与kms:GenerateDataKey权限。",
+    "preconditionsEn": "Requires s3:PutObject and kms:GenerateDataKey permissions.",
+    "costNoteZh": "极小文件测试费用可忽略不计。",
+    "costNoteEn": "Negligible cost for small test files."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-blob-storage",
+    "gcp": "gcp-cloud-storage",
+    "oci": "oci-object-storage"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "S3如何同时避免私有子网访问产生NAT费并保障传输安全？",
+      "questionEn": "How do you access S3 from private subnets securely without NAT charges?",
+      "answerZh": "在VPC创建免费的S3 Gateway Endpoint并关联私有子网路由表，再配合桶策略限制仅允许来自该vpce-id的HTTPS请求。",
+      "answerEn": "Attach a free S3 Gateway Endpoint to private route tables and restrict the bucket policy via aws:SourceVpce and aws:SecureTransport."
+    }
+  ],
+  "speechZh": "Amazon S3是具备十一个九持久性的对象存储服务，上传数据会自动跨三个以上可用区冗余落盘，并能实时触发Lambda或SQS构建事件驱动的数据处理流水线。",
+  "speechEn": "Amazon S3 offers 11 nines of durability by replicating objects across at least three AZs, with strong consistency and native event triggers into Lambda, SQS, and EventBridge.",
+  "speechJa": "Amazon S3はイレブンナインの耐久性を持つオブジェクトストレージで、イベント駆動処理の起点としても広く使われます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
+  "verifiedDate": "2026-12-01"
+}

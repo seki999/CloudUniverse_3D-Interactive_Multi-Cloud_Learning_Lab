@@ -1,0 +1,141 @@
+{
+  "id": "gcp-bigquery",
+  "platform": "gcp",
+  "nameEn": "Google BigQuery",
+  "nameZh": "无服务器云数仓 (BigQuery)",
+  "nameJa": "BigQuery",
+  "category": "AI & Data Analytics",
+  "modelType": "ai-service",
+  "layer": 11,
+  "crossCutting": [
+    "cost-management",
+    "data-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "完全无服务器、计算(Dremel)与存储(Colossus/Capacitor)极致分离的PB级云数据仓库与AI湖仓平台，支持秒级SQL分析海量数据、BigQuery ML直接用SQL训练模型及BigLake跨AWS S3/Azure联查。",
+    "en": "A fully serverless petabyte-scale cloud data warehouse separating Dremel compute from Capacitor columnar storage, featuring BigQuery ML in SQL and BigLake multi-cloud queries over AWS S3 and Azure."
+  },
+  "workingPrinciple": {
+    "zh": "查询提交后，Dremel树状分布式执行引擎瞬时调度数千个Slots并行扫描Capacitor列式压缩存储；支持按扫描量付费(On-Demand $6.25/TiB)或Editions自动弹性Slot预留，支持通过Storage Write API每秒流式摄入百万行实时分析。",
+    "en": "Dremel schedules thousands of compute Slots dynamically over Capacitor columnar storage, billing per TiB scanned or auto-scaling Editions Slots, with real-time streaming via Storage Write API."
+  },
+  "internalStructure": {
+    "zh": "Datasets & Tables(Partitioned + Clustered)、Dremel Slots引擎、BigLake(Apache Iceberg/跨AWS S3统一表)、BigQuery ML(含Vertex AI大模型SQL调用)与BI Engine内存加速。",
+    "en": "Datasets, Partitioned/Clustered Tables, Dremel Slots, BigLake (Iceberg/AWS S3), BigQuery ML, and BI Engine."
+  },
+  "keyFeatures": {
+    "zh": [
+      "零集群运维，数秒扫描TB级数据并按需精确计费",
+      "BigLake Omni允许直接在AWS/Azure本地零搬迁SQL联查S3和Blob数据",
+      "BigQuery ML让分析师直接用SQL调用Gemini大模型、生成Embedding与做预测"
+    ],
+    "en": [
+      "Zero cluster ops with seconds-level petabyte SQL queries",
+      "BigQuery Omni & BigLake query AWS S3 and Azure Blob in place",
+      "BigQuery ML runs forecasts, embeddings, and Gemini prompts directly in SQL"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业统一PB级数据分析仓库与实时流式BI大屏",
+      "跨云数据湖统一分析(通过BigLake/Omni分析AWS S3与GCS)",
+      "零代码SQL直接驱动AI预测与向量语义检索"
+    ],
+    "en": [
+      "Enterprise petabyte analytics and real-time streaming BI",
+      "Cross-cloud lakehouse analytics over GCS and AWS S3",
+      "In-warehouse SQL AI/ML and vector analytics"
+    ]
+  },
+  "dependencies": [
+    "gcp-region",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-cloud-storage",
+    "gcp-vertex-ai",
+    "gcp-pubsub",
+    "aws-redshift"
+  ],
+  "networkProtocols": [
+    "HTTPS REST / gRPC Storage API (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "支持列级Policy Tags数据脱敏、行级安全策略(Row-Level Security)、Authorized Views与最大扫描字节护栏。",
+    "en": "Enforce column-level Policy Tags, Row-Level Security, Authorized Views, and maximum_bytes_billed cost guardrails."
+  },
+  "configParameters": [
+    {
+      "name": "maximum_bytes_billed",
+      "example": "10737418240",
+      "descZh": "防止误写全表扫描产生意外高额账单的字节上限",
+      "descEn": "Query cost-safety byte cutoff"
+    }
+  ],
+  "highAvailability": {
+    "zh": "Multi-Region(US/EU)与Regional存储均自动跨多Zone多副本高持久冗余。",
+    "en": "Automatically replicated across multiple Zones with optional cross-Region Dataset Replication."
+  },
+  "commonErrors": {
+    "zh": [
+      "在百TB表上执行SELECT * LIMIT 100误以为只扫100行(BigQuery列存仍全表扫所有列！)",
+      "忘记设置分区过滤require_partition_filter导致BI工具高频全表扫爆预算"
+    ],
+    "en": [
+      "SELECT * LIMIT 100 still scans all columns of the table in BigQuery",
+      "Omitting require_partition_filter lets BI dashboards scan full history"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "BigQuery月账单飙升且单次查询扫描量高达数TB",
+      "symptomEn": "BigQuery query bills spike with multi-TB scans",
+      "causeZh": "表未按日期Partition与高基数字段Cluster，且查询使用SELECT *而非具体列名",
+      "causeEn": "Unpartitioned/unclustered tables queried with SELECT * instead of explicit columns",
+      "fixZh": "对大表开启时间分区+require_partition_filter=true+Clustering，并在执行前用--dry_run检查扫描字节",
+      "fixEn": "Partition and cluster large tables, enforce require_partition_filter=true, and validate scans with --dry_run"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_bigquery_dataset\" \"lab_ds\" {\n  dataset_id = \"demo_cloudlab_analytics\"\n  location   = \"asia-northeast1\"\n  default_table_expiration_ms = 2592000000\n}",
+    "preconditionsZh": "需先启用bigquery.googleapis.com。",
+    "preconditionsEn": "Requires bigquery.googleapis.com enabled.",
+    "costNoteZh": "永久免费层含每月1TB免费查询与10GB存储；超出按$6.25/TiB查询与$0.02/GB存储计费。",
+    "costNoteEn": "Free tier includes 1 TiB query and 10 GB storage/month; ~$6.25/TiB thereafter."
+  },
+  "cliExample": {
+    "code": "bq query --dry_run --use_legacy_sql=false 'SELECT current_date()'",
+    "preconditionsZh": "养成先跑--dry_run估算字节费用的好习惯！",
+    "preconditionsEn": "Always run --dry_run first to preview billed bytes.",
+    "costNoteZh": "Dry run完全免费。",
+    "costNoteEn": "Dry runs are free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-redshift",
+    "azure": "azure-sql",
+    "oci": "oci-autonomous-db"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么在BigQuery中写SELECT * FROM big_table LIMIT 10并不省钱？",
+      "questionEn": "Why does adding LIMIT 10 to SELECT * in BigQuery NOT reduce query cost?",
+      "answerZh": "BigQuery是列式存储按“读取的列与分区总字节数”计费，LIMIT仅限制最终返回给客户端的行数，引擎依然会扫描选定列的全量分区。",
+      "answerEn": "BigQuery bills by total bytes scanned across selected columns/partitions; LIMIT only truncates output after scanning."
+    }
+  ],
+  "speechZh": "Google BigQuery是无服务器PB级云数据仓库，彻底分离计算与列式存储，几秒钟就能分析TB级日志并支持直接用SQL调用大模型。切记建表要加分区与聚类，查询永远避免SELECT星号。",
+  "speechEn": "Google BigQuery is a serverless petabyte data warehouse separating Dremel compute from Capacitor storage, supporting SQL-based AI via BigQuery ML and cross-cloud BigLake queries.",
+  "speechJa": "BigQueryはサーバーレスでペタバイト規模のSQL分析とBigQuery MLを実行できるデータウェアハウスです。",
+  "officialDocsUrl": "https://cloud.google.com/bigquery/docs/introduction",
+  "verifiedDate": "2026-12-01"
+}

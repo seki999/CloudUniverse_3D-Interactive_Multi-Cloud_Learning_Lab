@@ -1,0 +1,145 @@
+{
+  "id": "azure-app-gateway",
+  "platform": "azure",
+  "nameEn": "Azure Application Gateway",
+  "nameZh": "应用网关 (Application Gateway)",
+  "nameJa": "Azure Application Gateway",
+  "category": "Networking & Load Balancing",
+  "modelType": "load-balancer",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "区域级OSI第7层HTTP/HTTPS应用负载均衡器与集成WAF安全网关(v2)，支持基于URL路径与多站点的精细路由、SSL卸载、端到端TLS重加密与AKS AGIC原生Ingress控制器。",
+    "en": "A regional OSI Layer 7 HTTP/HTTPS load balancer and integrated WAF (v2) providing URL-path and multi-site routing, TLS offloading, end-to-end TLS, and AKS AGIC Ingress."
+  },
+  "workingPrinciple": {
+    "zh": "部署在VNet专属子网内，接收公网或私网HTTPS流量后执行WAF OWASP规则检测与TLS终结，依据Routing Rules转发至Backend Pool中的VM、VMSS、App Service或AKS Pod IP。",
+    "en": "Resides in a dedicated VNet subnet, terminating TLS and inspecting payloads with WAF_v2 before forwarding to Backend Pools (VMs, VMSS, App Service, or AKS Pods)."
+  },
+  "internalStructure": {
+    "zh": "Frontend IP、Listeners(支持多Host SNI)、WAF_v2 Policy、HTTP Settings(Backend TLS/Timeout)、Path-based Routing Rules与Backend Pools。",
+    "en": "Frontend IPs, SNI Listeners, WAF_v2 Policies, Backend Settings, Routing Rules, and Backend Pools."
+  },
+  "keyFeatures": {
+    "zh": [
+      "v2版支持自动弹性扩缩(Autoscaling)与跨3 AZ Zone-Redundant高可用",
+      "原生内置OWASP CRS Web应用防火墙防SQLi/XSS",
+      "通过AGIC(Application Gateway Ingress Controller)直接路由流量到AKS Pod跳过kube-proxy一跳"
+    ],
+    "en": [
+      "v2 supports autoscaling and 3-AZ Zone-Redundancy",
+      "Integrated OWASP CRS WAF_v2 protection",
+      "AGIC routes traffic directly to AKS Pod IPs bypassing an extra hop"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "区域内Web与API微服务的统一L7 HTTPS与WAF安全入口",
+      "作为AKS集群企业级L7 Ingress数据平面",
+      "基于URL路径将/api与/static分流到不同后端池"
+    ],
+    "en": [
+      "Regional HTTPS + WAF entry point for web apps and APIs",
+      "Native L7 Ingress for Azure Kubernetes Service (AKS)",
+      "Path-based microservice routing"
+    ]
+  },
+  "dependencies": [
+    "azure-vnet",
+    "azure-subnet"
+  ],
+  "relatedServices": [
+    "azure-load-balancer",
+    "azure-front-door",
+    "azure-aks",
+    "azure-key-vault"
+  ],
+  "networkProtocols": [
+    "HTTP/1.1",
+    "HTTP/2",
+    "HTTPS TLS 1.3 (TCP/443)",
+    "WebSocket"
+  ],
+  "securityPermissions": {
+    "zh": "使用Managed Identity从Azure Key Vault自动读取并轮转TLS证书；选用TLSv1_3安全策略并开启WAF Prevention模式。",
+    "en": "Fetch TLS certificates from Azure Key Vault via Managed Identity, enforce TLS 1.2/1.3, and run WAF_v2 in Prevention mode."
+  },
+  "configParameters": [
+    {
+      "name": "sku_tier",
+      "example": "WAF_v2",
+      "descZh": "Standard_v2或内置WAF的WAF_v2",
+      "descEn": "Standard_v2 or WAF_v2 tier"
+    }
+  ],
+  "highAvailability": {
+    "zh": "配置zones=[\"1\",\"2\",\"3\"]并启用autoscale_configuration(min>=2)实现无单点高可用。",
+    "en": "Enable zones 1,2,3 and autoscaling with min_capacity >= 2."
+  },
+  "commonErrors": {
+    "zh": [
+      "后端证书域名与Backend HTTP Settings中的Host Header不匹配导致502 Bad Gateway",
+      "NSG阻断GatewayManager控制面端口65200-65535导致网关状态异常"
+    ],
+    "en": [
+      "Backend cert hostname mismatch causes 502 Bad Gateway",
+      "NSG blocking ports 65200–65535 from GatewayManager breaks v2 control plane"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Application Gateway返回502 Bad Gateway且Backend Health异常",
+      "symptomEn": "Application Gateway returns 502 with unhealthy backend status",
+      "causeZh": "后端探针超时、端到端TLS证书受信任根缺失，或后端NSG未放行Gateway子网",
+      "causeEn": "Probe timeout, untrusted backend TLS cert, or backend NSG blocking AppGW subnet",
+      "fixZh": "在Azure Portal查看Backend Health具体错误码，核实Override Host Name与后端NSG入站规则",
+      "fixEn": "Check Backend Health diagnostics, align Host Header override, and permit AppGW subnet on backend NSG"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_web_application_firewall_policy\" \"lab_waf\" {\n  name                = \"demo-appgw-waf-pol\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  location            = azurerm_resource_group.lab_rg.location\n  policy_settings { enabled = true, mode = \"Prevention\" }\n  managed_rules { managed_rule_set { type = \"OWASP\", version = \"3.2\" } }\n}",
+    "preconditionsZh": "部署Application Gateway本体需专用子网并在NSG放行GatewayManager TCP 65200-65535。",
+    "preconditionsEn": "Requires dedicated subnet with NSG permitting GatewayManager 65200-65535.",
+    "costNoteZh": "WAF_v2固定小时费约$0.44/h加Capacity Units费，实验完毕务必销毁。",
+    "costNoteEn": "WAF_v2 bills ~$0.44/hr plus Capacity Units; destroy after labs."
+  },
+  "cliExample": {
+    "code": "az network application-gateway show-backend-health -g demo-cloudlab-rg -n demo-appgw",
+    "preconditionsZh": "实时诊断后端池每一台节点的HTTP探测健康详情。",
+    "preconditionsEn": "Returns detailed live probe diagnostics per backend member.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-alb",
+    "gcp": "gcp-cloud-lb",
+    "oci": "oci-load-balancer",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "Azure Application Gateway与Azure Front Door该如何选择？",
+      "questionEn": "When do you choose Azure Application Gateway versus Azure Front Door?",
+      "answerZh": "Front Door是全球Anycast边缘L7加速/CDN与跨Region容灾；Application Gateway是区域VNet内部L7负载均衡与WAF。大型生产常将Front Door放在最外层回源到各Region的Application Gateway。",
+      "answerEn": "Front Door handles global Anycast edge acceleration and multi-Region failover; Application Gateway handles Regional VNet-level L7 routing."
+    }
+  ],
+  "speechZh": "Azure Application Gateway是区域级第七层应用负载均衡器并原生集成WAF防火墙，支持自动扩缩容、Key Vault自动同步TLS证书以及直连AKS Pod。",
+  "speechEn": "Azure Application Gateway is a Regional Layer 7 load balancer and OWASP WAF supporting autoscaling, Key Vault TLS sync, and direct AKS Pod routing.",
+  "speechJa": "Azure Application GatewayはWAF統合型のリージョンL7ロードバランサーです。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/azure/application-gateway/overview",
+  "verifiedDate": "2026-12-01"
+}

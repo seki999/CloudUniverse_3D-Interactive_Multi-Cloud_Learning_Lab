@@ -1,0 +1,142 @@
+{
+  "id": "oci-api-gateway",
+  "platform": "oci",
+  "nameEn": "OCI API Gateway",
+  "nameZh": "API 网关 (OCI API Gateway)",
+  "nameJa": "OCI API ゲートウェイ",
+  "category": "Application Integration",
+  "modelType": "api-gateway",
+  "layer": 10,
+  "crossCutting": [
+    "network-security",
+    "iam",
+    "observability"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "全托管、按API调用次数计费(无固定小时底价)的OCI区域API网关，支持公有与私有部署，统一处理JWT/OAuth2认证、CORS、限流以及向OKE、OCI Functions和私有HTTP后端的安全路由。",
+    "en": "A fully managed serverless API gateway billed purely by API call volume (zero hourly base fee) providing JWT/OAuth2 auth, rate limiting, CORS, and routing to OKE, OCI Functions, and HTTP backends."
+  },
+  "workingPrinciple": {
+    "zh": "部署在VCN公有或私有子网内，依据Deployment JSON规范(支持导入OpenAPI 3.0)执行入站JWT校验、客户端IP限流与Header重写，然后代理转发到OKE内部Load Balancer、OCI Functions或跨云私有服务。",
+    "en": "Resides in a VCN subnet, executing Deployment specs (OpenAPI 3.0) for JWT validation, rate limiting, and header rewrites before proxying to OKE Services, OCI Functions, or HTTP backends."
+  },
+  "internalStructure": {
+    "zh": "Gateway(Public/Private端点+TLS证书)、Deployments(Path前缀与Routes)、Authentication Policies(JWT/Authorizer Function)、Rate Limiting与OCI Logging集成。",
+    "en": "Public/Private Gateway, Deployments, JWT/Function Authorizers, Rate Limiting, and OCI Logging."
+  },
+  "keyFeatures": {
+    "zh": [
+      "真正按百万次请求计费($3/百万次)，低频或实验环境几乎零成本",
+      "支持Private Gateway直接部署在私有子网承接跨云AWS经FastConnect发来的API调用",
+      "原生无缝对接OKE后端与OCI Functions无服务器函数"
+    ],
+    "en": [
+      "Pure pay-per-request pricing (~$3/million calls) with zero idle hourly cost",
+      "Private Gateways cleanly front internal OKE APIs for AWS cross-cloud callers",
+      "Native integration with OCI Functions and OKE backends"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "OKE微服务与OCI Functions统一对外HTTPS REST入口",
+      "跨云私网内部API统一鉴权与流控边界",
+      "结合OCI WAF在公网保护API免受OWASP攻击"
+    ],
+    "en": [
+      "Unified HTTPS front door for OKE microservices and OCI Functions",
+      "Private cross-cloud API gateway over FastConnect",
+      "Paired with OCI WAF for public API protection"
+    ]
+  },
+  "dependencies": [
+    "oci-vcn",
+    "oci-subnet"
+  ],
+  "relatedServices": [
+    "oci-functions",
+    "oci-oke",
+    "aws-api-gateway"
+  ],
+  "networkProtocols": [
+    "HTTPS / REST (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "在Deployment级强制JWT验证或Custom Authorizer Function，关联NSG限制来源并开启Access + Execution Logs。",
+    "en": "Enforce JWT or Custom Function Authorizers on Deployments, restrict via NSG, and enable Access/Execution Logs."
+  },
+  "configParameters": [
+    {
+      "name": "endpoint_type",
+      "example": "PUBLIC / PRIVATE",
+      "descZh": "公网暴露或仅VCN/跨云私网访问",
+      "descEn": "Public or Private VCN endpoint type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管多AD/FD高可用网关，按需自动弹性扩展。",
+    "en": "Fully managed Multi-AD/FD elastic gateway."
+  },
+  "commonErrors": {
+    "zh": [
+      "忘记配置Subnet NSG放行TCP 443导致公网或跨云访问API Gateway超时",
+      "后端OKE返回超60秒触发API Gateway 504超时"
+    ],
+    "en": [
+      "Missing TCP/443 ingress on Gateway subnet NSG causes timeouts",
+      "Backend slowness over 60s returns 504"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "调用OCI API Gateway返回502 Bad Gateway",
+      "symptomEn": "OCI API Gateway returns 502 Bad Gateway",
+      "causeZh": "Gateway所在子网NSG未放行出站至后端OKE/Function端口，或缺少调用OCI Functions的IAM Policy",
+      "causeEn": "Gateway NSG blocks egress to backend, or missing IAM Policy permitting apigateway to invoke Functions",
+      "fixZh": "核对Gateway出站与后端入站NSG，并在IAM授予ALLOW any-user where request.principal.type=\"ApiGateway\"使用目标Functions",
+      "fixEn": "Allow Gateway-to-backend traffic on NSGs and grant ApiGateway principal IAM policy to invoke Functions"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_apigateway_gateway\" \"lab_apigw\" {\n  compartment_id = var.compartment_ocid\n  endpoint_type  = \"PRIVATE\"\n  subnet_id      = oci_core_subnet.lab_oke_priv.id\n  display_name   = \"demo-oci-private-apigw\"\n}",
+    "preconditionsZh": "需先创建VCN子网与NSG，随后定义oci_apigateway_deployment路由规则。",
+    "preconditionsEn": "Requires VCN subnet and NSG; follow up with oci_apigateway_deployment.",
+    "costNoteZh": "仅按调用量计费(约$3.00/百万次API调用)，无固定小时费。",
+    "costNoteEn": "Pay strictly per API call (~$3.00 per million calls); no hourly fee."
+  },
+  "cliExample": {
+    "code": "oci api-gateway gateway list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "替换为实际Compartment OCID。",
+    "preconditionsEn": "Replace placeholder OCID.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-api-gateway",
+    "azure": "azure-api-management",
+    "gcp": "gcp-apigee",
+    "kubernetes": "k8s-ingress"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "OCI API Gateway与AWS API Gateway在网络私网部署体验上有何相似与差异？",
+      "questionEn": "How does OCI API Gateway private deployment compare with AWS API Gateway?",
+      "answerZh": "二者均按调用量计费；OCI Private API Gateway直接部署进你的VCN子网获得普通私网IP，无需像AWS Private REST API那样额外购买VPC Interface Endpoint和配置资源策略。",
+      "answerEn": "OCI Private API Gateway deploys directly into a VCN subnet with a native private IP without needing an extra paid VPC Interface Endpoint."
+    }
+  ],
+  "speechZh": "OCI API网关完全按调用次数计费、零闲置小时费，既能对外暴露无服务器函数，也能以私有模式直接部署在VCN子网中承接跨云私网微服务调用。",
+  "speechEn": "OCI API Gateway bills purely by API call volume with zero idle hourly cost, fronting OKE and OCI Functions publicly or privately inside your VCN.",
+  "speechJa": "OCI APIゲートウェイは従量課金でOKEやFunctionsの認証・レート制御を統合管理します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/APIGateway/Concepts/apigatewayoverview.htm",
+  "verifiedDate": "2026-12-01"
+}

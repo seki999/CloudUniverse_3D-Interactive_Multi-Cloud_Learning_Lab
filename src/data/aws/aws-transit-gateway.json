@@ -1,0 +1,150 @@
+{
+  "id": "aws-transit-gateway",
+  "platform": "aws",
+  "nameEn": "AWS Transit Gateway (TGW)",
+  "nameZh": "中转网关 (Transit Gateway)",
+  "nameJa": "AWS Transit Gateway",
+  "category": "Networking",
+  "modelType": "router",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security"
+  ],
+  "osiLayers": [
+    3
+  ],
+  "tcpIpLayers": [
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "区域级云端中心路由器(Hub-and-Spoke)，通过单一枢纽集中互联成百上千个VPC、Site-to-Site VPN、Direct Connect Gateway和跨Region TGW。",
+    "en": "A regional cloud hub router implementing Hub-and-Spoke transitive networking across hundreds or thousands of VPCs, VPNs, Direct Connect Gateways, and peered Regions."
+  },
+  "workingPrinciple": {
+    "zh": "通过TGW Attachment挂载各VPC(每个AZ放置弹性网络接口)与混合云连接。TGW内部支持多张独立TGW Route Table(类似VRF)，实现生产/测试/共享服务网络分段，并支持把所有东西向与南北向流量牵引至集中安全检测VPC(Inspection VPC)。",
+    "en": "Attaches VPCs and hybrid gateways via Attachments. Multiple TGW Route Tables act like VRFs for domain segmentation and allow steering east-west and north-south traffic through a centralized Inspection VPC."
+  },
+  "internalStructure": {
+    "zh": "区域托管Hub路由转发平面、多VRF TGW路由表(Association & Propagation)、VPC/VPN/DXGW/Peering Attachments及ECMP聚合能力。",
+    "en": "Regional managed hub forwarding fabric, multi-VRF TGW route tables (Association & Propagation), attachments, and ECMP support."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底解决VPC Peering的N*(N-1)/2网状爆炸问题",
+      "支持传递路由与多路由表VRF隔离",
+      "支持ECMP将多条VPN隧道带宽聚合突破单隧道1.25 Gbps限制"
+    ],
+    "en": [
+      "Eliminates N*(N-1)/2 full-mesh complexity",
+      "Supports transitive routing and VRF-style route table isolation",
+      "Supports ECMP across multiple VPN tunnels"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "大型企业Landing Zone多账户多VPC中心组网",
+      "集中部署Network Firewall或第三方安全设备进行东西向审计",
+      "共享Direct Connect专线给上百个业务VPC"
+    ],
+    "en": [
+      "Enterprise multi-account Landing Zone hub networking",
+      "Centralized east-west firewall inspection VPC",
+      "Sharing Direct Connect across dozens of VPCs"
+    ]
+  },
+  "dependencies": [
+    "aws-vpc"
+  ],
+  "relatedServices": [
+    "aws-dxgw",
+    "aws-site-to-site-vpn",
+    "aws-vpc-peering",
+    "aws-route-table"
+  ],
+  "networkProtocols": [
+    "IPv4/IPv6 L3",
+    "BGP",
+    "ECMP",
+    "Multicast"
+  ],
+  "securityPermissions": {
+    "zh": "结合AWS RAM跨账户共享TGW；通过关闭默认路由表自动传播，强制生产与开发隔离并引流至安全VPC。",
+    "en": "Share across accounts via AWS RAM; disable default route propagation to enforce segmentation and firewall hair-pinning."
+  },
+  "configParameters": [
+    {
+      "name": "amazon_side_asn",
+      "example": "64512",
+      "descZh": "TGW侧私有BGP自治系统号",
+      "descEn": "Private BGP ASN for Transit Gateway"
+    },
+    {
+      "name": "appliance_mode_support",
+      "example": "enable",
+      "descZh": "防火墙检测VPC开启以保证跨AZ状态对称",
+      "descEn": "Ensures symmetric AZ flow for stateful inspection appliances"
+    }
+  ],
+  "highAvailability": {
+    "zh": "原生多AZ高可用；挂接每个VPC时建议在至少2个独立AZ选定专用TGW子网。",
+    "en": "Natively Multi-AZ; attach at least two dedicated small subnets in different AZs per VPC."
+  },
+  "commonErrors": {
+    "zh": [
+      "安全检测VPC未开启Appliance Mode导致跨AZ回程非对称被防火墙丢包",
+      "VPC路由表配置了TGW但TGW路由表缺少目标传播"
+    ],
+    "en": [
+      "Asymmetric drops in inspection VPC when Appliance Mode is off",
+      "Traffic reaches TGW but drops due to missing TGW route propagation"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "经TGW集中防火墙检测的TCP连接偶发超时重置",
+      "symptomEn": "Intermittent TCP timeouts through centralized inspection firewall via TGW",
+      "causeZh": "Inspection VPC的TGW Attachment未启用Appliance Mode导致去回经过不同AZ防火墙实例",
+      "causeEn": "Appliance Mode disabled causes asymmetric AZ routing across stateful firewall nodes",
+      "fixZh": "在Inspection VPC的TGW Attachment上开启appliance_mode_support=enable",
+      "fixEn": "Enable appliance_mode_support on the Inspection VPC TGW attachment"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_ec2_transit_gateway\" \"lab_tgw\" {\n  description                     = \"demo-hub-tgw\"\n  amazon_side_asn                 = 64512\n  default_route_table_association = \"disable\"\n  default_route_table_propagation = \"disable\"\n  tags                            = { Name = \"demo-lab-tgw\" }\n}",
+    "preconditionsZh": "需具备ec2:CreateTransitGateway权限。",
+    "preconditionsEn": "Requires ec2:CreateTransitGateway permission.",
+    "costNoteZh": "注意费用：每个Attachment按小时计费(约$0.05/小时)另加每GB数据处理费(约$0.02/GB)。",
+    "costNoteEn": "Cost warning: billed per attachment-hour (~$0.05/hr) plus per-GB data processed (~$0.02/GB)."
+  },
+  "cliExample": {
+    "code": "aws ec2 create-transit-gateway --description \"demo-hub-tgw\" --options AmazonSideAsn=64512,AutoAcceptSharedAttachments=disable",
+    "preconditionsZh": "配置有效AWS CLI凭证。",
+    "preconditionsEn": "Valid AWS CLI credentials required.",
+    "costNoteZh": "创建Attachment后开始按小时及流量计费。",
+    "costNoteEn": "Hourly attachment and per-GB charges apply once attached."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vnet",
+    "gcp": "gcp-cloud-router",
+    "oci": "oci-drg"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "TGW的Appliance Mode解决了什么关键问题？",
+      "questionEn": "What problem does Transit Gateway Appliance Mode solve?",
+      "answerZh": "默认TGW优先把包发给同AZ节点以省流量费，但有状态防火墙需要去程与回程经过同一AZ的同一检测节点，Appliance Mode用五元组哈希锁定同一AZ。",
+      "answerEn": "It uses flow-hash pinning so both forward and return packets traverse the same AZ in a stateful firewall Inspection VPC."
+    }
+  ],
+  "speechZh": "AWS Transit Gateway是云端中心路由器，采用星型拓扑集中连接大量VPC、VPN与Direct Connect专线，支持多路由表隔离与传递路由，彻底告别网状对等连接的运维噩梦。",
+  "speechEn": "AWS Transit Gateway acts as a regional hub-and-spoke cloud router, unifying hundreds of VPCs, VPNs, and Direct Connect links with transitive VRF-style routing.",
+  "speechJa": "AWS Transit Gatewayは多数のVPCやオンプレミス回線をハブ＆スポーク型で集約接続するクラウドネイティブなルーターです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html",
+  "verifiedDate": "2026-12-01"
+}

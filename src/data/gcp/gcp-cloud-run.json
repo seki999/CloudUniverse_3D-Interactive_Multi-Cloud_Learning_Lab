@@ -1,0 +1,142 @@
+{
+  "id": "gcp-cloud-run",
+  "platform": "gcp",
+  "nameEn": "Google Cloud Run",
+  "nameZh": "无服务器容器 (Cloud Run)",
+  "nameJa": "Cloud Run",
+  "category": "Serverless & Containers",
+  "modelType": "k8s-container",
+  "layer": 9,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "GCP明星无服务器容器平台(基于开源Knative)，直接运行任意OCI容器镜像(Web服务、gRPC、AI推理GPU或后台Jobs)，支持按请求毫秒级计费、闲置缩容至0与秒级自动扩至千级并发。",
+    "en": "GCP’s flagship serverless container platform (built on Knative) running any OCI image—HTTP/gRPC services, GPU AI inference, or batch Jobs—scaling automatically from zero to thousands of instances."
+  },
+  "workingPrinciple": {
+    "zh": "推送容器镜像至Artifact Registry后，Cloud Run在gVisor安全沙箱内启动实例，单容器实例可并发处理多个请求(如concurrency=80)，大幅降低冷启动与成本；支持Direct VPC Egress直通VPC私有资源无需Connector虚拟机。",
+    "en": "Runs OCI containers inside gVisor sandboxes handling multiple concurrent requests per instance (e.g., 80) to slash cold starts, connecting privately to VPCs via Direct VPC Egress."
+  },
+  "internalStructure": {
+    "zh": "Cloud Run Service / Jobs / Worker Pools、Revisions(流量灰度切分)、Concurrency配置、Min/Max Instances、Direct VPC Egress与可选L4 GPU挂载。",
+    "en": "Services/Jobs, Immutable Revisions with traffic splitting, Concurrency settings, Min/Max instances, Direct VPC Egress, and optional GPUs."
+  },
+  "keyFeatures": {
+    "zh": [
+      "兼具容器可移植性(任意语言/框架)与Serverless零运维缩容至0红利",
+      "单实例多并发处理比传统单并发FaaS大幅减少冷启动与成本",
+      "原生支持Revision流量百分比灰度发布与秒级一键回滚"
+    ],
+    "en": [
+      "Combines full OCI container portability with scale-to-zero serverless billing",
+      "Multi-request concurrency per instance cuts cold starts vs classic FaaS",
+      "Built-in Revision traffic splitting and instant rollback"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "现代微服务REST/gRPC API、BFF后端与Next/Nuxt SSR应用",
+      "无服务器GPU轻量化大模型/Embedding推理服务",
+      "Cloud Run Jobs执行定时数据迁移与异步批处理任务"
+    ],
+    "en": [
+      "Modern HTTP/gRPC APIs and SSR web apps",
+      "Serverless GPU inference for embeddings and compact LLMs",
+      "Scheduled batch tasks and DB migrations via Cloud Run Jobs"
+    ]
+  },
+  "dependencies": [
+    "gcp-region",
+    "gcp-iam"
+  ],
+  "relatedServices": [
+    "gcp-gke",
+    "gcp-cloud-lb",
+    "gcp-cloud-sql",
+    "gcp-pubsub"
+  ],
+  "networkProtocols": [
+    "HTTPS / HTTP/2 / gRPC / WebSockets (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "内部服务设置ingress=INTERNAL并启用IAM认证(roles/run.invoker)；绑定专用最小权限Service Account与Secret Manager卷挂载。",
+    "en": "Set ingress to INTERNAL with IAM roles/run.invoker for internal APIs, using dedicated Service Accounts and Secret Manager mounts."
+  },
+  "configParameters": [
+    {
+      "name": "min_instance_count",
+      "example": "1",
+      "descZh": "核心在线业务设>=1消除冷启动",
+      "descEn": "Set >=1 on latency-sensitive APIs to eliminate cold starts"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域内自动跨多个Zone调度实例并支持挂接Global Load Balancer实现跨Region多活。",
+    "en": "Multi-Zone natively; front multiple Regions with Global Cloud LB for multi-Region HA."
+  },
+  "commonErrors": {
+    "zh": [
+      "容器未监听$PORT环境变量(默认8080)或仅绑127.0.0.1而非0.0.0.0导致启动探针失败",
+      "后台异步线程在HTTP响应返回后因CPU Throttling被挂起"
+    ],
+    "en": [
+      "Container binding localhost instead of 0.0.0.0:$PORT fails startup probe",
+      "Background threads stall after HTTP response when request-only CPU throttling is on"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "部署Cloud Run报错Container failed to start and listen on PORT=8080",
+      "symptomEn": "Container failed to start and listen on PORT=8080",
+      "causeZh": "应用监听了127.0.0.1或硬编码其他端口，或架构编译为arm64(Cloud Run需linux/amd64)",
+      "causeEn": "App bound 127.0.0.1 or mismatched port, or built for arm64 instead of linux/amd64",
+      "fixZh": "确保服务监听0.0.0.0:$PORT并以--platform=linux/amd64构建镜像",
+      "fixEn": "Listen on 0.0.0.0:$PORT and build images targeting linux/amd64"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"google_cloud_run_v2_service\" \"lab_api\" {\n  name     = \"demo-cloudrun-api\"\n  location = \"asia-northeast1\"\n  template {\n    containers { image = \"us-docker.pkg.dev/cloudrun/container/hello\" }\n  }\n}",
+    "preconditionsZh": "需先启用run.googleapis.com，示例采用Google官方公开hello容器镜像。",
+    "preconditionsEn": "Requires run.googleapis.com enabled; uses public Google hello sample image.",
+    "costNoteZh": "慷慨永久免费层(每月200万次请求+18万vCPU秒)；缩容为0时零费用。",
+    "costNoteEn": "Generous free tier (2M requests + 180k vCPU-s/month); $0 when scaled to zero."
+  },
+  "cliExample": {
+    "code": "gcloud run services list --region=asia-northeast1",
+    "preconditionsZh": "需登录gcloud CLI。",
+    "preconditionsEn": "Requires gcloud auth.",
+    "costNoteZh": "免费查询。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-ecs",
+    "azure": "azure-functions",
+    "oci": "oci-functions",
+    "kubernetes": "k8s-deployment"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "何时在GCP上优先选择Cloud Run而不是GKE？",
+      "questionEn": "When should you pick Cloud Run over GKE on GCP?",
+      "answerZh": "无状态HTTP/gRPC/事件驱动微服务与中小团队首选Cloud Run，省去集群升级、节点管理与K8s复杂性；需要有状态DaemonSet、自定义Operator、复杂Service Mesh或多云严格K8s一致时再选GKE。",
+      "answerEn": "Pick Cloud Run for stateless HTTP/event workloads with zero cluster ops; pick GKE when you need Operators, DaemonSets, stateful workloads, or strict cross-cloud K8s portability."
+    }
+  ],
+  "speechZh": "Google Cloud Run让你把任意Docker容器直接部署为无服务器服务，闲置自动缩容为零不花一分钱，流量暴涨时秒级扩至千级并发，还内置版本灰度切流和一键回滚。",
+  "speechEn": "Google Cloud Run runs any OCI container serverlessly from zero to massive concurrency with built-in Revision traffic splitting, Direct VPC Egress, and optional GPUs.",
+  "speechJa": "Cloud Runは任意のコンテナをゼロスケール対応のサーバーレスとして実行できるGCP主力基盤です。",
+  "officialDocsUrl": "https://cloud.google.com/run/docs/overview/what-is-cloud-run",
+  "verifiedDate": "2026-12-01"
+}

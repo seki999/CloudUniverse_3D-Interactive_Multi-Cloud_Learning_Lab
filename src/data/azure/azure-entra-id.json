@@ -1,0 +1,142 @@
+{
+  "id": "azure-entra-id",
+  "platform": "azure",
+  "nameEn": "Microsoft Entra ID",
+  "nameZh": "云身份与访问平台 (Entra ID)",
+  "nameJa": "Microsoft Entra ID",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 1,
+  "crossCutting": [
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "微软全球多云身份认证与零信任控制平面(原Azure Active Directory)，为Azure RBAC、Microsoft 365、Kubernetes及数千SaaS应用提供OIDC/SAML SSO、Conditional Access条件访问、PIM特权准入与Managed Identity。",
+    "en": "Microsoft’s global cloud identity and Zero-Trust platform (formerly Azure AD) powering Azure RBAC, OIDC/SAML SSO, Conditional Access, Privileged Identity Management (PIM), and Managed Identities."
+  },
+  "workingPrinciple": {
+    "zh": "身份认证由Entra ID签发标准JWT访问令牌，授权则按Management Group -> Subscription -> Resource Group -> Resource四级层次继承Azure RBAC角色。Workload Identity Federation让GitHub Actions与AKS Pod免存储Client Secret直接换取令牌。",
+    "en": "Issues OAuth2/OIDC JWT tokens validated against Azure RBAC inherited across Management Group -> Subscription -> Resource Group -> Resource hierarchies, while Workload Identity Federation removes static secrets."
+  },
+  "internalStructure": {
+    "zh": "Tenant租户、Users/Groups、Service Principals、Managed Identities(System/User Assigned)、Conditional Access、PIM(JIT限时提权)与Azure RBAC作用域树。",
+    "en": "Tenant, Users/Groups, Service Principals, Managed Identities, Conditional Access, PIM Just-in-Time elevation, and RBAC scope tree."
+  },
+  "keyFeatures": {
+    "zh": [
+      "Managed Identity与Workload Identity彻底消灭静态密钥与证书轮转负担",
+      "Conditional Access依据设备合规、地理位置与风险评分动态阻断异常登录",
+      "PIM(Just-In-Time)确保平时零常驻管理员权限，需审批限时激活"
+    ],
+    "en": [
+      "Managed Identities and OIDC Federation eliminate static client secrets",
+      "Conditional Access enforces risk- and device-aware Zero Trust",
+      "PIM provides Just-in-Time time-bound administrative elevation"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "统一管控Azure全订阅RBAC及AKS集群kubectl身份认证",
+      "GitHub Actions通过OIDC无密钥运行Terraform部署Azure基础设施",
+      "跨云企业员工统一SSO登录AWS IAM Identity Center与OCI"
+    ],
+    "en": [
+      "Unified Azure RBAC and AKS cluster authentication",
+      "Keyless Terraform CI/CD via GitHub Actions OIDC",
+      "Enterprise SSO federation into AWS, GCP, and OCI"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "azure-key-vault",
+    "azure-aks",
+    "aws-iam",
+    "gcp-iam"
+  ],
+  "networkProtocols": [
+    "OAuth 2.0 / OIDC (HTTPS/443)",
+    "SAML 2.0",
+    "Kerberos / FIDO2"
+  ],
+  "securityPermissions": {
+    "zh": "强制全员启用无密码/MFA与Conditional Access；保留2个Break-Glass应急账号；所有管理员权限经PIM按需限时审批。",
+    "en": "Enforce phishing-resistant MFA, Conditional Access, PIM JIT elevation, and two emergency break-glass accounts."
+  },
+  "configParameters": [
+    {
+      "name": "role_definition_name",
+      "example": "Storage Blob Data Reader",
+      "descZh": "遵循最小权限的数据面内置RBAC角色",
+      "descEn": "Least-privilege data-plane RBAC role"
+    }
+  ],
+  "highAvailability": {
+    "zh": "微软全球分布式高可用身份基础设施(99.99% SLA)。",
+    "en": "Globally distributed identity infrastructure with 99.99% SLA."
+  },
+  "commonErrors": {
+    "zh": [
+      "在Subscription根作用域滥发Owner/Contributor角色违反最小权限",
+      "忘记区分控制面角色(Contributor)与数据面角色(Key Vault Secrets User / Blob Data Reader)"
+    ],
+    "en": [
+      "Over-assigning Subscription-wide Owner/Contributor",
+      "Confusing control-plane Contributor with data-plane RBAC roles"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "CI/CD Service Principal部署Terraform报AuthorizationFailed",
+      "symptomEn": "Terraform fails with AuthorizationFailed",
+      "causeZh": "缺少目标Resource Group的Contributor或写RBAC所需的User Access Administrator权限",
+      "causeEn": "Principal lacks Contributor or User Access Administrator on target scope",
+      "fixZh": "按最小作用域在Resource Group层授予所需精准角色，并改用OIDC Federated Credential替代Secret",
+      "fixEn": "Assign scoped RBAC roles at the Resource Group level and switch to OIDC Federated Credentials"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"azurerm_user_assigned_identity\" \"lab_uami\" {\n  name                = \"demo-app-uami\"\n  resource_group_name = azurerm_resource_group.lab_rg.name\n  location            = azurerm_resource_group.lab_rg.location\n}",
+    "preconditionsZh": "需具备Managed Identity Contributor权限。",
+    "preconditionsEn": "Requires Managed Identity Contributor role.",
+    "costNoteZh": "基础Entra ID与Managed Identity完全免费；P1/P2高级功能(Conditional Access/PIM)按用户订阅收费。",
+    "costNoteEn": "Entra ID Free and Managed Identities are free; P1/P2 licenses bill per user."
+  },
+  "cliExample": {
+    "code": "az ad signed-in-user show --query \"{User:userPrincipalName,Id:id}\"",
+    "preconditionsZh": "需先执行az login。",
+    "preconditionsEn": "Requires az login.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-iam",
+    "gcp": "gcp-iam",
+    "oci": "oci-iam",
+    "kubernetes": "k8s-rbac"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "System-Assigned与User-Assigned Managed Identity在架构复用上有什么区别？",
+      "questionEn": "When should you use User-Assigned over System-Assigned Managed Identity?",
+      "answerZh": "System-Assigned与单个资源1:1绑定且随资源销毁而删除；User-Assigned可作为独立资源提前创建、预授权RBAC并共享给多台VM/AKS/Functions，极适合Terraform模块化编排。",
+      "answerEn": "User-Assigned identities exist independently, can be pre-authorized before workload creation, and shared across fleets—ideal for IaC."
+    }
+  ],
+  "speechZh": "Microsoft Entra ID是微软云的零信任身份控制平面，通过四级RBAC作用域、PIM限时特权和Managed Identity，实现无需硬编码静态密钥的安全云治理。",
+  "speechEn": "Microsoft Entra ID is Azure’s Zero-Trust identity plane uniting hierarchical RBAC, Conditional Access, PIM just-in-time access, and keyless Managed Identities.",
+  "speechJa": "Microsoft Entra IDはRBAC・条件付きアクセス・Managed Identityを統合するゼロトラストID基盤です。",
+  "officialDocsUrl": "https://learn.microsoft.com/en-us/entra/fundamentals/whatis",
+  "verifiedDate": "2026-12-01"
+}

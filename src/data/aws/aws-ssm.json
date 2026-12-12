@@ -1,0 +1,142 @@
+{
+  "id": "aws-ssm",
+  "platform": "aws",
+  "nameEn": "AWS Systems Manager (SSM)",
+  "nameZh": "系统运维中心 (Systems Manager)",
+  "nameJa": "AWS Systems Manager",
+  "category": "DevOps & Operations",
+  "modelType": "monitoring",
+  "layer": 12,
+  "crossCutting": [
+    "devops-iac",
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "PaaS",
+  "definition": {
+    "zh": "AWS统一混合云与多云运维管理中枢，提供免公网IP与免SSH端口的Session Manager安全登录、Parameter Store参数中心、Patch Manager补丁管理与Run Command批量自动化。",
+    "en": "AWS’s unified operations hub offering zero-bastion Session Manager shell access, Parameter Store configuration, Patch Manager, and Run Command automation."
+  },
+  "workingPrinciple": {
+    "zh": "EC2或本地服务器内的SSM Agent主动向SSM区域端点发起出站HTTPS长连接(无需任何入站端口)。工程师凭IAM鉴权开启Session Manager交互终端，所有会话按键与输出均可加密归档至S3/CloudWatch审计。",
+    "en": "The SSM Agent initiates outbound HTTPS connections to SSM endpoints—requiring zero inbound firewall ports. Operators connect via IAM-authorized Session Manager with full session logging to S3/CloudWatch."
+  },
+  "internalStructure": {
+    "zh": "Session Manager、Parameter Store(Standard/Advanced/SecureString)、Patch Manager、Run Command、Automation Runbooks与Fleet Manager。",
+    "en": "Session Manager, Parameter Store, Patch Manager, Run Command, Automation Runbooks, and Fleet Manager."
+  },
+  "keyFeatures": {
+    "zh": [
+      "彻底取消公网堡垒机与入站TCP 22/3389端口，极大缩小攻击面",
+      "支持SSM端口转发安全访问私有子网中的RDS/内部Web控制台",
+      "Parameter Store提供免费层次化配置与KMS加密参数存储"
+    ],
+    "en": [
+      "Eliminates public bastions and inbound SSH/RDP ports",
+      "Supports secure port forwarding to private RDS and internal UIs",
+      "Free hierarchical config and SecureString storage in Parameter Store"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "零公网堡垒机登录私有子网EC2排查故障",
+      "大规模批量分发Linux/Windows安全补丁并生成合规报告",
+      "跨环境统一存储非敏感应用参数与功能开关"
+    ],
+    "en": [
+      "Bastion-free shell access into private-subnet EC2 nodes",
+      "Automated fleet-wide OS patching and compliance tracking",
+      "Centralized environment config in Parameter Store"
+    ]
+  },
+  "dependencies": [
+    "aws-iam"
+  ],
+  "relatedServices": [
+    "aws-ec2",
+    "aws-vpc-endpoint",
+    "aws-secrets-manager",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "Outbound HTTPS / WebSocket (TCP/443)"
+  ],
+  "securityPermissions": {
+    "zh": "EC2需附加AmazonSSMManagedInstanceCore最小策略；开启Session Manager KMS会话加密与S3审计录像日志。",
+    "en": "Attach AmazonSSMManagedInstanceCore to EC2 instances and enable KMS session encryption plus S3/CloudWatch logging."
+  },
+  "configParameters": [
+    {
+      "name": "parameter_type",
+      "example": "SecureString",
+      "descZh": "KMS加密参数类型",
+      "descEn": "KMS-encrypted parameter type"
+    }
+  ],
+  "highAvailability": {
+    "zh": "区域托管运维控制平面；无公网隔离VPC需部署ssm、ssmmessages、ec2messages三个Interface Endpoints。",
+    "en": "Regional managed control plane; air-gapped VPCs require ssm, ssmmessages, and ec2messages Interface Endpoints."
+  },
+  "commonErrors": {
+    "zh": [
+      "私有EC2无NAT也无3个SSM VPC Endpoints导致节点在Fleet Manager中离线",
+      "缺少ec2messages/ssmmessages端点导致Session Manager点击连接报TargetNotConnected"
+    ],
+    "en": [
+      "Missing NAT or 3 SSM VPC Endpoints leaves nodes offline in Fleet Manager",
+      "Missing ssmmessages endpoint causes TargetNotConnected"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "aws ssm start-session报错TargetNotConnected",
+      "symptomEn": "aws ssm start-session fails with TargetNotConnected",
+      "causeZh": "实例未绑定AmazonSSMManagedInstanceCore角色，或私有子网无法连通ssm与ssmmessages端点",
+      "causeEn": "Instance lacks SSM IAM role or cannot reach ssm/ssmmessages HTTPS endpoints",
+      "fixZh": "绑定SSM IAM Role，重启amazon-ssm-agent并核实NAT或三个SSM Interface Endpoint放行443",
+      "fixEn": "Attach AmazonSSMManagedInstanceCore, restart amazon-ssm-agent, and verify outbound TCP/443 to SSM endpoints"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_ssm_parameter\" \"lab_feature_flag\" {\n  name  = \"/demo/cloudlab/api_mode\"\n  type  = \"String\"\n  value = \"simulation\"\n}",
+    "preconditionsZh": "需具备ssm:PutParameter权限。",
+    "preconditionsEn": "Requires ssm:PutParameter permission.",
+    "costNoteZh": "Session Manager、Patch Manager与Standard Parameter Store均免费！",
+    "costNoteEn": "Session Manager, Patch Manager, and Standard Parameter Store are free."
+  },
+  "cliExample": {
+    "code": "aws ssm start-session --target i-0demo123456789",
+    "preconditionsZh": "需安装Session Manager Plugin并具备ssm:StartSession权限。",
+    "preconditionsEn": "Requires Session Manager Plugin and ssm:StartSession permission.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vm",
+    "gcp": "gcp-compute-engine",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么现代AWS架构普遍用SSM Session Manager取代传统公网跳板机(Bastion)？",
+      "questionEn": "Why has SSM Session Manager replaced public SSH Bastion hosts?",
+      "answerZh": "免去公网IP和开放22端口暴露面，无需维护SSH私钥分发，天然集成IAM细粒度鉴权与全操作审计录像，且服务本身免费。",
+      "answerEn": "No public IP or open port 22, no SSH key sprawl, native IAM governance and full command audit logs, at zero service cost."
+    }
+  ],
+  "speechZh": "AWS Systems Manager的Session Manager让你彻底告别公网跳板机和22端口，通过出站HTTPS安全接入私有子网服务器，并完整审计每一次运维操作。",
+  "speechEn": "AWS Systems Manager Session Manager replaces public SSH bastions with outbound-only IAM-authorized shell sessions and full audit logging.",
+  "speechJa": "AWS Systems Manager Session Managerは踏み台サーバーやポート22開放なしで安全にEC2へ接続できます。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/systems-manager/",
+  "verifiedDate": "2026-12-01"
+}

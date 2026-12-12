@@ -1,0 +1,147 @@
+{
+  "id": "aws-guardduty",
+  "platform": "aws",
+  "nameEn": "Amazon GuardDuty",
+  "nameZh": "智能威胁检测 (Amazon GuardDuty)",
+  "nameJa": "Amazon GuardDuty",
+  "category": "Security & Governance",
+  "modelType": "firewall",
+  "layer": 12,
+  "crossCutting": [
+    "network-security",
+    "observability",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "持续利用机器学习、异常行为基线与威胁情报自动分析CloudTrail、VPC Flow Logs、DNS查询、EKS审计日志与S3/RDS访问日志的智能云端威胁检测服务(IDS/Threat Detection)。",
+    "en": "An intelligent threat detection service continuously analyzing CloudTrail, VPC Flow Logs, DNS logs, EKS audit logs, and S3/RDS activity using ML and threat intelligence."
+  },
+  "workingPrinciple": {
+    "zh": "无需安装主机探针(Runtime Monitoring除外)，直接从AWS底层控制与网络平面旁路拉取海量遥测流，识别挖矿通信、失窃IAM凭证异常地区调用、端口扫描、恶意软件与容器逃逸，并向EventBridge/Security Hub发出带严重度评分的Finding。",
+    "en": "Ingests foundational AWS telemetry streams out-of-band without performance overhead, flagging crypto-mining, compromised IAM keys, port scans, and container threats as structured Findings to EventBridge and Security Hub."
+  },
+  "internalStructure": {
+    "zh": "Detector(Delegated Admin跨组织管理)、数据源保护计划(EKS/S3/Malware/RDS/Lambda)、Threat Intelligence Lists、Severity Findings与EventBridge自动响应。",
+    "en": "Organization Detector, Protection Plans (EKS/S3/Malware/RDS/Lambda), Threat Lists, Severity Findings, and EventBridge automation."
+  },
+  "keyFeatures": {
+    "zh": [
+      "一键开启零业务侵入，自动分析VPC Flow Logs与DNS无需手工开日志桶",
+      "秒级识别被盗AK/SK在境外异常调用与EC2连接僵尸网络C2节点",
+      "联动EventBridge+Lambda实现高危威胁自动隔离安全组或撤销令牌"
+    ],
+    "en": [
+      "Zero-impact enablement analyzing raw VPC Flow & DNS telemetry automatically",
+      "Rapidly detects compromised IAM keys, C2 beacons, and crypto-mining",
+      "Triggers automated EventBridge + Lambda containment playbooks"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "多账户企业安全运营中心(SOC)持续入侵检测",
+      "EKS集群实时检测特权容器逃逸与恶意二进制执行",
+      "S3新上传用户文件自动触发Malware Protection病毒扫描"
+    ],
+    "en": [
+      "Enterprise multi-account continuous threat detection",
+      "EKS runtime detection of privilege escalation and container escapes",
+      "Automated S3 malware scanning for untrusted uploads"
+    ]
+  },
+  "dependencies": [
+    "aws-region",
+    "aws-cloudtrail"
+  ],
+  "relatedServices": [
+    "aws-eventbridge",
+    "aws-iam",
+    "aws-waf",
+    "aws-eks"
+  ],
+  "networkProtocols": [
+    "Out-of-Band AWS Telemetry Streams",
+    "EventBridge JSON Findings"
+  ],
+  "securityPermissions": {
+    "zh": "通过AWS Organizations委派专门的Security Tooling账户全组织开启所有Region的GuardDuty防止盲区。",
+    "en": "Enable GuardDuty across all Regions organization-wide via a Delegated Security Administrator account."
+  },
+  "configParameters": [
+    {
+      "name": "finding_publishing_frequency",
+      "example": "FIFTEEN_MINUTES",
+      "descZh": "重复告警汇总推送频率",
+      "descEn": "Finding aggregation export cadence"
+    }
+  ],
+  "highAvailability": {
+    "zh": "全托管多AZ安全分析引擎，支持全Region覆盖。",
+    "en": "Fully managed regional threat detection across all active AWS Regions."
+  },
+  "commonErrors": {
+    "zh": [
+      "只开启主用Region导致攻击者在冷门Region挖矿毫无告警",
+      "开启后无人订阅EventBridge/Security Hub导致高危告警石沉大海"
+    ],
+    "en": [
+      "Enabling only one Region leaves unused Regions unmonitored",
+      "High-severity Findings go unnoticed without EventBridge/SNS routing"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "收到高危Finding: UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS",
+      "symptomEn": "High-severity Finding: InstanceCredentialExfiltration.OutsideAWS",
+      "causeZh": "EC2上的IAM Role临时凭证经SSRF或日志泄露后在AWS外部公网IP被攻击者盗用",
+      "causeEn": "EC2 IAM Role temporary credentials leaked (e.g., via SSRF) and used from outside AWS",
+      "fixZh": "立即撤销该角色当前全部会话(Revoke Old Sessions)、启用IMDSv2并隔离涉事EC2排查漏洞",
+      "fixEn": "Attach an inline RevokeOldSessions policy immediately, enforce IMDSv2, and isolate the affected EC2"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_guardduty_detector\" \"lab_detector\" {\n  enable                       = true\n  finding_publishing_frequency = \"FIFTEEN_MINUTES\"\n}",
+    "preconditionsZh": "需具备guardduty:CreateDetector权限；新账户含30天免费试用。",
+    "preconditionsEn": "Requires guardduty:CreateDetector; includes a 30-day free trial for new accounts.",
+    "costNoteZh": "按分析的CloudTrail事件数、VPC Flow Logs GB数与DNS查询数阶梯计费。",
+    "costNoteEn": "Billed by volume of CloudTrail events, VPC Flow Logs GB, and DNS queries analyzed."
+  },
+  "cliExample": {
+    "code": "aws guardduty list-findings --detector-id 12abc34d567e8fa901bc2d34e56789f0",
+    "preconditionsZh": "替换为实际Detector ID并具备guardduty:ListFindings权限。",
+    "preconditionsEn": "Substitute your actual Detector ID.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-monitor",
+    "gcp": "gcp-iam",
+    "oci": "oci-monitoring"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么IMDSv2泄露场景能被GuardDuty第一时间精准发现？",
+      "questionEn": "How does GuardDuty rapidly detect stolen EC2 instance credentials?",
+      "answerZh": "GuardDuty比对CloudTrail调用来源IP与该临时凭证签发的EC2实例IP，一旦发现实例Role凭证从AWS外部公网IP调用立即触发高危Exfiltration告警。",
+      "answerEn": "GuardDuty correlates CloudTrail caller IPs against the originating EC2 instance; usage from an external non-AWS IP triggers an immediate high-severity finding."
+    }
+  ],
+  "speechZh": "Amazon GuardDuty是无侵入智能威胁检测引擎，自动分析CloudTrail、VPC流日志和DNS查询，能瞬间识别凭证外泄、挖矿木马与容器逃逸，并联动EventBridge自动化止血。",
+  "speechEn": "Amazon GuardDuty continuously inspects CloudTrail, VPC Flow Logs, DNS, and EKS logs using ML to flag credential exfiltration, crypto-mining, and runtime attacks.",
+  "speechJa": "Amazon GuardDutyはCloudTrailやフローログを自動分析し、認証情報漏洩や不正通信を検知します。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/guardduty/",
+  "verifiedDate": "2026-12-01"
+}

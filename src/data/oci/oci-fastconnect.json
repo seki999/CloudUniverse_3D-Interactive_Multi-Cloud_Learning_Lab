@@ -1,0 +1,155 @@
+{
+  "id": "oci-fastconnect",
+  "platform": "oci",
+  "nameEn": "OCI FastConnect",
+  "nameZh": "物理专线 (OCI FastConnect)",
+  "nameJa": "OCI FastConnect",
+  "category": "Hybrid & Multi-Cloud Networking",
+  "modelType": "carrier",
+  "layer": 5,
+  "crossCutting": [
+    "ha-dr",
+    "network-security",
+    "cost-management"
+  ],
+  "osiLayers": [
+    1,
+    2,
+    3
+  ],
+  "tcpIpLayers": [
+    "link",
+    "internet"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "NetworkInfrastructure",
+  "definition": {
+    "zh": "绕开公网互联网的高速低延迟专用物理光纤接入服务(1G/10G/100G/400G)，无按GB出入站流量费(固定端口费)，通过运营商或Equinix/Megaport与AWS Direct Connect组成跨云私有高速通道。",
+    "en": "Dedicated private fiber connectivity (1G–400G) into OCI with flat port pricing and zero per-GB egress charges, commonly paired with AWS Direct Connect via carriers for high-speed multi-cloud links."
+  },
+  "workingPrinciple": {
+    "zh": "通过Partner Provider(如Equinix Fabric/Megaport/NTT)、Colocation或第三方运营商建立物理链路，在Virtual Circuit(Private Peering或Public Peering)上以802.1Q VLAN封装并对接DRG v2运行eBGP(Oracle默认ASN 31898)与BFD毫秒检测。",
+    "en": "Provisions Private or Public Peering Virtual Circuits over 802.1Q VLANs through partners or colocation, running eBGP (Oracle ASN 31898) and BFD directly into DRG v2."
+  },
+  "internalStructure": {
+    "zh": "FastConnect Port / Partner Virtual Circuit、Private/Public Peering、802.1Q VLAN、eBGP(Oracle ASN 31898 + MD5 + BFD)、MACsec加密与DRG绑定。",
+    "en": "Virtual Circuit, Private/Public Peering, 802.1Q VLAN, eBGP (ASN 31898 + BFD), MACsec, and DRG attachment."
+  },
+  "keyFeatures": {
+    "zh": [
+      "端口固定低价且零每GB出站数据流量费，大规模跨云数据同步成本极低",
+      "与Azure在多地提供原生直连(Interconnect for Azure)，与AWS经运营商/Megaport几分钟开通",
+      "支持BFD快速故障检测与MACsec物理层加密"
+    ],
+    "en": [
+      "Flat port pricing with $0 per-GB ingress/egress data transfer fees",
+      "Rapid multi-cloud interconnect to AWS via Megaport/Equinix and native Azure Interconnect",
+      "Supports BFD sub-second failover and MACsec L2 encryption"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "AWS VPC → VGW → DXGW → Direct Connect → 运营商 → OCI FastConnect → DRG → VCN → OKE跨云通信与监控",
+      "高频海量Oracle数据库备份、AI训练数据与监控遥测跨云流转",
+      "企业本地核心机房高带宽稳定直连OCI"
+    ],
+    "en": [
+      "AWS-to-OCI dedicated cross-cloud link feeding OKE and monitoring telemetry",
+      "Zero-egress-fee bulk database and AI data transfers",
+      "Enterprise IDC direct private fiber to OCI"
+    ]
+  },
+  "dependencies": [
+    "oci-drg"
+  ],
+  "relatedServices": [
+    "aws-direct-connect",
+    "azure-expressroute",
+    "mc-carrier-backbone",
+    "mc-bgp-peering"
+  ],
+  "networkProtocols": [
+    "1G/10G/100G Fiber",
+    "802.1Q VLAN",
+    "eBGP (ASN 31898, TCP/179)",
+    "BFD",
+    "MACsec"
+  ],
+  "securityPermissions": {
+    "zh": "开启BGP MD5认证、MACsec(直连10G/100G)或在FastConnect上叠加IPSec满足端到端加密合规；在DRG严格过滤外部BGP路由前缀。",
+    "en": "Enable BGP MD5 auth, MACsec (on 10G/100G ports), or IPSec overlay, and filter imported prefixes at DRG."
+  },
+  "configParameters": [
+    {
+      "name": "bandwidth_shape_name",
+      "example": "1 Gbps / 10 Gbps",
+      "descZh": "固定带宽规格(无流量费)",
+      "descEn": "Flat-rate circuit bandwidth"
+    },
+    {
+      "name": "oracle_bgp_asn",
+      "example": "31898",
+      "descZh": "Oracle商业云标准BGP ASN",
+      "descEn": "Oracle Commercial Cloud BGP ASN"
+    }
+  ],
+  "highAvailability": {
+    "zh": "在不同FastConnect物理接入站点/不同运营商开通双条独立Virtual Circuit，并在DRG开启ECMP实现99.9%+双活冗余。",
+    "en": "Provision two Virtual Circuits across diverse FastConnect PoPs/providers with DRG ECMP."
+  },
+  "commonErrors": {
+    "zh": [
+      "误填对端BGP IP /30主机位或Oracle侧ASN 31898导致BGP停留在Idle",
+      "运营商侧已开通但OCI侧Virtual Circuit未挂接DRG或未配置VCN路由"
+    ],
+    "en": [
+      "Wrong /30 peering IP or ASN 31898 keeps BGP Idle",
+      "Unattached Virtual Circuit or missing VCN route drops cross-cloud traffic"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "FastConnect Virtual Circuit状态显示PROVISIONED但BGP状态为DOWN",
+      "symptomEn": "Virtual Circuit is PROVISIONED yet BGP session is DOWN",
+      "causeZh": "运营商侧VLAN Tag不一致、/30互联IP配反、BGP MD5密码不匹配或超出单会话2000前缀上限",
+      "causeEn": "Carrier VLAN mismatch, swapped /30 IPs, wrong BGP MD5 secret, or prefix limit exceeded",
+      "fixZh": "核对Virtual Circuit的BGP IP、Customer ASN(如运营商65001)与Oracle ASN 31898，验证L2 VLAN连通性",
+      "fixEn": "Verify /30 peering IPs, Customer/Carrier ASN vs Oracle ASN 31898, MD5 key, and carrier L2 VLAN"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"oci_core_virtual_circuit\" \"lab_fc_vc\" {\n  compartment_id       = var.compartment_ocid\n  type                 = \"PRIVATE\"\n  gateway_id           = oci_core_drg.lab_drg.id\n  bandwidth_shape_name = \"1 Gbps\"\n  display_name         = \"demo-aws-oci-fastconnect\"\n  provider_service_id  = \"ocid1.providerservice.oc1..demoplaceholder\"\n  cross_connect_mappings {\n    customer_bgp_peering_ip = \"169.254.201.2/30\"\n    oracle_bgp_peering_ip   = \"169.254.201.1/30\"\n  }\n  customer_asn = 65001\n}",
+    "preconditionsZh": "需先向Equinix/Megaport等FastConnect合作方申请链路并替换provider_service_id。",
+    "preconditionsEn": "Requires FastConnect partner service ID and matching carrier L2 circuit.",
+    "costNoteZh": "1Gbps约$0.21/小时(约$155/月)，10Gbps约$1.28/小时，最关键是**出站数据流量$0/GB完全免费**！",
+    "costNoteEn": "1 Gbps ~$0.21/hr (~$155/mo), 10 Gbps ~$1.28/hr with $0/GB egress data fees!"
+  },
+  "cliExample": {
+    "code": "oci network virtual-circuit list --compartment-id ocid1.compartment.oc1..demoplaceholder --output table",
+    "preconditionsZh": "核查Virtual Circuit开通状态与BGP状态(UP/DOWN)。",
+    "preconditionsEn": "Inspects Virtual Circuit provisioning and BGP UP/DOWN state.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-direct-connect",
+    "azure": "azure-expressroute",
+    "gcp": "gcp-cloud-interconnect"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么跨云数据密集架构常把OCI FastConnect称为“流量费杀手”？",
+      "questionEn": "Why is OCI FastConnect renowned for cost efficiency in multi-cloud data pipelines?",
+      "answerZh": "与AWS/Azure专线按端口费+每GB出站费双重计费不同，OCI FastConnect仅收低廉固定端口小时费，出站与入站流量均为$0/GB不限量。",
+      "answerEn": "OCI FastConnect charges only a modest flat port-hour fee with $0/GB inbound and outbound data transfer."
+    }
+  ],
+  "speechZh": "OCI FastConnect是甲骨文云的物理专线服务，最大优势在于端口固定计费且出站流量完全免费。在AWS与OCI跨云架构中，它通过运营商网络对接Direct Connect，并与DRG建立ASN 31898的eBGP动态路由。",
+  "speechEn": "OCI FastConnect delivers flat-rate private fiber with zero per-GB egress charges, peering via eBGP (ASN 31898) into DRG v2 to bridge OCI seamlessly with AWS Direct Connect.",
+  "speechJa": "OCI FastConnectはアウトバウンドデータ転送料金無料でAWS等と高速マルチクラウド接続を実現します。",
+  "officialDocsUrl": "https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnect.htm",
+  "verifiedDate": "2026-12-01"
+}

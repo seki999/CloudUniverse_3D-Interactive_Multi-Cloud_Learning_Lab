@@ -1,0 +1,146 @@
+{
+  "id": "k8s-cluster",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes Cluster Architecture",
+  "nameZh": "Kubernetes 集群架构 (Cluster)",
+  "nameJa": "Kubernetes クラスター",
+  "category": "Cluster & Control Plane",
+  "modelType": "k8s-cluster",
+  "layer": 9,
+  "crossCutting": [
+    "ha-dr",
+    "devops-iac"
+  ],
+  "osiLayers": [
+    3,
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "internet",
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "control",
+    "data"
+  ],
+  "serviceModel": "CaaS",
+  "definition": {
+    "zh": "由控制平面(Control Plane：API Server、etcd、Scheduler、Controller Manager)与数据平面工作节点(Worker Nodes：kubelet、kube-proxy、containerd、Pods)组成的云原生声明式容器编排系统。",
+    "en": "A declarative container orchestration system comprising a Control Plane (kube-apiserver, etcd, kube-scheduler, controller-manager) and Worker Nodes (kubelet, kube-proxy, containerd, Pods)."
+  },
+  "workingPrinciple": {
+    "zh": "核心范式为声明式状态调谐(Reconciliation Loop)：用户提交期望状态YAML至API Server存入etcd，各Controller与Scheduler持续对比“期望状态”与“实际状态”，自动调度、扩容与自愈修复偏差。",
+    "en": "Operates via declarative Reconciliation Loops: desired state YAML is persisted in etcd via kube-apiserver, while controllers and kube-scheduler continuously reconcile actual cluster state toward desired state."
+  },
+  "internalStructure": {
+    "zh": "Control Plane(高可用奇数节点)、Worker Nodes(按AZ/FD分布)、Namespaces逻辑隔离空间、CNI网络插件、CSI存储驱动与CoreDNS集群域名服务。",
+    "en": "HA Control Plane, Multi-AZ Worker Nodes, Namespaces, CNI networking, CSI storage drivers, and CoreDNS."
+  },
+  "keyFeatures": {
+    "zh": [
+      "完全声明式API驱动与无限自愈调谐循环(Self-Healing Reconciliation)",
+      "跨AWS EKS、Azure AKS、GCP GKE、OCI OKE高度可移植的统一云原生底座",
+      "通过CRD与Operator模式无限扩展编排数据库、AI推理与跨云基础设施"
+    ],
+    "en": [
+      "Declarative self-healing reconciliation loops",
+      "Portable across EKS, AKS, GKE, OKE, and on-prem",
+      "Infinitely extensible via CRDs and Operators"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "企业级微服务容器统一编排、蓝绿/金丝雀发布与自动扩缩",
+      "跨云混合云统一运维交付平台(ArgoCD/Flux GitOps)",
+      "大规模GPU分布式AI训练与推理作业调度"
+    ],
+    "en": [
+      "Enterprise microservice orchestration and progressive delivery",
+      "Multi-cloud GitOps platform across AWS/Azure/GCP/OCI",
+      "GPU AI training and inference scheduling"
+    ]
+  },
+  "dependencies": [],
+  "relatedServices": [
+    "k8s-apiserver",
+    "k8s-etcd",
+    "k8s-node",
+    "aws-eks",
+    "oci-oke"
+  ],
+  "networkProtocols": [
+    "Kubernetes REST/Watch API (HTTPS/6443)",
+    "gRPC (CRI/CSI)"
+  ],
+  "securityPermissions": {
+    "zh": "遵循CIS Kubernetes Benchmark：关闭匿名认证、最小化RBAC、启用Pod Security Admission(Restricted)、网络隔离NetworkPolicy与etcd静态加密。",
+    "en": "Follow CIS Benchmark: disable anonymous auth, enforce least-privilege RBAC, Pod Security Admission, NetworkPolicies, and etcd encryption at rest."
+  },
+  "configParameters": [
+    {
+      "name": "namespace",
+      "example": "prod-payments",
+      "descZh": "集群内多租户逻辑资源隔离命名空间",
+      "descEn": "Logical resource isolation boundary inside a cluster"
+    }
+  ],
+  "highAvailability": {
+    "zh": "控制平面跨3个AZ部署3或5个etcd共识节点；业务工作负载配置TopologySpreadConstraints与PDB。",
+    "en": "Run 3 or 5 Control Plane/etcd nodes across 3 AZs and enforce TopologySpreadConstraints + PDBs."
+  },
+  "commonErrors": {
+    "zh": [
+      "单点控制平面或偶数etcd节点导致脑裂失仲裁",
+      "把所有环境混在default命名空间未设ResourceQuota与LimitRange"
+    ],
+    "en": [
+      "Even-numbered etcd nodes risk split-brain quorum loss",
+      "Running all teams in default namespace without ResourceQuotas"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "kubectl连接集群报Unable to connect to the server: dial tcp: i/o timeout",
+      "symptomEn": "kubectl fails with dial tcp i/o timeout",
+      "causeZh": "API Server私有端点网络不可达(缺少VPN/Bastion/FastConnect)、安全组未放行6443或kubeconfig context错位",
+      "causeEn": "Private API Server endpoint unreachable, SG blocks 6443, or wrong kubeconfig context",
+      "fixZh": "执行kubectl config current-context核对目标集群，并确认网络路径与防火墙放行TCP 443/6443",
+      "fixEn": "Verify kubectl config current-context and check VPN/Bastion routing and SG port 443/6443"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_namespace_v1\" \"lab_ns\" {\n  metadata {\n    name = \"demo-cloudlab-app\"\n    labels = { \"pod-security.kubernetes.io/enforce\" = \"restricted\" }\n  }\n}",
+    "preconditionsZh": "需先配置指向EKS/AKS/GKE/OKE或本地Kind集群的kubernetes Provider。",
+    "preconditionsEn": "Requires configured kubernetes provider pointing to a cluster.",
+    "costNoteZh": "Namespace逻辑资源本身完全免费。",
+    "costNoteEn": "Namespaces incur no extra cost."
+  },
+  "cliExample": {
+    "code": "kubectl cluster-info && kubectl get nodes -o wide",
+    "preconditionsZh": "需安装kubectl并配置有效kubeconfig。",
+    "preconditionsEn": "Requires kubectl and valid kubeconfig.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-eks",
+    "azure": "azure-aks",
+    "gcp": "gcp-gke",
+    "oci": "oci-oke"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "请用一句话概括Kubernetes架构的核心设计哲学。",
+      "questionEn": "Summarize Kubernetes’s core architectural paradigm in one sentence.",
+      "answerZh": "一切皆声明式资源对象，所有控制循环围绕API Server与etcd持续异步对比期望状态与实际状态，以最终一致性驱动自愈。",
+      "answerEn": "Everything is a declarative resource in etcd behind kube-apiserver, driven toward desired state by asynchronous, level-triggered reconciliation loops."
+    }
+  ],
+  "speechZh": "Kubernetes集群由控制平面和工作节点组成，核心思想是声明式状态调谐：工程师只描述期望状态，集群内部的控制循环会持续自动调度、扩容并自愈一切偏差。",
+  "speechEn": "A Kubernetes cluster pairs a declarative Control Plane with Worker Nodes, continuously running level-triggered reconciliation loops to schedule, scale, and self-heal workloads.",
+  "speechJa": "Kubernetesクラスターは宣言的なあるべき状態へ自動修復し続けるコンテナオーケストレーション基盤です。",
+  "officialDocsUrl": "https://kubernetes.io/docs/concepts/architecture/",
+  "verifiedDate": "2026-12-01"
+}

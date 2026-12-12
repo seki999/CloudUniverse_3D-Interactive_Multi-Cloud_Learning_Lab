@@ -1,0 +1,153 @@
+{
+  "id": "aws-ec2",
+  "platform": "aws",
+  "nameEn": "Amazon EC2",
+  "nameZh": "弹性云服务器 (Amazon EC2)",
+  "nameJa": "Amazon EC2",
+  "category": "Compute",
+  "modelType": "vm",
+  "layer": 6,
+  "crossCutting": [
+    "devops-iac",
+    "cost-management",
+    "network-security"
+  ],
+  "osiLayers": [
+    4,
+    7
+  ],
+  "tcpIpLayers": [
+    "transport",
+    "application"
+  ],
+  "planes": [
+    "data"
+  ],
+  "serviceModel": "IaaS",
+  "definition": {
+    "zh": "AWS核心虚拟计算服务，基于AWS Nitro硬件卸载虚拟化架构提供按需弹性、预留、Savings Plans与Spot等多种计费模式的Linux/Windows虚拟服务器与裸金属实例。",
+    "en": "AWS’s foundational virtual compute service powered by the AWS Nitro System, delivering scalable Linux/Windows VMs and bare-metal instances across On-Demand, Savings Plans, and Spot models."
+  },
+  "workingPrinciple": {
+    "zh": "控制平面在目标AZ物理Nitro宿主机调度vCPU与内存，通过专用Nitro安全芯片与Nitro Card卸载网络(VPC ENI)、块存储(EBS NVMe)与虚拟化管理开销，几乎将100%物理CPU性能交付给客户工作负载。",
+    "en": "Schedules vCPUs and memory onto physical Nitro hosts where dedicated Nitro Cards offload VPC networking, EBS NVMe storage, and hypervisor overhead, delivering near-bare-metal performance."
+  },
+  "internalStructure": {
+    "zh": "AMI系统镜像、vCPU/内存规格族(t/m/c/r/g/p)、Nitro Hypervisor、Elastic Network Interface(ENI)、IMDSv2实例元数据服务与挂载的EBS卷。",
+    "en": "AMI image, instance family (t/m/c/r/g/p), Nitro Hypervisor, ENI(s), IMDSv2 metadata endpoint (169.254.169.254), and EBS volumes."
+  },
+  "keyFeatures": {
+    "zh": [
+      "支持x86与高性价比ARM自研Graviton处理器",
+      "通过Instance Profile绑定IAM Role自动获取短期STS凭证，杜绝硬编码AK/SK",
+      "支持Session Manager免公网IP、免SSH端口安全运维"
+    ],
+    "en": [
+      "Choice of x86 and cost-efficient AWS Graviton ARM CPUs",
+      "IAM Instance Profiles inject auto-rotated STS credentials",
+      "Zero-bastion management via Systems Manager Session Manager"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "需要完全操作系统控制权的企业级应用与中间件",
+      "高性能GPU AI训练推理节点(p5/g6系列)",
+      "Kubernetes自建或EKS托管工作节点"
+    ],
+    "en": [
+      "Full-OS enterprise apps and stateful middleware",
+      "GPU-accelerated AI training and inference (p5/g6)",
+      "Worker nodes for Amazon EKS"
+    ]
+  },
+  "dependencies": [
+    "aws-subnet",
+    "aws-security-group",
+    "aws-ebs"
+  ],
+  "relatedServices": [
+    "aws-auto-scaling",
+    "aws-alb",
+    "aws-iam",
+    "aws-cloudwatch"
+  ],
+  "networkProtocols": [
+    "HTTPS/HTTP",
+    "SSH (TCP/22 - prefer SSM)",
+    "IMDSv2 (169.254.169.254)"
+  ],
+  "securityPermissions": {
+    "zh": "强制启用IMDSv2(http_tokens=required)防御SSRF窃取凭证；使用SSM Session Manager替代公网SSH；磁盘EBS全量KMS加密。",
+    "en": "Enforce IMDSv2 to mitigate SSRF credential theft, replace public SSH with SSM Session Manager, and encrypt all EBS volumes with KMS."
+  },
+  "configParameters": [
+    {
+      "name": "instance_type",
+      "example": "t3.micro",
+      "descZh": "实例规格",
+      "descEn": "EC2 instance type"
+    },
+    {
+      "name": "http_tokens",
+      "example": "required",
+      "descZh": "强制使用IMDSv2会话令牌",
+      "descEn": "Enforce IMDSv2 session tokens"
+    }
+  ],
+  "highAvailability": {
+    "zh": "切勿依赖单台EC2；结合Auto Scaling Group跨多AZ部署、无状态化改造及Launch Template自动重建故障节点。",
+    "en": "Never treat a single EC2 as HA; run stateless fleets behind ALB and Multi-AZ Auto Scaling Groups."
+  },
+  "commonErrors": {
+    "zh": [
+      "SSRF漏洞在IMDSv1模式下泄露IAM Role临时凭证",
+      "t3突发实例CPU积分耗尽导致性能骤降"
+    ],
+    "en": [
+      "IMDSv1 exposes IAM credentials to SSRF attacks",
+      "T-family CPU credit exhaustion throttles workloads"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "EC2实例状态检查1/2通过(Instance Reachability Check Failed)",
+      "symptomEn": "Instance Status Check fails (1/2 checks passed)",
+      "causeZh": "通常是操作系统内核恐慌、fstab挂载错误、网卡DHCP故障或根磁盘写满",
+      "causeEn": "OS kernel panic, invalid /etc/fstab entry, DHCP loss, or full root volume",
+      "fixZh": "查看Get Console Output与Screenshot定位启动错误，必要时卸载根EBS卷挂载到救援实例修复",
+      "fixEn": "Inspect Console Output/Screenshot, and attach root EBS volume to a rescue instance if needed"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"aws_instance\" \"lab_web\" {\n  ami                    = \"ami-0demo123456789abc\" # Fictional AMI ID\n  instance_type          = \"t3.micro\"\n  subnet_id              = aws_subnet.lab_private_a.id\n  vpc_security_group_ids = [aws_security_group.lab_app_sg.id]\n  metadata_options {\n    http_tokens = \"required\"\n  }\n  tags = { Name = \"demo-lab-web-01\" }\n}",
+    "preconditionsZh": "实际运行前需用data \"aws_ami\"查询目标Region最新Amazon Linux 2023 AMI ID。",
+    "preconditionsEn": "Use data \"aws_ami\" to resolve a real Regional AMI before applying.",
+    "costNoteZh": "按秒计费(最低60秒)，t3.micro约$0.0104-$0.0136/小时，另加EBS存储费。",
+    "costNoteEn": "Per-second billing (t3.micro ~$0.0104-$0.0136/hr) plus attached EBS volume charges."
+  },
+  "cliExample": {
+    "code": "aws ec2 describe-instance-status --instance-ids i-0demo123456789 --include-all-instances",
+    "preconditionsZh": "替换为实验实例ID并确保具备ec2:DescribeInstanceStatus权限。",
+    "preconditionsEn": "Substitute your lab instance ID; requires ec2:DescribeInstanceStatus.",
+    "costNoteZh": "查询免费。",
+    "costNoteEn": "Free query."
+  },
+  "multiCloudMapping": {
+    "azure": "azure-vm",
+    "gcp": "gcp-compute-engine",
+    "oci": "oci-compute"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "IMDSv2如何从根本上防御SSRF凭证窃取？",
+      "questionEn": "How does IMDSv2 defeat SSRF credential theft?",
+      "answerZh": "IMDSv2要求先发送带特定HTTP头的PUT请求获取有时效的Token，再携带该Token发GET，且响应IP TTL默认为1无法穿越反向代理/WAF转发。",
+      "answerEn": "IMDSv2 mandates a session-oriented PUT request with custom headers to obtain a short-lived token, blocking simple GET-based SSRF proxies."
+    }
+  ],
+  "speechZh": "Amazon EC2是AWS的核心弹性虚拟机服务，基于Nitro硬件卸载架构提供接近裸金属的计算性能。生产实践务必强制启用IMDSv2元数据保护，并通过IAM角色而非硬编码密钥访问其他云服务。",
+  "speechEn": "Amazon EC2 delivers scalable virtual compute built on the AWS Nitro System for near-bare-metal performance. Always enforce IMDSv2 and IAM Instance Profiles in production.",
+  "speechJa": "Amazon EC2はNitroシステム上で動作するAWSの中核仮想サーバーサービスです。",
+  "officialDocsUrl": "https://docs.aws.amazon.com/ec2/",
+  "verifiedDate": "2026-12-01"
+}

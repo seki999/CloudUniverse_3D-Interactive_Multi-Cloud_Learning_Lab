@@ -1,0 +1,143 @@
+{
+  "id": "k8s-rbac",
+  "platform": "kubernetes",
+  "nameEn": "Kubernetes RBAC",
+  "nameZh": "基于角色的访问控制 (RBAC)",
+  "nameJa": "Kubernetes RBAC",
+  "category": "Security & Governance",
+  "modelType": "iam",
+  "layer": 9,
+  "crossCutting": [
+    "iam",
+    "compliance-governance"
+  ],
+  "osiLayers": [
+    7
+  ],
+  "tcpIpLayers": [
+    "application"
+  ],
+  "planes": [
+    "management",
+    "control"
+  ],
+  "serviceModel": "SecurityGovernance",
+  "definition": {
+    "zh": "Kubernetes内置的默认拒绝、纯白名单授权机制，通过Role/ClusterRole定义“能对哪些API资源执行哪些动词(get/list/watch/create/delete)”，再经RoleBinding/ClusterRoleBinding绑定至User、Group或ServiceAccount。",
+    "en": "Kubernetes’s built-in default-deny, allow-only authorization engine pairing Role/ClusterRole permission rules with RoleBinding/ClusterRoleBinding subject assignments for Users, Groups, and ServiceAccounts."
+  },
+  "workingPrinciple": {
+    "zh": "kube-apiserver在身份认证成功后将Subject、Namespace、APIGroup、Resource与Verb提交给RBAC授权器求值；若存在匹配绑定即放行，否则返回403 Forbidden。切记RoleBinding引用ClusterRole时权限会被严格收窄在当前单一Namespace内！",
+    "en": "After Authentication, kube-apiserver checks matching RoleBindings and ClusterRoleBindings for the requested APIGroup, Resource, and Verb, returning 403 Forbidden unless explicitly allowed. Binding a ClusterRole via a RoleBinding scopes it strictly to one Namespace."
+  },
+  "internalStructure": {
+    "zh": "Role(单Namespace) / ClusterRole(集群级或跨Namespace复用)、RoleBinding / ClusterRoleBinding、ServiceAccount(短期Bound JWT Token)与auth can-i模拟检查命令。",
+    "en": "Role/ClusterRole, RoleBinding/ClusterRoleBinding, ServiceAccounts with bound projected JWTs, and kubectl auth can-i."
+  },
+  "keyFeatures": {
+    "zh": [
+      "精准到API Group、Resource、Subresource(如pods/exec、pods/log)与单个资源名的细粒度控制",
+      "RoleBinding绑定内置ClusterRole(如view/edit)轻松实现团队按Namespace隔离授权",
+      "原生对接AWS EKS Access Entries、Azure Entra ID与GCP/OCI云身份"
+    ],
+    "en": [
+      "Granular control down to subresources (pods/exec, pods/log) and resourceNames",
+      "Reusable ClusterRoles scoped per-namespace via RoleBindings",
+      "Native cloud SSO integration across EKS, AKS, GKE, and OKE"
+    ]
+  },
+  "useCases": {
+    "zh": [
+      "禁止普通业务Pod使用default ServiceAccount，为每个微服务分配专属最小权限SA",
+      "CI/CD流水线仅授予目标Namespace的Deployment更新权限禁止越权读取Secrets",
+      "安全审计排查pods/exec、impersonate与wildcard(*)高危提权链"
+    ],
+    "en": [
+      "Dedicated least-privilege ServiceAccounts per microservice",
+      "Scoping CI/CD runners strictly to target Namespace deployments",
+      "Auditing high-risk pods/exec, secrets, and wildcard bindings"
+    ]
+  },
+  "dependencies": [
+    "k8s-apiserver"
+  ],
+  "relatedServices": [
+    "aws-iam",
+    "azure-entra-id",
+    "gcp-iam",
+    "oci-iam",
+    "k8s-secret"
+  ],
+  "networkProtocols": [
+    "Kubernetes rbac.authorization.k8s.io/v1"
+  ],
+  "securityPermissions": {
+    "zh": "对无需访问K8s API的业务Pod设置automountServiceAccountToken: false；严禁授予普通账户cluster-admin、bind/escalate或*通配符权限。",
+    "en": "Set automountServiceAccountToken: false for apps not calling K8s APIs, and avoid cluster-admin or wildcard verbs/resources."
+  },
+  "configParameters": [
+    {
+      "name": "verbs",
+      "example": "[\"get\", \"list\", \"watch\"]",
+      "descZh": "允许执行的API操作动词白名单",
+      "descEn": "Permitted API verbs"
+    }
+  ],
+  "highAvailability": {
+    "zh": "存储于高可用etcd并由kube-apiserver实时求值。",
+    "en": "Persisted in HA etcd and evaluated in kube-apiserver."
+  },
+  "commonErrors": {
+    "zh": [
+      "开发或CI报错User \"system:serviceaccount:...\" cannot list resource \"pods\" in API group \"\"(403 Forbidden)",
+      "误将RoleBinding写成ClusterRoleBinding把某团队权限意外放大到全集群"
+    ],
+    "en": [
+      "ServiceAccount receives 403 Forbidden missing RoleBinding",
+      "Accidentally using ClusterRoleBinding grants unintended cluster-wide privileges"
+    ]
+  },
+  "troubleshooting": [
+    {
+      "symptomZh": "Pod内部Operator或kubectl调用API返回403 Forbidden",
+      "symptomEn": "In-cluster Pod or user receives 403 Forbidden from kube-apiserver",
+      "causeZh": "ServiceAccount未绑定对应Role/ClusterRole，或rules中遗漏了apiGroups(核心组为\"\"，Deployment为\"apps\")与目标verb",
+      "causeEn": "Missing RoleBinding or omitted apiGroups (\"apps\" vs \"\") / verbs in Role",
+      "fixZh": "使用kubectl auth can-i --as=system:serviceaccount:<ns>:<sa> <verb> <resource>精确验证并补全最小权限Role与RoleBinding",
+      "fixEn": "Test with kubectl auth can-i --as=... and add the exact least-privilege apiGroup/resource/verb RoleBinding"
+    }
+  ],
+  "terraformExample": {
+    "code": "resource \"kubernetes_role_v1\" \"lab_pod_reader\" {\n  metadata { name = \"demo-pod-reader\", namespace = \"demo-cloudlab-app\" }\n  rule {\n    api_groups = [\"\"]\n    resources  = [\"pods\", \"pods/log\"]\n    verbs      = [\"get\", \"list\", \"watch\"]\n  }\n}",
+    "preconditionsZh": "创建Role后需配套kubernetes_role_binding_v1绑定至目标ServiceAccount或Group。",
+    "preconditionsEn": "Follow with kubernetes_role_binding_v1 to attach a ServiceAccount or Group.",
+    "costNoteZh": "RBAC完全免费。",
+    "costNoteEn": "RBAC is free."
+  },
+  "cliExample": {
+    "code": "kubectl auth can-i list pods -n demo-cloudlab-app --as=system:serviceaccount:demo-cloudlab-app:demo-sa",
+    "preconditionsZh": "排障RBAC 403报错的最强模拟测试命令。",
+    "preconditionsEn": "Simulates exact RBAC authorization decision for any principal.",
+    "costNoteZh": "免费。",
+    "costNoteEn": "Free."
+  },
+  "multiCloudMapping": {
+    "aws": "aws-iam",
+    "azure": "azure-entra-id",
+    "gcp": "gcp-iam",
+    "oci": "oci-iam"
+  },
+  "interviewQuestions": [
+    {
+      "questionZh": "为什么建议对不调用Kubernetes API的普通业务Pod关闭automountServiceAccountToken？",
+      "questionEn": "Why disable automountServiceAccountToken on normal application Pods?",
+      "answerZh": "默认每个Pod都会自动挂载SA JWT令牌到/var/run/secrets/kubernetes.io/serviceaccount；若应用存在路径遍历或RCE漏洞，关闭自动挂载可防止攻击者窃取令牌横向探测API Server。",
+      "answerEn": "It prevents attackers who exploit an RCE or file-read bug from stealing the mounted ServiceAccount JWT to probe the Kubernetes API."
+    }
+  ],
+  "speechZh": "Kubernetes RBAC采用默认拒绝的白名单模型，通过Role定义细粒度动作、通过Binding关联身份。遇到403权限不足时，一条kubectl auth can-i命令即可精准定位缺失的API组和动词。",
+  "speechEn": "Kubernetes RBAC enforces default-deny authorization using Roles and RoleBindings. Diagnose 403 Forbidden errors rapidly using kubectl auth can-i.",
+  "speechJa": "Kubernetes RBACはRoleとBindingで最小権限を制御し、kubectl auth can-iで権限検証を行えます。",
+  "officialDocsUrl": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+  "verifiedDate": "2026-12-01"
+}
