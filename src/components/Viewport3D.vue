@@ -138,6 +138,27 @@ watch(
   }
 );
 
+// Sync active speech narration indicator onto the 3D component label
+watch(
+  () => ({
+    playing: appStore.speechState.playing,
+    paused: appStore.speechState.paused,
+    idx: appStore.speechState.currentIndex,
+    item:
+      appStore.speechState.playing && appStore.speechState.currentIndex >= 0
+        ? appStore.speechState.queue[appStore.speechState.currentIndex]
+        : null,
+  }),
+  ({ playing, paused, item }) => {
+    if (!playing || !item) {
+      sceneEngine.value?.setSpeakingNode(null, null, false);
+      return;
+    }
+    sceneEngine.value?.setSpeakingNode(item.nodeId ?? null, item.serviceId ?? null, paused);
+  },
+  { immediate: true }
+);
+
 // Sync simulation runtime states to 3D beacons & dynamic connection lines
 watch(
   () => simStore.runtime,
@@ -483,7 +504,7 @@ defineExpose({ focusService, sceneEngine });
 .cu-vp-sliders {
   position: absolute;
   left: 10px;
-  bottom: 78px;
+  bottom: 92px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -516,7 +537,7 @@ defineExpose({ focusService, sceneEngine });
 .cu-sim-disclaimer {
   position: absolute;
   right: 10px;
-  bottom: 78px;
+  bottom: 92px;
   z-index: 14;
 }
 
@@ -525,19 +546,19 @@ defineExpose({ focusService, sceneEngine });
   left: 50%;
   bottom: 10px;
   transform: translateX(-50%);
-  width: min(94%, 1040px);
+  width: min(94%, 1080px);
   max-width: 96%;
-  min-height: 54px;
+  min-height: 64px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 16px;
+  gap: 12px;
+  padding: 11px 18px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid var(--border-strong);
   color: #0f172a;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 1.55;
   z-index: 18;
   box-shadow: var(--shadow-lg);
 }
@@ -550,11 +571,13 @@ defineExpose({ focusService, sceneEngine });
 .cu-subtitle-badge {
   white-space: nowrap;
   flex-shrink: 0;
+  font-size: 13px;
+  padding: 3px 10px;
 }
 
 .cu-subtitle-progress {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--accent);
   white-space: nowrap;
   flex-shrink: 0;
@@ -569,8 +592,9 @@ defineExpose({ focusService, sceneEngine });
   overflow: hidden;
   white-space: normal;
   word-break: break-word;
-  line-height: 1.5;
-  max-height: 3em;
+  font-size: 17px;
+  line-height: 1.55;
+  max-height: 3.1em;
 }
 
 .cu-subtitle-spoken {

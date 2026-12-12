@@ -292,7 +292,48 @@ export function updateNodeLabelElement(
   const color = accentColor || spec.color || visual.color;
   const title = lang === 'en' ? spec.labelEn : spec.labelZh;
   const sub = spec.subLabel ? `<span class="cu-3d-sub">${spec.subLabel}</span>` : '';
+  const wasSpeaking = el.dataset.speaking === 'true';
+  const wasPaused = el.dataset.speakingPaused === 'true';
   el.innerHTML = `<span class="cu-3d-badge" style="background:${color}">${code}</span><span class="cu-3d-title">${title}</span>${sub}`;
+  if (wasSpeaking) {
+    setNodeSpeakingLabel(el, true, wasPaused, lang);
+  }
+}
+
+export function setNodeSpeakingLabel(
+  el: HTMLDivElement,
+  speaking: boolean,
+  paused: boolean,
+  lang: LanguageCode
+): void {
+  el.classList.toggle('cu-3d-label-speaking', speaking);
+  el.classList.toggle('cu-3d-label-speaking-paused', speaking && paused);
+  el.dataset.speaking = speaking ? 'true' : '';
+  el.dataset.speakingPaused = speaking && paused ? 'true' : '';
+
+  const existing = el.querySelector('.cu-3d-speaking-tag');
+  if (!speaking) {
+    existing?.remove();
+    return;
+  }
+
+  const labelText = paused
+    ? lang === 'en'
+      ? '⏸ Paused'
+      : '⏸ 已暂停'
+    : lang === 'en'
+      ? '🔊 Speaking'
+      : '🔊 朗读中';
+
+  if (existing) {
+    existing.textContent = labelText;
+  } else {
+    const tag = document.createElement('span');
+    tag.className = 'cu-3d-speaking-tag';
+    tag.setAttribute('data-testid', 'node-3d-speaking-badge');
+    tag.textContent = labelText;
+    el.prepend(tag);
+  }
 }
 
 export function applyNodeStatusVisual(handle: NodeVisualHandle, status: ResourceRuntimeStatus): void {

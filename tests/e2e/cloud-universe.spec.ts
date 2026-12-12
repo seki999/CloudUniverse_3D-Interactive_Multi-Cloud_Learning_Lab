@@ -93,6 +93,7 @@ test.describe('CloudUniverse 3D — Core Interactive Learning Lab E2E', () => {
     await expect(page.getByTestId('subtitle-bar')).toBeVisible();
     await expect(page.getByTestId('left-now-speaking')).toBeVisible();
     await expect(page.getByTestId('service-speaking-badge')).toBeVisible();
+    await expect(page.getByTestId('node-3d-speaking-badge')).toBeVisible();
 
     // Pause, resume, and stop narration cleanly
     if (await page.getByTestId('speech-pause-btn').isVisible()) {

@@ -230,6 +230,45 @@ button {
   transform: scale(1.06);
 }
 
+.cu-3d-label-speaking {
+  border: 2px solid #0284c7 !important;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.25), 0 4px 14px rgba(2, 132, 199, 0.28) !important;
+  transform: scale(1.08);
+}
+
+.cu-3d-label-speaking-paused {
+  border-color: #d97706 !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22), 0 4px 12px rgba(217, 119, 6, 0.24) !important;
+}
+
+.cu-3d-speaking-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  animation: cu-speaking-pulse 1.4s ease-in-out infinite;
+}
+
+.cu-3d-label-speaking-paused .cu-3d-speaking-tag {
+  background: #d97706;
+  animation: none;
+}
+
+@keyframes cu-speaking-pulse {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .cu-3d-label[data-status='error'] {
   border-color: #ef4444;
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);

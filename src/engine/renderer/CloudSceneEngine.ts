@@ -23,6 +23,7 @@ import type {
 import {
   applyNodeStatusVisual,
   buildNodeVisual,
+  setNodeSpeakingLabel,
   updateNodeLabelElement,
   type NodeVisualHandle,
 } from '@/engine/models/ModelFactory';
@@ -60,6 +61,9 @@ export class CloudSceneEngine {
   private currentLang: LanguageCode = 'zh';
   private selectedNodeIds = new Set<string>();
   private selectedConnectionId: string | null = null;
+  private speakingNodeId: string | null = null;
+  private speakingServiceId: string | null = null;
+  private speakingPaused = false;
   private hiddenNodeIds = new Set<string>();
   private drillNodeId: string | null = null;
   private editTransformEnabled = false;
@@ -223,6 +227,29 @@ export class CloudSceneEngine {
     this.currentLang = lang;
     for (const handle of this.nodeHandles.values()) {
       updateNodeLabelElement(handle.labelEl, handle.spec, lang);
+    }
+    this.applySpeakingIndicator();
+  }
+
+  setSpeakingNode(nodeId: string | null, serviceId: string | null = null, paused = false): void {
+    this.speakingNodeId = nodeId || null;
+    this.speakingServiceId = serviceId || null;
+    this.speakingPaused = paused;
+    this.applySpeakingIndicator();
+  }
+
+  private applySpeakingIndicator(): void {
+    for (const handle of this.nodeHandles.values()) {
+      const matched =
+        (this.speakingNodeId !== null && handle.spec.id === this.speakingNodeId) ||
+        (!this.speakingNodeId &&
+          this.speakingServiceId !== null &&
+          handle.spec.serviceId === this.speakingServiceId);
+      setNodeSpeakingLabel(handle.labelEl, matched, this.speakingPaused, this.currentLang);
+      handle.labelEl.style.zIndex = matched ? '30' : '';
+      if (matched && handle.group.visible) {
+        handle.labelObject.visible = true;
+      }
     }
   }
 
