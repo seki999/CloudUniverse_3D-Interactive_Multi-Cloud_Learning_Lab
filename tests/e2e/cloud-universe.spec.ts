@@ -91,6 +91,8 @@ test.describe('CloudUniverse 3D — Core Interactive Learning Lab E2E', () => {
     // Start single-resource narration (uses Web Speech or automatic text fallback in headless Chromium)
     await page.getByTestId('speech-single-btn').click();
     await expect(page.getByTestId('subtitle-bar')).toBeVisible();
+    await expect(page.getByTestId('left-now-speaking')).toBeVisible();
+    await expect(page.getByTestId('service-speaking-badge')).toBeVisible();
 
     // Pause, resume, and stop narration cleanly
     if (await page.getByTestId('speech-pause-btn').isVisible()) {

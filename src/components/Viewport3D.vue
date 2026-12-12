@@ -21,6 +21,10 @@ const showCameraPresets = ref(false);
 
 const activeSubtitle = computed(() => {
   if (appStore.speechState.playing && appStore.speechState.currentSubtitle) {
+    const full = appStore.speechState.currentSubtitle;
+    const spokenEnd = Math.max(0, Math.min(full.length, appStore.speechState.spokenCharIndex || 0));
+    const totalSegs = appStore.speechState.totalSegments || 1;
+    const segIdx = (appStore.speechState.currentSegmentIndex || 0) + 1;
     return {
       source: appStore.speechState.fallbackMode
         ? isEn.value
@@ -29,13 +33,19 @@ const activeSubtitle = computed(() => {
         : isEn.value
           ? 'Speech Narration'
           : '语音讲解',
-      text: appStore.speechState.currentSubtitle,
+      progress: totalSegs > 1 ? `${segIdx}/${totalSegs}` : '',
+      spokenPrefix: spokenEnd > 0 ? full.slice(0, spokenEnd) : '',
+      remainingText: spokenEnd > 0 ? full.slice(spokenEnd) : full,
+      text: full,
     };
   }
   const simSub = isEn.value ? simStore.runtime.subtitleEn : simStore.runtime.subtitleZh;
   if (simSub) {
     return {
       source: isEn.value ? 'Simulation (Simulated)' : '模拟运行（仿真数据）',
+      progress: '',
+      spokenPrefix: '',
+      remainingText: simSub,
       text: simSub,
     };
   }
@@ -361,8 +371,12 @@ defineExpose({ focusService, sceneEngine });
 
     <!-- Live Synced Subtitle Bar -->
     <div v-if="activeSubtitle" class="cu-subtitle-bar" data-testid="subtitle-bar">
-      <span class="cu-badge">{{ activeSubtitle.source }}</span>
-      <span class="cu-subtitle-text">{{ activeSubtitle.text }}</span>
+      <span class="cu-badge cu-subtitle-badge">{{ activeSubtitle.source }}</span>
+      <span v-if="activeSubtitle.progress" class="cu-subtitle-progress">{{ activeSubtitle.progress }}</span>
+      <span class="cu-subtitle-text" data-testid="subtitle-text">
+        <span v-if="activeSubtitle.spokenPrefix" class="cu-subtitle-spoken">{{ activeSubtitle.spokenPrefix }}</span>
+        <span>{{ activeSubtitle.remainingText }}</span>
+      </span>
     </div>
   </section>
 </template>
@@ -469,7 +483,7 @@ defineExpose({ focusService, sceneEngine });
 .cu-vp-sliders {
   position: absolute;
   left: 10px;
-  bottom: 54px;
+  bottom: 78px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -502,7 +516,7 @@ defineExpose({ focusService, sceneEngine });
 .cu-sim-disclaimer {
   position: absolute;
   right: 10px;
-  bottom: 54px;
+  bottom: 78px;
   z-index: 14;
 }
 
@@ -511,28 +525,56 @@ defineExpose({ focusService, sceneEngine });
   left: 50%;
   bottom: 10px;
   transform: translateX(-50%);
-  max-width: 82%;
+  width: min(94%, 1040px);
+  max-width: 96%;
+  min-height: 54px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.95);
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
   border: 1px solid var(--border-strong);
   color: #0f172a;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.5;
   z-index: 18;
   box-shadow: var(--shadow-lg);
 }
 
 :global([data-theme='dark']) .cu-subtitle-bar {
-  background: rgba(8, 14, 26, 0.88);
+  background: rgba(8, 14, 26, 0.9);
   color: #f8fafc;
 }
 
-.cu-subtitle-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cu-subtitle-badge {
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cu-subtitle-progress {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cu-subtitle-text {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.5;
+  max-height: 3em;
+}
+
+.cu-subtitle-spoken {
+  color: var(--accent-strong);
+  font-weight: 600;
 }
 </style>

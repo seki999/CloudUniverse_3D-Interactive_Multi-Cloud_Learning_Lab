@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   ARCHITECTURE_PLANES,
   CLOUD_LAYERS,
@@ -34,6 +34,24 @@ type LeftTab = 'services' | 'layers' | 'scenarios' | 'courses';
 const activeTab = ref<LeftTab>('services');
 const localFilter = ref('');
 const showAllScenarios = ref(true);
+const servicesScrollRef = ref<HTMLElement | null>(null);
+
+const speakingItem = computed(() => {
+  const st = appStore.speechState;
+  if (!st.playing || st.currentIndex < 0) return null;
+  return st.queue[st.currentIndex] ?? null;
+});
+
+const speakingServiceId = computed(() => speakingItem.value?.serviceId ?? null);
+
+watch(speakingServiceId, async (svcId) => {
+  if (!svcId || activeTab.value !== 'services') return;
+  await nextTick();
+  const el = servicesScrollRef.value?.querySelector(`[data-testid="service-item-${svcId}"]`);
+  if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+    (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+});
 
 const platformServices = computed(() => {
   const list = getServicesByPlatform(appStore.activePlatform);
@@ -116,7 +134,7 @@ function clearAllFilters(): void {
     </div>
 
     <!-- Tab 1: Cloud Service Category Tree -->
-    <div v-if="activeTab === 'services'" class="cu-left-scroll">
+    <div v-if="activeTab === 'services'" ref="servicesScrollRef" class="cu-left-scroll">
       <div class="cu-left-search-box">
         <input
           v-model="localFilter"
@@ -124,6 +142,31 @@ function clearAllFilters(): void {
           style="width: 100%"
           :placeholder="isEn ? 'Filter services in this cloud...' : '筛选当前平台服务...'"
         />
+      </div>
+      <div
+        v-if="speakingItem"
+        class="cu-now-speaking-bar"
+        data-testid="left-now-speaking"
+        @click="speakingServiceId && emit('focus-service', speakingServiceId, appStore.activePlatform)"
+      >
+        <span class="cu-speak-dot" :class="{ paused: appStore.speechState.paused }" />
+        <span class="cu-now-speaking-label">
+          {{
+            appStore.speechState.paused
+              ? isEn
+                ? 'Paused:'
+                : '朗读暂停：'
+              : isEn
+                ? 'Speaking:'
+                : '正在朗读：'
+          }}
+        </span>
+        <span class="cu-now-speaking-title">
+          {{ isEn ? speakingItem.titleEn : speakingItem.titleZh }}
+        </span>
+        <span v-if="appStore.speechState.queue.length > 1" class="cu-now-speaking-count">
+          {{ appStore.speechState.currentIndex + 1 }}/{{ appStore.speechState.queue.length }}
+        </span>
       </div>
       <div v-for="[category, items] in groupedServices" :key="category" class="cu-cat-group">
         <div class="cu-cat-header">
@@ -134,12 +177,28 @@ function clearAllFilters(): void {
           v-for="svc in items"
           :key="svc.id"
           class="cu-svc-item"
-          :class="{ active: appStore.selectedServiceId === svc.id }"
+          :class="{
+            active: appStore.selectedServiceId === svc.id,
+            speaking: speakingServiceId === svc.id,
+          }"
           :data-testid="`service-item-${svc.id}`"
+          :data-speaking="speakingServiceId === svc.id ? 'true' : undefined"
           @click="emit('focus-service', svc.id, svc.platform)"
         >
-          <span class="cu-svc-name">{{ isEn ? svc.nameEn : svc.nameZh }}</span>
+          <span class="cu-svc-name">
+            <span v-if="speakingServiceId === svc.id" class="cu-svc-speak-icon" aria-hidden="true">
+              {{ appStore.speechState.paused ? '⏸' : '🔊' }}
+            </span>
+            {{ isEn ? svc.nameEn : svc.nameZh }}
+          </span>
           <span class="cu-svc-meta">
+            <span
+              v-if="speakingServiceId === svc.id"
+              class="cu-speaking-pill"
+              data-testid="service-speaking-badge"
+            >
+              {{ appStore.speechState.paused ? (isEn ? 'Paused' : '已暂停') : isEn ? 'Speaking' : '朗读中' }}
+            </span>
             <span v-if="appStore.learningData.learnedServices.includes(svc.id)" class="cu-check" title="Learned">✓</span>
             <span v-if="appStore.learningData.bookmarkedServices.includes(svc.id)" class="cu-star" title="Bookmarked">★</span>
             <span class="cu-layer-chip">L{{ svc.layer }}</span>
@@ -399,6 +458,93 @@ function clearAllFilters(): void {
 .cu-svc-item.active {
   background: var(--bg-hover);
   border-color: var(--border-strong);
+}
+
+.cu-svc-item.speaking {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 600;
+}
+
+.cu-svc-speak-icon {
+  margin-right: 4px;
+}
+
+.cu-speaking-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cu-now-speaking-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid var(--accent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cu-speak-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  animation: cu-pulse-dot 1.2s ease-in-out infinite;
+}
+
+.cu-speak-dot.paused {
+  animation: none;
+  background: var(--warning);
+}
+
+@keyframes cu-pulse-dot {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+.cu-now-speaking-label {
+  font-weight: 700;
+  color: var(--accent-strong);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cu-now-speaking-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cu-now-speaking-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cu-svc-name {

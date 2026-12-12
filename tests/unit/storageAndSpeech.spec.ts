@@ -197,4 +197,80 @@ describe('Web Speech Narrator (Real onend Queue + Fallback)', () => {
     narrator.stop();
     expect(narrator.getState().playing).toBe(false);
   });
+
+  it('dynamically updates subtitles sentence-by-sentence and tracks onboundary progress', () => {
+    const utterances: Array<{
+      text: string;
+      onend: (() => void) | null;
+      onboundary: ((ev: SpeechSynthesisEvent) => void) | null;
+    }> = [];
+
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      volume = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onboundary: ((ev: SpeechSynthesisEvent) => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    const mockVoice = {
+      name: 'Mock ZH Voice',
+      lang: 'zh-CN',
+      voiceURI: 'mock-zh',
+      default: true,
+      localService: true,
+    } as SpeechSynthesisVoice;
+
+    Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
+      value: MockUtterance,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [mockVoice],
+        speak: (u: MockUtterance) => utterances.push(u),
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const narrator = new SpeechNarrator();
+    narrator.configure({ languageMode: 'zh' });
+    narrator.startQueue([
+      {
+        id: 'tgw-long',
+        titleZh: 'AWS Transit Gateway',
+        titleEn: 'AWS Transit Gateway',
+        textZh:
+          'AWS Transit Gateway是云端中心路由器，采用星型拓扑集中连接大量VPC、VPN与Direct Connect专线。支持多路由表隔离与传递路由，彻底告别网状对等连接的运维噩梦。',
+        textEn: 'AWS Transit Gateway is a regional hub router. It simplifies multi-VPC routing.',
+      },
+    ]);
+
+    expect(narrator.getState().totalSegments).toBeGreaterThanOrEqual(2);
+    const firstSubtitle = narrator.getState().currentSubtitle;
+    expect(firstSubtitle).toContain('Transit Gateway');
+
+    // Simulate live browser word boundary highlight
+    utterances[0].onboundary?.({ charIndex: 4, charLength: 7 } as SpeechSynthesisEvent);
+    expect(narrator.getState().spokenCharIndex).toBe(11);
+
+    // Finishing segment 1 dynamically advances subtitle to segment 2 while staying on same item
+    utterances[0].onend?.();
+    expect(narrator.getState().currentSegmentIndex).toBe(1);
+    expect(narrator.getState().currentSubtitle).not.toBe(firstSubtitle);
+    expect(narrator.getState().playing).toBe(true);
+  });
 });

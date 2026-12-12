@@ -82,6 +82,9 @@ export const useAppStore = defineStore('app', () => {
     currentIndex: -1,
     currentSubLang: 'zh',
     currentSubtitle: '',
+    currentSegmentIndex: 0,
+    totalSegments: 0,
+    spokenCharIndex: 0,
     statusMessage: 'Ready',
   });
 

@@ -35,5 +35,8 @@ export interface SpeechState {
   currentIndex: number;
   currentSubLang: 'zh' | 'en' | 'ja';
   currentSubtitle: string;
+  currentSegmentIndex: number;
+  totalSegments: number;
+  spokenCharIndex: number;
   statusMessage: string;
 }

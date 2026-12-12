@@ -7,9 +7,55 @@ export interface SpeechNarratorCallbacks {
 }
 
 /**
- * Web Speech API narration engine with real `utterance.onend` queue advancement
- * and an automatic text-subtitle fallback when speechSynthesis or target voices
- * are unavailable in the host browser.
+ * Splits a narration script into natural spoken clauses/sentences so subtitles
+ * dynamically follow along as each phrase is spoken without overflowing or truncating.
+ */
+export function splitNarrationSegments(text: string, lang: 'zh' | 'en' | 'ja'): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+
+  const maxLen = lang === 'en' ? 140 : 58;
+
+  // Step 1: Split on sentence-ending punctuation while preserving punctuation
+  const sentenceRegex = /[^。！？；.!?;]+[。！？；.!?;]*/g;
+  const rawSentences = (cleaned.match(sentenceRegex) || [cleaned])
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const segments: string[] = [];
+  for (const sentence of rawSentences) {
+    if (sentence.length <= maxLen) {
+      segments.push(sentence);
+      continue;
+    }
+
+    // Step 2: Split overly long sentences at natural comma/colon pauses
+    const clauseRegex = /[^，、,;：:]+[，、,;：:]*/g;
+    const clauses = (sentence.match(clauseRegex) || [sentence])
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    let buffer = '';
+    for (const clause of clauses) {
+      if (!buffer) {
+        buffer = clause;
+      } else if (buffer.length + (lang === 'en' ? 1 : 0) + clause.length <= maxLen) {
+        buffer = lang === 'en' ? `${buffer} ${clause}` : `${buffer}${clause}`;
+      } else {
+        segments.push(buffer);
+        buffer = clause;
+      }
+    }
+    if (buffer) segments.push(buffer);
+  }
+
+  return segments.length > 0 ? segments : [cleaned];
+}
+
+/**
+ * Web Speech API narration engine with sentence-by-sentence real `utterance.onend`
+ * progression, live `utterance.onboundary` progress tracking, and an automatic
+ * text-subtitle fallback when speechSynthesis or target voices are unavailable.
  */
 export class SpeechNarrator {
   private state: SpeechState;
@@ -17,6 +63,8 @@ export class SpeechNarrator {
   private voices: SpeechSynthesisVoice[] = [];
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private activeSessionToken = 0;
+  private activeSegments: string[] = [];
+  private activeSegmentIdx = 0;
 
   constructor(callbacks: SpeechNarratorCallbacks = {}) {
     this.callbacks = callbacks;
@@ -40,6 +88,9 @@ export class SpeechNarrator {
       currentIndex: -1,
       currentSubLang: 'zh',
       currentSubtitle: '',
+      currentSegmentIndex: 0,
+      totalSegments: 0,
+      spokenCharIndex: 0,
       statusMessage: supported ? 'Web Speech Ready' : 'Text-Subtitle Fallback Active',
     };
 
@@ -70,7 +121,11 @@ export class SpeechNarrator {
     this.callbacks.onStateChange?.(this.getState());
   }
 
-  configure(partial: Partial<Pick<SpeechState, 'languageMode' | 'voiceURI' | 'rate' | 'volume' | 'loop' | 'autoFocusCamera'>>): void {
+  configure(
+    partial: Partial<
+      Pick<SpeechState, 'languageMode' | 'voiceURI' | 'rate' | 'volume' | 'loop' | 'autoFocusCamera'>
+    >
+  ): void {
     Object.assign(this.state, partial);
     this.emit();
   }
@@ -122,10 +177,12 @@ export class SpeechNarrator {
       try {
         window.speechSynthesis.resume();
       } catch {
-        this.speakCurrent();
+        const item = this.state.queue[this.state.currentIndex];
+        if (item) this.speakActiveSegment(item, ++this.activeSessionToken, true);
       }
     } else {
-      this.speakCurrent();
+      const item = this.state.queue[this.state.currentIndex];
+      if (item) this.speakActiveSegment(item, ++this.activeSessionToken, true);
     }
     this.state.statusMessage = this.state.fallbackMode ? 'Text Fallback Playing' : 'Speaking';
     this.emit();
@@ -140,10 +197,15 @@ export class SpeechNarrator {
   stop(): void {
     this.activeSessionToken += 1;
     this.cancelActiveUtterance();
+    this.activeSegments = [];
+    this.activeSegmentIdx = 0;
     this.state.playing = false;
     this.state.paused = false;
     this.state.currentIndex = -1;
     this.state.currentSubtitle = '';
+    this.state.currentSegmentIndex = 0;
+    this.state.totalSegments = 0;
+    this.state.spokenCharIndex = 0;
     this.state.statusMessage = 'Stopped';
     this.emit();
   }
@@ -176,15 +238,34 @@ export class SpeechNarrator {
 
     const token = ++this.activeSessionToken;
     const subLang = this.state.currentSubLang;
-    const text =
+    const fullText =
       subLang === 'en'
         ? item.textEn
         : subLang === 'ja'
           ? item.textJa || item.textEn
           : item.textZh;
 
-    this.state.currentSubtitle = text;
+    this.activeSegments = splitNarrationSegments(fullText, subLang);
+    this.activeSegmentIdx = 0;
     this.callbacks.onFocusItem?.(item);
+
+    this.speakActiveSegment(item, token, true);
+  }
+
+  private speakActiveSegment(item: SpeechQueueItem, token: number, cancelPrevious: boolean): void {
+    if (token !== this.activeSessionToken || !this.state.playing) return;
+
+    const segmentText = this.activeSegments[this.activeSegmentIdx];
+    if (!segmentText) {
+      this.handleUtteranceCompleted(item, token);
+      return;
+    }
+
+    const subLang = this.state.currentSubLang;
+    this.state.currentSubtitle = segmentText;
+    this.state.currentSegmentIndex = this.activeSegmentIdx;
+    this.state.totalSegments = this.activeSegments.length;
+    this.state.spokenCharIndex = 0;
 
     const matchedVoice = this.state.supported ? this.pickVoiceForLang(subLang) : null;
     const useFallback = !this.state.supported || !matchedVoice;
@@ -196,16 +277,16 @@ export class SpeechNarrator {
         : `No ${subLang.toUpperCase()} voice found — Text Subtitle Fallback`;
       this.emit();
 
-      // Calculate reading duration dynamically from character length & rate (not fixed interval)
+      // Calculate reading duration dynamically from segment length & playback rate
       const charsPerSec = subLang === 'en' ? 16 : 6.5;
       const estimatedMs = Math.max(
-        2200,
-        Math.min(18000, Math.round((text.length / (charsPerSec * this.state.rate)) * 1000))
+        1800,
+        Math.min(10000, Math.round((segmentText.length / (charsPerSec * this.state.rate)) * 1000))
       );
       this.clearFallbackTimer();
       this.fallbackTimer = setTimeout(() => {
         if (token !== this.activeSessionToken || !this.state.playing || this.state.paused) return;
-        this.handleUtteranceCompleted(item, token);
+        this.advanceSegmentOrItem(item, token);
       }, estimatedMs);
       return;
     }
@@ -214,17 +295,32 @@ export class SpeechNarrator {
     this.emit();
 
     try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      if (cancelPrevious) {
+        window.speechSynthesis.cancel();
+      }
+      const utterance = new SpeechSynthesisUtterance(segmentText);
       utterance.voice = matchedVoice;
       utterance.lang = matchedVoice.lang;
       utterance.rate = this.state.rate;
       utterance.volume = this.state.volume;
 
+      // Track live spoken character progress when supported by the browser voice
+      utterance.onboundary = (ev: SpeechSynthesisEvent) => {
+        if (token !== this.activeSessionToken || !this.state.playing) return;
+        const nextChar =
+          typeof ev.charIndex === 'number'
+            ? ev.charIndex + (typeof ev.charLength === 'number' ? ev.charLength : 0)
+            : this.state.spokenCharIndex;
+        if (nextChar > this.state.spokenCharIndex) {
+          this.state.spokenCharIndex = Math.min(segmentText.length, nextChar);
+          this.emit();
+        }
+      };
+
       // Advance strictly on genuine speechSynthesis `onend` event
       utterance.onend = () => {
         if (token !== this.activeSessionToken || !this.state.playing) return;
-        this.handleUtteranceCompleted(item, token);
+        this.advanceSegmentOrItem(item, token);
       };
 
       utterance.onerror = () => {
@@ -232,15 +328,25 @@ export class SpeechNarrator {
         this.state.fallbackMode = true;
         this.state.statusMessage = 'SpeechSynthesis error — switched to Text Fallback';
         this.emit();
-        this.handleUtteranceCompleted(item, token);
+        this.advanceSegmentOrItem(item, token);
       };
 
       window.speechSynthesis.speak(utterance);
     } catch {
       this.state.fallbackMode = true;
       this.emit();
-      this.handleUtteranceCompleted(item, token);
+      this.advanceSegmentOrItem(item, token);
     }
+  }
+
+  private advanceSegmentOrItem(item: SpeechQueueItem, token: number): void {
+    if (token !== this.activeSessionToken || !this.state.playing) return;
+    if (this.activeSegmentIdx + 1 < this.activeSegments.length) {
+      this.activeSegmentIdx += 1;
+      this.speakActiveSegment(item, token, false);
+      return;
+    }
+    this.handleUtteranceCompleted(item, token);
   }
 
   private handleUtteranceCompleted(item: SpeechQueueItem, token: number): void {
@@ -297,9 +403,13 @@ export class SpeechNarrator {
 
 export function buildSpeechModeLabel(mode: SpeechLanguageMode): string {
   switch (mode) {
-    case 'zh': return '中文朗读';
-    case 'en': return 'English';
-    case 'zh-en': return '中英交替 (ZH+EN)';
-    case 'ja': return '日本語 (扩展)';
+    case 'zh':
+      return '中文朗读';
+    case 'en':
+      return 'English';
+    case 'zh-en':
+      return '中英交替 (ZH+EN)';
+    case 'ja':
+      return '日本語 (扩展)';
   }
 }
